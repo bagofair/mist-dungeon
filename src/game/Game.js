@@ -11,6 +11,7 @@ import { Effects } from './systems/Effects.js';
 import { resolveEntityPair, resolveWorldBounds } from './systems/Collision.js';
 import { checkSwordClash, resolveGoblinAttack, resolvePlayerSwordSwing } from './systems/Combat.js';
 import { clearSave, loadPrefs, loadSave, writePrefs, writeSave } from './save.js';
+import { DIALOGUES } from './dialogues.js';
 
 const BOON_POOL = [
   { id: 'atkSpeed', name: 'Swift Blade', max: 10, desc: 'Increase attack speed by 20%' },
@@ -169,19 +170,12 @@ export class Game {
       }, 320);
     } else {
       window.setTimeout(() => {
-        this._playDialogue(
-          [
-            'where am i...?',
-            'i remember leading an army for dungeon expedition',
-            'i must regroup',
-          ],
-          () => {
-            this.seenIntro = true;
-            this._savePrefs();
-            this._saveProgress();
-            this.controls.setEnabled(true);
-          }
-        );
+        this._playDialogue('intro', () => {
+          this.seenIntro = true;
+          this._savePrefs();
+          this._saveProgress();
+          this.controls.setEnabled(true);
+        });
       }, 450);
     }
   }
@@ -262,10 +256,19 @@ export class Game {
     });
   }
 
-  _playDialogue(lines, onDone) {
+  _playDialogue(linesOrSceneKey, onDone) {
+    const rawLines =
+      typeof linesOrSceneKey === 'string' ? DIALOGUES[linesOrSceneKey] : linesOrSceneKey;
+    const lines = Array.isArray(rawLines)
+      ? rawLines.filter((entry) => {
+          const text = entry && typeof entry === 'object' ? entry.text : entry;
+          return typeof text === 'string' && text.length > 0;
+        })
+      : [];
+
     const box = this.dom.dialogueBox;
     const textEl = this.dom.dialogueText;
-    if (!box || !textEl) {
+    if (!box || !textEl || lines.length === 0) {
       onDone?.();
       return;
     }
@@ -725,14 +728,7 @@ export class Game {
         if (!this.seenFirstBonfire) {
           this.seenFirstBonfire = true;
           this._savePrefs();
-          this._playDialogue(
-            [
-              'what is this fire? its...',
-              'wait... am i inside a dungeon already?',
-              'there are no monster around this fire, maybe i can rest here',
-            ],
-            () => this._openBonfireMenu()
-          );
+          this._playDialogue('firstBonfire', () => this._openBonfireMenu());
         } else {
           this._openBonfireMenu();
         }
@@ -774,7 +770,7 @@ export class Game {
         this.seenFirstClear = true;
         this._savePrefs();
         this._saveProgress();
-        this._playDialogue(['where are the goblins came from?'], () => {
+        this._playDialogue('firstClear', () => {
           this.controls.setEnabled(true);
         });
       }
@@ -801,16 +797,9 @@ export class Game {
 
     if (!this.hasDiedOnce) {
       window.setTimeout(() => {
-        this._playDialogue(
-          [
-            { text: "your life can't end here", style: 'voice' },
-            'huh, what is that voice?',
-            { text: 'would you like a chance to try again?', style: 'voice' },
-          ],
-          () => {
-            choices?.classList.remove('hidden');
-          }
-        );
+        this._playDialogue('firstDeath', () => {
+          choices?.classList.remove('hidden');
+        });
       }, 1350);
     } else {
       window.setTimeout(() => {
@@ -885,16 +874,9 @@ export class Game {
 
       const finishRevive = () => {
         if (isFirstRevive) {
-          this._playDialogue(
-            [
-              "huh? i'm back?",
-              '...that voice is bringing me back here',
-              'what is happening here?',
-            ],
-            () => {
-              this.controls.setEnabled(true);
-            }
-          );
+          this._playDialogue('firstRevive', () => {
+            this.controls.setEnabled(true);
+          });
         } else {
           this.controls.setEnabled(true);
         }
