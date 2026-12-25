@@ -532,6 +532,18 @@ export class Game {
         }
       }
       resolvePlayerSwordSwing(player, this.enemies, {
+        onEnemyDeflect: (enemy) => {
+          this.audio.playSwordClash();
+          this.hitstopTimer = 0.036;
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.2);
+
+          const midX = (player.x + enemy.x) * 0.5;
+          const midZ = (player.z + enemy.z) * 0.5;
+          this.effects.spawnClashSparks(midX, 0.95, midZ);
+
+          const rect = this.dom.frame.getBoundingClientRect();
+          this.effects.spawnFloatingText(this.camera, rect, enemy.x, 1.85, enemy.z, 'BLOCKED', 'callout');
+        },
         onEnemyHit: (enemy, dmg, isCrit, killed) => {
           this.audio.playHit(isCrit);
           this.hitstopTimer = isCrit ? 0.055 : 0.034;

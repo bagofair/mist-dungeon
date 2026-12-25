@@ -88,6 +88,7 @@ export class Goblin extends Entity {
     this.clashStunThreshold = randomClashThreshold();
     this.hitFlashTimer = 0;
     this.facing = 0;
+    this.shieldBlockTimer = 0;
 
     // Visual distinction: Red Goblin is unarmored crimson; Armored Goblin wears chest armor, helm & shield
     this.model.setArmored(isArmored);
@@ -97,6 +98,7 @@ export class Goblin extends Entity {
 
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
+    this.model.leftArmPivot.rotation.set(0, 0, 0);
     this.model.weaponPivot.rotation.set(0, 0, 0);
     this.model.eyeMat.color.setHex(isCrimson ? 0xff4524 : 0xffa62b);
     this.model.hpFill.scale.x = 1;
@@ -141,6 +143,21 @@ export class Goblin extends Entity {
     this.stateTimer = CLASH.recoilDuration;
     this.attackDelayTimer = randomAttackDelay();
     return false;
+  }
+
+  tryDeflect(attackerX, attackerZ) {
+    if (this.variant !== 'armored' || !this.alive) return false;
+    if (this.state === GoblinState.STUNNED) return false;
+    if (Math.random() >= GOBLIN.armoredDeflectChance) return false;
+
+    if (!this.aggroed) {
+      this.aggroed = true;
+      this.state = GoblinState.CHASE;
+      this.onAggro?.(this);
+    }
+    this.facing = Math.atan2(attackerX - this.x, attackerZ - this.z);
+    this.shieldBlockTimer = 0.28;
+    return true;
   }
 
   damage(amount, isCrit = false) {
@@ -190,6 +207,9 @@ export class Goblin extends Entity {
     }
     if (this.leapCooldown > 0) {
       this.leapCooldown = Math.max(0, this.leapCooldown - dt);
+    }
+    if (this.shieldBlockTimer > 0) {
+      this.shieldBlockTimer = Math.max(0, this.shieldBlockTimer - dt);
     }
 
     const dx = player.x - this.x;
@@ -253,8 +273,11 @@ export class Goblin extends Entity {
           this._animateRun(0.75);
         } else if (dist <= GOBLIN.attackRange) {
           if (this.attackDelayTimer <= 0) {
-            // Red Goblin: prioritize attack or back/sideways dodge when close enough, never lunge
-            if (this.variant === 'red' && Math.random() < GOBLIN.redEvadeChance) {
+            // Red & Armored Goblins: prioritize attack or back/sideways dodge when close enough
+            if (
+              (this.variant === 'red' || this.variant === 'armored') &&
+              Math.random() < GOBLIN.redEvadeChance
+            ) {
               this.state = GoblinState.EVADE_JUMP;
               this.stateTimer = 0.28;
               const roll = Math.random();
@@ -282,7 +305,7 @@ export class Goblin extends Entity {
             this._animateIdle();
           }
         } else if (
-          this.variant === 'red' &&
+          (this.variant === 'red' || this.variant === 'armored') &&
           dist > GOBLIN.attackRange + 0.45 &&
           dist <= GOBLIN.redLeapMaxRange &&
           this.attackDelayTimer <= 0 &&
@@ -485,6 +508,16 @@ export class Goblin extends Entity {
         }
         break;
       }
+    }
+
+    // Shield arm animation for Armored Goblin (guard stance & active shield block)
+    if (this.variant === 'armored') {
+      const targetX = this.shieldBlockTimer > 0 ? -0.95 : -0.26;
+      const targetY = this.shieldBlockTimer > 0 ? 0.55 : 0.22;
+      this.model.leftArmPivot.rotation.x += (targetX - this.model.leftArmPivot.rotation.x) * Math.min(1, 18 * dt);
+      this.model.leftArmPivot.rotation.y += (targetY - this.model.leftArmPivot.rotation.y) * Math.min(1, 18 * dt);
+    } else {
+      this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
     }
 
     // Apply movement + knockback decay

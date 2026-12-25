@@ -39,6 +39,12 @@ export function resolvePlayerSwordSwing(player, enemies, hooks) {
     if (!enemy.alive || player.swingClashed) continue;
     if (!checkMeleeArcHit(player, enemy, PLAYER.attackRange, PLAYER.swingArcHalfRad)) continue;
 
+    if (enemy.tryDeflect?.(player.x, player.z)) {
+      enemy.applyKnockback(enemy.x - player.x, enemy.z - player.z, PLAYER.knockbackForce * 0.45);
+      hooks.onEnemyDeflect?.(enemy);
+      continue;
+    }
+
     const isCrit = Math.random() < PLAYER.critChance;
     const dmg = Math.round(
       PLAYER.attackDamage * (isCrit ? PLAYER.critMultiplier : 1) * (0.94 + Math.random() * 0.12)
