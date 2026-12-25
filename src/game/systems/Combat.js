@@ -51,8 +51,9 @@ export function resolvePlayerSwordSwing(player, enemies, hooks) {
     }
 
     const isCrit = Math.random() < PLAYER.critChance;
+    const baseAtk = player.getAttackDamage ? player.getAttackDamage() : PLAYER.attackDamage;
     const dmg = Math.round(
-      PLAYER.attackDamage * (isCrit ? PLAYER.critMultiplier : 1) * (0.94 + Math.random() * 0.12)
+      baseAtk * (isCrit ? PLAYER.critMultiplier : 1) * (0.94 + Math.random() * 0.12)
     );
 
     const extraKnockback =
@@ -74,7 +75,7 @@ export function resolveGoblinAttack(goblin, player, hooks) {
     return;
   }
 
-  const dmg = GOBLIN.attackDamage;
+  const dmg = player.mitigateDamage ? player.mitigateDamage(GOBLIN.attackDamage) : GOBLIN.attackDamage;
   const killed = player.damage(dmg);
   player.applyKnockback(player.x - goblin.x, player.z - goblin.z, GOBLIN.knockbackForce);
   hooks.onPlayerHit?.(player, dmg, killed);

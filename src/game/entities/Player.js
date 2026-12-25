@@ -1,4 +1,4 @@
-import { CLASH, PLAYER } from '../config.js';
+import { CLASH, EQUIPMENT, getStartingEquipment, PLAYER } from '../config.js';
 import { Entity, lerpAngle } from './Entity.js';
 import { createPlayerModel } from '../models/playerModel.js';
 
@@ -36,6 +36,9 @@ export class Player extends Entity {
       doubleSwing: 0, // max 5 (+15% chance per level)
       dashAttack: 0, // max 3 (25% / 30% / 40% atk when dashing through enemies)
     };
+
+    // Equipped sword & armor (new game starts with static Rank 2 average equipment)
+    this.equipment = getStartingEquipment();
 
     // Dash state (quick swipe consuming Dark Souls-style energy/stamina)
     this.dashTimer = 0;
@@ -90,6 +93,7 @@ export class Player extends Entity {
     this.boons.counter = 0;
     this.boons.doubleSwing = 0;
     this.boons.dashAttack = 0;
+    this.equipment = getStartingEquipment();
     this.model.arcMat.opacity = 0;
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
@@ -98,6 +102,29 @@ export class Player extends Entity {
     this.model.sword.rotation.set(0.24, 0, -0.1 * this.restSide);
     this.model.syncArms();
     this.syncTransform();
+  }
+
+  getAttackDamage() {
+    return this.equipment?.sword?.atk ?? PLAYER.attackDamage;
+  }
+
+  getDefense() {
+    return this.equipment?.armor?.def ?? 0;
+  }
+
+  mitigateDamage(rawDamage) {
+    const def = Math.max(0, this.getDefense());
+    const scale = EQUIPMENT.defMitigationScale;
+    return Math.max(1, Math.round(rawDamage * (scale / (scale + def))));
+  }
+
+  equipItem(item) {
+    if (!item) return;
+    if (item.type === 'sword') {
+      this.equipment.sword = { ...item };
+    } else if (item.type === 'armor') {
+      this.equipment.armor = { ...item };
+    }
   }
 
   getAttackSpeedMultiplier() {

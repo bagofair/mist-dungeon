@@ -380,4 +380,64 @@ export class GothicAudio {
     osc.start(now);
     osc.stop(now + 0.04);
   }
+
+  playChestOpen() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Wooden latch creak
+    const creak = this.ctx.createOscillator();
+    creak.type = 'sawtooth';
+    creak.frequency.setValueAtTime(140, now);
+    creak.frequency.exponentialRampToValueAtTime(240, now + 0.14);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 520;
+    filter.Q.value = 3.0;
+
+    const cGain = this.ctx.createGain();
+    cGain.gain.setValueAtTime(0.001, now);
+    cGain.gain.linearRampToValueAtTime(0.09, now + 0.03);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    creak.connect(filter).connect(cGain).connect(this.ctx.destination);
+    creak.start(now);
+    creak.stop(now + 0.18);
+
+    // Subtle metallic chime reveal
+    [392, 523.25, 659.25].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      const t = now + 0.06 + i * 0.055;
+      osc.frequency.setValueAtTime(freq, t);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    });
+  }
+
+  playPotionDrink() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    [440, 554.37, 659.25, 880].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      const t = now + i * 0.05;
+      osc.frequency.setValueAtTime(freq, t);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.085, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
 }

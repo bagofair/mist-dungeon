@@ -126,6 +126,152 @@ export const COLLISION = {
   minEntityGap: 0.18,
 };
 
+export const EQUIPMENT = {
+  startingRank: 2,
+  // Defense mitigation constant: finalDmg = round(rawDmg * defMitigationScale / (defMitigationScale + def))
+  defMitigationScale: 30,
+  // Rarity tiers 1..5 with color styling, roll weight, and ATK/DEF ranges.
+  // Starting equipment (new game) uses the static average of Rank 2 (ATK 20, DEF 10).
+  rarities: [
+    {
+      rank: 1,
+      label: 'Rank 1',
+      color: '#cd8b4a', // Bronze
+      weight: 35,
+      swordName: 'Worn Greatsword',
+      armorName: 'Worn Mail',
+      atkMin: 12,
+      atkMax: 17,
+      defMin: 3,
+      defMax: 7,
+    },
+    {
+      rank: 2,
+      label: 'Rank 2',
+      color: '#5ec96a', // Green
+      weight: 40,
+      swordName: 'Iron Greatsword',
+      armorName: 'Knight Plate',
+      atkMin: 18,
+      atkMax: 22,
+      defMin: 8,
+      defMax: 12,
+    },
+    {
+      rank: 3,
+      label: 'Rank 3',
+      color: '#58a8ff', // Blue
+      weight: 25,
+      swordName: 'Tempered Greatsword',
+      armorName: 'Tempered Plate',
+      atkMin: 23,
+      atkMax: 29,
+      defMin: 13,
+      defMax: 18,
+    },
+    {
+      rank: 4,
+      label: 'Rank 4',
+      color: '#b975ff', // Purple
+      weight: 12,
+      swordName: 'Runed Greatsword',
+      armorName: 'Runed Plate',
+      atkMin: 30,
+      atkMax: 37,
+      defMin: 19,
+      defMax: 25,
+    },
+    {
+      rank: 5,
+      label: 'Rank 5',
+      color: '#ff9838', // Orange
+      weight: 5,
+      swordName: 'Ashen Greatsword',
+      armorName: 'Ashen Plate',
+      atkMin: 38,
+      atkMax: 46,
+      defMin: 26,
+      defMax: 34,
+    },
+  ],
+};
+
+export const CHEST = {
+  startLevel: 10,
+  spawnChance: 0.2,
+  maxRankFromLevel10: 3,
+  radius: 0.46,
+  interactRadius: 1.75,
+  potionHealFraction: 0.5,
+};
+
+export function getRarityInfo(rank) {
+  return EQUIPMENT.rarities.find((r) => r.rank === rank) || EQUIPMENT.rarities[1];
+}
+
+export function getStartingEquipment() {
+  const r2 = getRarityInfo(EQUIPMENT.startingRank);
+  return {
+    sword: {
+      type: 'sword',
+      rank: r2.rank,
+      name: r2.swordName,
+      atk: Math.round((r2.atkMin + r2.atkMax) / 2),
+    },
+    armor: {
+      type: 'armor',
+      rank: r2.rank,
+      name: r2.armorName,
+      def: Math.round((r2.defMin + r2.defMax) / 2),
+    },
+  };
+}
+
+export function getMaxChestRankForLevel(level) {
+  if (level >= CHEST.startLevel) {
+    return CHEST.maxRankFromLevel10;
+  }
+  return EQUIPMENT.startingRank;
+}
+
+export function rollChestLoot(level) {
+  const roll = Math.random();
+  if (roll < 1 / 3) {
+    return { type: 'potion', healFraction: CHEST.potionHealFraction };
+  }
+
+  const maxRank = getMaxChestRankForLevel(level);
+  const eligible = EQUIPMENT.rarities.filter((r) => r.rank <= maxRank);
+  const totalWeight = eligible.reduce((sum, r) => sum + r.weight, 0);
+  let pick = Math.random() * totalWeight;
+  let rarity = eligible[eligible.length - 1];
+  for (const tier of eligible) {
+    pick -= tier.weight;
+    if (pick <= 0) {
+      rarity = tier;
+      break;
+    }
+  }
+
+  if (roll < 2 / 3) {
+    const atk = rarity.atkMin + Math.floor(Math.random() * (rarity.atkMax - rarity.atkMin + 1));
+    return {
+      type: 'sword',
+      rank: rarity.rank,
+      name: rarity.swordName,
+      atk,
+    };
+  }
+
+  const def = rarity.defMin + Math.floor(Math.random() * (rarity.defMax - rarity.defMin + 1));
+  return {
+    type: 'armor',
+    rank: rarity.rank,
+    name: rarity.armorName,
+    def,
+  };
+}
+
 export const INPUT = {
   joystickMaxRadius: 48,
   deadzone: 0.12,
