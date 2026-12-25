@@ -70,3 +70,26 @@ export function resolveWorldBounds(entity, obstacles = [], halfWidth = 6.2, zMin
   if (entity.z < zMin) entity.z = zMin;
   if (entity.z > zMax) entity.z = zMax;
 }
+
+// Returns true if the 2D segment from (x1, z1) to (x2, z2) is not blocked by any circular obstacle.
+export function hasLineOfSight(x1, z1, x2, z2, obstacles = []) {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 0.0001) return true;
+
+  for (const obs of obstacles) {
+    if (!obs || obs.radius <= 0) continue;
+    const ox = obs.x - x1;
+    const oz = obs.z - z1;
+    const t = Math.max(0, Math.min(1, (ox * dx + oz * dz) / lenSq));
+    const cx = x1 + t * dx;
+    const cz = z1 + t * dz;
+    const distSq = (obs.x - cx) * (obs.x - cx) + (obs.z - cz) * (obs.z - cz);
+    if (distSq < obs.radius * obs.radius) {
+      return false;
+    }
+  }
+  return true;
+}
+

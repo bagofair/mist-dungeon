@@ -1,6 +1,7 @@
 import { CLASH, GOBLIN } from '../config.js';
 import { Entity, lerpAngle } from './Entity.js';
 import { createGoblinModel } from '../models/goblinModel.js';
+import { hasLineOfSight } from '../systems/Collision.js';
 
 export const GoblinState = {
   IDLE: 'idle',
@@ -166,7 +167,7 @@ export class Goblin extends Entity {
     return killed;
   }
 
-  update(dt, player, camera) {
+  update(dt, player, camera, obstacles = []) {
     this.animTime += dt;
     this.updateFlash(dt);
 
@@ -215,7 +216,11 @@ export class Goblin extends Entity {
         }
         this.facing = lerpAngle(this.facing, this.idleTargetFacing, 2.5 * dt);
 
-        if (player.alive && dist <= GOBLIN.aggroRadius) {
+        if (
+          player.alive &&
+          dist <= GOBLIN.aggroRadius &&
+          hasLineOfSight(this.x, this.z, player.x, player.z, obstacles)
+        ) {
           this.aggroed = true;
           this.state = GoblinState.CHASE;
           this.onAggro?.(this);
@@ -326,7 +331,7 @@ export class Goblin extends Entity {
         // Facing stays locked during windup
         this.model.body.position.y = -0.14 * ease;
         this.model.body.rotation.x = 0.28 * ease;
-        this.model.weaponPivot.rotation.x = -1.85 * ease;
+        this.model.weaponPivot.rotation.x = -1.15 * ease;
         this.model.weaponPivot.rotation.y = -0.3 * this.strikeSide * ease;
         this.model.eyeMat.color.setHex(0xffdf7a);
 
@@ -351,7 +356,7 @@ export class Goblin extends Entity {
 
         this.model.body.position.y = Math.sin(progress * Math.PI) * 0.72;
         const chopEase = 1 - Math.pow(1 - progress, 2);
-        this.model.weaponPivot.rotation.x = -1.85 + chopEase * 2.45;
+        this.model.weaponPivot.rotation.x = -1.15 + chopEase * 2.8;
         this.model.weaponPivot.rotation.y = (-0.3 + chopEase * 1.1) * this.strikeSide;
         this.model.body.rotation.x = 0.35 * Math.sin(progress * Math.PI);
 
@@ -377,8 +382,8 @@ export class Goblin extends Entity {
 
         // Facing is locked as soon as windup starts so dashes can evade cleanly
 
-        // Hold cleaver high upwards (-1.75 rad on X) with slight back-lean and bright eyes
-        this.model.weaponPivot.rotation.x = -1.75 * raiseEase + tremble;
+        // Cock upright cleaver back behind shoulder (-1.1 rad on X) with slight back-lean
+        this.model.weaponPivot.rotation.x = -1.1 * raiseEase + tremble;
         this.model.weaponPivot.rotation.y = -0.35 * this.strikeSide * raiseEase;
         this.model.body.rotation.x = -0.22 * raiseEase;
         this.model.body.rotation.z = tremble * 0.6;
@@ -397,9 +402,9 @@ export class Goblin extends Entity {
         this.model.eyeMat.color.setHex(0xff3b24);
         const progress = 1 - Math.max(0, this.stateTimer / GOBLIN.strikeDuration);
 
-        // Overhead-to-downward cleaver chop from the raised -1.75 pose to +0.55
+        // Overhead-to-downward cleaver chop from the cocked -1.1 pose to +1.65
         const chopEase = 1 - Math.pow(1 - progress, 2);
-        this.model.weaponPivot.rotation.x = -1.75 + chopEase * 2.3;
+        this.model.weaponPivot.rotation.x = -1.1 + chopEase * 2.75;
         this.model.weaponPivot.rotation.y = (-0.35 + chopEase * 1.15) * this.strikeSide;
         this.model.body.rotation.x = -0.22 + 0.52 * Math.sin(progress * Math.PI);
 
@@ -448,7 +453,7 @@ export class Goblin extends Entity {
         this.model.body.rotation.x = -0.34;
         this.model.body.rotation.z = 0;
         this.model.body.position.y = 0;
-        this.model.weaponPivot.rotation.x = -0.58;
+        this.model.weaponPivot.rotation.x = -0.45;
         if (this.stateTimer <= 0) {
           this.state = GoblinState.CHASE;
         }
@@ -462,7 +467,7 @@ export class Goblin extends Entity {
         this.model.body.rotation.x = -0.26 + Math.cos(this.animTime * 11) * 0.08;
         this.model.body.rotation.z = wobble * 0.22;
         this.model.body.position.y = -0.05;
-        this.model.weaponPivot.rotation.x = 0.65;
+        this.model.weaponPivot.rotation.x = 1.45;
         this.model.weaponPivot.rotation.y = 0.4;
         // Flickering dimmed yellow eyes to signal vulnerability
         this.model.eyeMat.color.setHex(wobble > 0 ? 0xf5d66b : 0x5c5338);
@@ -503,7 +508,7 @@ export class Goblin extends Entity {
     this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.72 * speedRatio;
     this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.72 * speedRatio;
     this.model.leftArmPivot.rotation.x = -Math.sin(stride) * 0.45;
-    this.model.weaponPivot.rotation.x = Math.sin(stride) * 0.25;
+    this.model.weaponPivot.rotation.x = Math.sin(stride) * 0.22;
     this.model.weaponPivot.rotation.y = -0.25;
   }
 
@@ -511,7 +516,7 @@ export class Goblin extends Entity {
     this.model.body.rotation.z = 0;
     this.model.body.rotation.x += (-1.45 - this.model.body.rotation.x) * Math.min(1, 8 * dt);
     this.model.body.position.y += (-0.34 - this.model.body.position.y) * Math.min(1, 8 * dt);
-    this.model.weaponPivot.rotation.x += (0.8 - this.model.weaponPivot.rotation.x) * Math.min(1, 6 * dt);
+    this.model.weaponPivot.rotation.x += (1.5 - this.model.weaponPivot.rotation.x) * Math.min(1, 6 * dt);
     this.model.eyeMat.color.setHex(0x2b241c);
   }
 }

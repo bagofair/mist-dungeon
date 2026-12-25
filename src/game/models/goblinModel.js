@@ -135,7 +135,7 @@ export function createGoblinModel(textures) {
 
   const cleaver = new THREE.Group();
   cleaver.position.set(0.05, 0.02, 0.4);
-  cleaver.rotation.x = Math.PI / 2 - 0.15;
+  cleaver.rotation.x = 0.1;
 
   const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.26, 5), ragMat);
   cleaver.add(hilt);

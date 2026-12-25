@@ -682,13 +682,11 @@ export class Game {
           ? 'red'
           : 'normal';
       g.reset(pos.x, pos.z, variant);
-      g.hunt();
       return g;
     });
 
     this.levelState = 'combat';
     this.forwardLimitZ = -Infinity;
-    this.audio.playGoblinAggro();
   }
 
   _spawnBonfireLevel() {
@@ -1132,7 +1130,7 @@ export class Game {
     const canDashThrough = this.player.isDashing() && this.player.boons.dashAttack > 0;
 
     for (const enemy of this.enemies) {
-      enemy.update(rawDt, this.player, this.camera);
+      enemy.update(rawDt, this.player, this.camera, obstacles);
 
       // Simultaneous attack -> ordinary blade clash with sparks, mutual recoil, & 2/3-clash stun!
       if (checkSwordClash(this.player, enemy)) {

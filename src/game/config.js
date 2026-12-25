@@ -69,7 +69,7 @@ export const GOBLIN = {
   spawnX: 0.15,
   spawnZ: -3.0,
   moveSpeed: 3.05,
-  aggroRadius: 5.8,
+  aggroRadius: 6.5,
   leashRadius: 11.5,
   // Preferred standoff distance kept comfortably > player.radius + goblin.radius + MIN_ENTITY_GAP
   attackRange: 1.7,
