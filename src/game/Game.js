@@ -270,11 +270,27 @@ export class Game {
       return;
     }
 
+    if (this._dialogueTimer) {
+      window.clearInterval(this._dialogueTimer);
+      this._dialogueTimer = null;
+    }
+
     this.controls.setEnabled(false);
     let idx = 0;
-    let lastAdvanceAt = 0;
+    let lastTapAt = 0;
+    let isTyping = false;
+    let fullText = '';
+
+    const stopTyping = () => {
+      if (this._dialogueTimer) {
+        window.clearInterval(this._dialogueTimer);
+        this._dialogueTimer = null;
+      }
+      isTyping = false;
+    };
 
     const showLine = () => {
+      stopTyping();
       if (idx >= lines.length) {
         box.classList.add('hidden');
         box.classList.remove('voice-ethereal');
@@ -282,19 +298,36 @@ export class Game {
         onDone?.();
         return;
       }
-      lastAdvanceAt = performance.now();
+      lastTapAt = performance.now();
       const entry = lines[idx];
       const isObj = entry && typeof entry === 'object';
       const text = isObj ? entry.text : entry;
       const style = isObj ? entry.style : null;
-      box.classList.toggle('voice-ethereal', style === 'voice');
-      textEl.textContent = `"${text}"`;
+      const isVoice = style === 'voice';
+
+      box.classList.toggle('voice-ethereal', isVoice);
+      fullText = `"${text}"`;
+      textEl.textContent = '';
       box.classList.remove('hidden');
+
+      let charIdx = 0;
+      isTyping = true;
+      this._dialogueTimer = window.setInterval(() => {
+        charIdx += 1;
+        textEl.textContent = fullText.slice(0, charIdx);
+        const ch = fullText[charIdx - 1];
+        if (ch && ch !== ' ' && charIdx % 2 === 1) {
+          this.audio.playDialogueBlip(isVoice);
+        }
+        if (charIdx >= fullText.length) {
+          stopTyping();
+        }
+      }, 28);
     };
 
     if (!this._dialogueBound) {
       this._dialogueBound = true;
-      // Tap anywhere on the game viewport to advance dialogue (no auto-skip)
+      // Tap anywhere on the game viewport: first tap finishes typing, second tap advances
       this.dom.frame.addEventListener(
         'pointerdown',
         (e) => {
@@ -309,7 +342,16 @@ export class Game {
     }
 
     this._onDialogueTap = () => {
-      if (performance.now() - lastAdvanceAt < 180) return;
+      const now = performance.now();
+      if (now - lastTapAt < 120) return;
+      lastTapAt = now;
+
+      if (isTyping) {
+        stopTyping();
+        textEl.textContent = fullText;
+        return;
+      }
+
       idx += 1;
       showLine();
     };
