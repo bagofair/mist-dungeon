@@ -87,7 +87,8 @@ export class Goblin extends Entity {
     this.hitFlashTimer = 0;
     this.facing = 0;
 
-    // Visual distinction for Red Goblin
+    // Visual distinction for Red Goblin (armored variant)
+    this.model.setArmored(isRed);
     this.model.root.scale.setScalar(isRed ? 1.06 : 1.0);
     this.model.originalColors[0].setHex(isRed ? 0xb8362a : 0xb6cc78);
     this.model.flashableMaterials[0].color.copy(this.model.originalColors[0]);

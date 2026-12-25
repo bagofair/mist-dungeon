@@ -1,0 +1,276 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { loadGothicTextures } from './game/textures.js';
+import { createPlayerModel } from './game/models/playerModel.js';
+import { createGoblinModel, createArmoredGoblinModel } from './game/models/goblinModel.js';
+
+const container = document.getElementById('canvas-wrap');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#121015');
+scene.fog = new THREE.Fog('#121015', 10, 26);
+
+const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(2.4, 2.3, 4.4);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0, 0.85, 0);
+controls.minDistance = 1.2;
+controls.maxDistance = 14;
+
+// Gothic three-point lighting
+const ambient = new THREE.AmbientLight('#7a7e94', 0.95);
+scene.add(ambient);
+
+const keyLight = new THREE.DirectionalLight('#ffdfb0', 2.4);
+keyLight.position.set(4.5, 7.5, 5.0);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 20;
+keyLight.shadow.camera.left = -5;
+keyLight.shadow.camera.right = 5;
+keyLight.shadow.camera.top = 5;
+keyLight.shadow.camera.bottom = -5;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight('#6b84b8', 1.15);
+fillLight.position.set(-5.0, 3.5, -3.5);
+scene.add(fillLight);
+
+const rimLight = new THREE.PointLight('#ff8f3a', 2.2, 12);
+rimLight.position.set(-1.5, 2.6, -2.8);
+scene.add(rimLight);
+
+// Stone pedestal & subtle grid
+const floorMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(3.4, 3.6, 0.18, 24),
+  new THREE.MeshStandardMaterial({
+    color: '#252226',
+    roughness: 0.92,
+    metalness: 0.08,
+    flatShading: true,
+  })
+);
+floorMesh.position.y = -0.09;
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+const grid = new THREE.GridHelper(12, 24, 0x3b3530, 0x221f22);
+grid.position.y = 0.002;
+scene.add(grid);
+
+let playerModel = null;
+let goblinModel = null;
+let armoredGoblinModel = null;
+
+let activeModelMode = 'all';
+let activeAnim = 'idle';
+let autoRotate = false;
+let wireframe = false;
+let animTime = 0;
+
+function applyModelLayout() {
+  if (!playerModel || !goblinModel || !armoredGoblinModel) return;
+
+  playerModel.root.visible = activeModelMode === 'all' || activeModelMode === 'player';
+  goblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'goblin';
+  armoredGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'armoredGoblin';
+
+  // Hide gameplay overlays (HP bars / range ring) for clean model inspection
+  playerModel.rangeRingMat.opacity = 0;
+  goblinModel.hpBarGroup.visible = false;
+  armoredGoblinModel.hpBarGroup.visible = false;
+
+  if (activeModelMode === 'all') {
+    playerModel.root.position.set(-1.55, 0, 0);
+    goblinModel.root.position.set(0.05, 0, 0);
+    armoredGoblinModel.root.position.set(1.55, 0, 0);
+  } else {
+    playerModel.root.position.set(0, 0, 0);
+    goblinModel.root.position.set(0, 0, 0);
+    armoredGoblinModel.root.position.set(0, 0, 0);
+  }
+}
+
+function setCameraPreset(preset) {
+  const targetY = 0.85;
+  controls.target.set(0, targetY, 0);
+  const distScale = activeModelMode === 'all' ? 1.35 : 0.85;
+
+  if (preset === 'front') {
+    camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
+  } else if (preset === 'topdown') {
+    camera.position.set(0, 5.2 * distScale, 3.4 * distScale);
+  } else if (preset === 'side') {
+    camera.position.set(4.2 * distScale, 1.5 * distScale, 0.2);
+  } else if (preset === 'back') {
+    camera.position.set(-1.4 * distScale, 1.8 * distScale, -3.8 * distScale);
+  }
+  controls.update();
+}
+
+function updateWireframe() {
+  for (const m of [playerModel, goblinModel, armoredGoblinModel]) {
+    if (!m) continue;
+    m.root.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (mat.isMaterial && 'wireframe' in mat) {
+            mat.wireframe = wireframe;
+          }
+        }
+      }
+    });
+  }
+}
+
+function animateModels(t) {
+  if (!playerModel || !goblinModel || !armoredGoblinModel) return;
+
+  // Player animation
+  if (activeAnim === 'idle') {
+    playerModel.body.position.y = Math.sin(t * 2.8) * 0.025;
+    playerModel.body.rotation.x = 0;
+    playerModel.leftLegPivot.rotation.x = 0;
+    playerModel.rightLegPivot.rotation.x = 0;
+    playerModel.cloakPivot.rotation.x = 0.14 + Math.sin(t * 2.5) * 0.05;
+    playerModel.swordSwingPivot.rotation.set(-0.18, 1.15 + Math.sin(t * 2.0) * 0.06, 0.18);
+  } else if (activeAnim === 'walk') {
+    const stride = t * 10;
+    playerModel.body.position.y = Math.abs(Math.sin(stride)) * 0.08;
+    playerModel.body.rotation.x = 0.12;
+    playerModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.6;
+    playerModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.6;
+    playerModel.cloakPivot.rotation.x = 0.45 + Math.sin(stride * 2) * 0.08;
+    playerModel.swordSwingPivot.rotation.set(-0.18, 1.05, 0.18);
+  } else if (activeAnim === 'attack') {
+    const p = (t * 1.6) % 1;
+    const yaw = -1.5 + Math.sin(p * Math.PI) * 3.0;
+    playerModel.body.position.y = 0.02;
+    playerModel.body.rotation.x = 0.16;
+    playerModel.leftLegPivot.rotation.x = -0.25;
+    playerModel.rightLegPivot.rotation.x = 0.25;
+    playerModel.swordSwingPivot.rotation.set(-0.1, yaw, -0.1);
+  }
+
+  // Goblin & Armored Goblin animations
+  for (const g of [goblinModel, armoredGoblinModel]) {
+    if (activeAnim === 'idle') {
+      g.body.position.y = Math.sin(t * 3.1) * 0.03;
+      g.body.rotation.x = 0.05;
+      g.leftLegPivot.rotation.x = 0;
+      g.rightLegPivot.rotation.x = 0;
+      g.leftArmPivot.rotation.x = Math.sin(t * 2.2) * 0.06;
+      g.weaponPivot.rotation.x = Math.sin(t * 2.4) * 0.08;
+      g.weaponPivot.rotation.y = -0.35;
+    } else if (activeAnim === 'walk') {
+      const stride = t * 12;
+      g.body.position.y = Math.abs(Math.sin(stride)) * 0.09;
+      g.body.rotation.x = 0.16;
+      g.leftLegPivot.rotation.x = Math.sin(stride) * 0.7;
+      g.rightLegPivot.rotation.x = -Math.sin(stride) * 0.7;
+      g.leftArmPivot.rotation.x = -Math.sin(stride) * 0.45;
+      g.weaponPivot.rotation.x = Math.sin(stride) * 0.22;
+      g.weaponPivot.rotation.y = -0.25;
+    } else if (activeAnim === 'attack') {
+      const p = (t * 1.8) % 1;
+      const chop = p < 0.35 ? -1.1 * (p / 0.35) : -1.1 + 2.75 * ((p - 0.35) / 0.65);
+      g.body.position.y = 0;
+      g.body.rotation.x = p < 0.35 ? -0.2 : 0.25;
+      g.leftLegPivot.rotation.x = -0.2;
+      g.rightLegPivot.rotation.x = 0.2;
+      g.leftArmPivot.rotation.x = -0.35;
+      g.weaponPivot.rotation.x = chop;
+      g.weaponPivot.rotation.y = -0.25;
+    }
+  }
+}
+
+// UI Bindings
+document.querySelectorAll('#model-buttons button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#model-buttons button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeModelMode = btn.dataset.model;
+    applyModelLayout();
+  });
+});
+
+document.querySelectorAll('#anim-buttons button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#anim-buttons button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeAnim = btn.dataset.anim;
+  });
+});
+
+document.querySelectorAll('#cam-buttons button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#cam-buttons button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    setCameraPreset(btn.dataset.cam);
+  });
+});
+
+const btnRotate = document.getElementById('btn-rotate');
+btnRotate.addEventListener('click', () => {
+  autoRotate = !autoRotate;
+  controls.autoRotate = autoRotate;
+  controls.autoRotateSpeed = 2.0;
+  btnRotate.textContent = `Auto-Rotate: ${autoRotate ? 'On' : 'Off'}`;
+  btnRotate.classList.toggle('active', autoRotate);
+});
+
+const btnWire = document.getElementById('btn-wireframe');
+btnWire.addEventListener('click', () => {
+  wireframe = !wireframe;
+  btnWire.textContent = `Wireframe: ${wireframe ? 'On' : 'Off'}`;
+  btnWire.classList.toggle('active', wireframe);
+  updateWireframe();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+async function init() {
+  const textures = await loadGothicTextures(renderer);
+  playerModel = createPlayerModel(textures);
+  goblinModel = createGoblinModel(textures);
+  armoredGoblinModel = createArmoredGoblinModel(textures);
+
+  armoredGoblinModel.root.scale.setScalar(1.06);
+
+  scene.add(playerModel.root, goblinModel.root, armoredGoblinModel.root);
+  applyModelLayout();
+  setCameraPreset('front');
+
+  let last = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    animTime += dt;
+    animateModels(animTime);
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+init();

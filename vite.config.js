@@ -28,5 +28,11 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        sandbox: 'sandbox.html',
+      },
+    },
   },
 });
