@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta
+      name="description"
+      content="Low-poly gothic top-down 3D action prototype focused on core sword combat, auto-attack, swipe dash, and goblin enemy AI."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23120e0d'/%3E%3Cpath d='M16 4l3 14-3 3-3-3z' fill='%23d6c8b2'/%3E%3Crect x='9' y='19' width='14' height='2.5' fill='%23b8965d'/%3E%3Crect x='14.7' y='21.5' width='2.6' height='6.5' fill='%23755e39'/%3E%3C/svg%3E"
+    />
+    <title>Mist Dungeon — Action Prototype</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main id="app">
+      <div id="game-frame" aria-label="Mist Dungeon 3D Game Viewport">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Atmospheric retro gothic overlays -->
+        <div class="vignette" aria-hidden="true"></div>
+        <div class="grain" aria-hidden="true"></div>
+
+        <!-- Floating damage & callout layer -->
+        <div id="fx-layer" aria-hidden="true"></div>
+
+        <!-- Minimal gothic top HUD -->
+        <header id="hud-top">
+          <div class="vitals">
+            <div class="hp-frame" title="Vitality">
+              <div id="player-hp-fill" class="hp-fill"></div>
+              <span id="player-hp-text" class="hp-text">100 / 100</span>
+            </div>
+            <div id="energy-frame" class="energy-frame" title="Energy">
+              <div id="player-energy-ghost" class="energy-ghost"></div>
+              <div id="player-energy-fill" class="energy-fill"></div>
+            </div>
+          </div>
+
+          <div class="hud-actions">
+            <button id="btn-diary" class="gothic-btn hidden" type="button" title="Open Diary">
+              Diary
+            </button>
+            <button id="btn-respawn" class="gothic-btn" type="button" title="Reset Run">
+              Reset
+            </button>
+            <button id="btn-mute" class="gothic-btn icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                <path class="wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Enemy status banner -->
+        <div id="goblin-status-toast" class="status-toast" aria-live="polite"></div>
+
+        <!-- Opening & bonfire narrative dialogue -->
+        <div id="dialogue-box" class="dialogue-box hidden" role="dialog" aria-live="polite">
+          <p id="dialogue-text" class="dialogue-text"></p>
+          <span class="dialogue-next">Tap to continue</span>
+        </div>
+
+        <!-- Bonfire Rest / Train Menu -->
+        <div id="bonfire-menu" class="bonfire-menu hidden" role="dialog" aria-label="Bonfire Sanctuary">
+          <h2 class="menu-title">Sanctuary Flame</h2>
+          <div class="menu-choices">
+            <button id="btn-bonfire-rest" class="menu-btn" type="button">
+              <span class="menu-btn-title">Rest</span>
+              <span class="menu-btn-desc">Restore 50% Vitality</span>
+            </button>
+            <button id="btn-bonfire-train" class="menu-btn" type="button">
+              <span class="menu-btn-title">Train</span>
+              <span class="menu-btn-desc">Choose a Boon &amp; Restore 20%</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 1-of-3 Boon Selection Menu -->
+        <div id="boon-menu" class="bonfire-menu hidden" role="dialog" aria-label="Choose a Boon">
+          <h2 class="menu-title">Choose a Boon</h2>
+          <div id="boon-list" class="boon-list"></div>
+        </div>
+
+        <!-- Knight's Diary Menu -->
+        <div id="diary-menu" class="bonfire-menu diary-menu hidden" role="dialog" aria-label="Knight's Diary">
+          <h2 class="menu-title">Diary</h2>
+          <div id="diary-entries" class="diary-entries"></div>
+          <button id="btn-diary-close" class="gothic-btn diary-close-btn" type="button">Close</button>
+        </div>
+
+        <!-- Dedicated bottom control surface (drag to move, quick swipe to dash) -->
+        <section
+          id="control-zone"
+          aria-label="Touch and pointer controls: drag to move, quick swipe to dash"
+        >
+          <div id="control-hint" class="control-hint">
+            <span class="hint-sigil" aria-hidden="true"></span>
+            <p class="hint-text">Drag to move &nbsp;·&nbsp; Quick swipe to dash</p>
+          </div>
+
+          <div id="joystick" class="joystick hidden" aria-hidden="true">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+
+          <div id="swipe-streak" class="swipe-streak hidden" aria-hidden="true"></div>
+        </section>
+
+        <!-- Black curtain that fades in when the run begins -->
+        <div id="intro-fade" class="intro-fade" aria-hidden="true"></div>
+
+        <!-- Subtle loading veil while textures bind -->
+        <div id="loading-overlay">
+          <h1 class="loading-title">Mist Dungeon</h1>
+          <p class="loading-sub">Into the mist…</p>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

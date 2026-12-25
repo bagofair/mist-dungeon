@@ -1,0 +1,517 @@
+import { CLASH, GOBLIN } from '../config.js';
+import { Entity, lerpAngle } from './Entity.js';
+import { createGoblinModel } from '../models/goblinModel.js';
+
+export const GoblinState = {
+  IDLE: 'idle',
+  CHASE: 'chase',
+  WINDUP: 'windup',
+  STRIKE: 'strike',
+  EVADE_JUMP: 'evade_jump',
+  LEAP_WINDUP: 'leap_windup',
+  LEAP_STRIKE: 'leap_strike',
+  RECOVER: 'recover',
+  STAGGER: 'stagger',
+  STUNNED: 'stunned',
+  DEAD: 'dead',
+};
+
+function randomAttackDelay() {
+  return (
+    GOBLIN.attackDelayMin +
+    Math.random() * (GOBLIN.attackDelayMax - GOBLIN.attackDelayMin)
+  );
+}
+
+function randomClashThreshold() {
+  return Math.random() < 0.5 ? GOBLIN.clashStunMin : GOBLIN.clashStunMax;
+}
+
+export class Goblin extends Entity {
+  constructor(textures, x = GOBLIN.spawnX, z = GOBLIN.spawnZ, id = 'goblin_1') {
+    super({
+      id,
+      x,
+      z,
+      radius: GOBLIN.radius,
+      maxHp: GOBLIN.maxHp,
+    });
+
+    this.model = createGoblinModel(textures);
+    this.variant = 'normal';
+    this.state = GoblinState.IDLE;
+    this.stateTimer = 0;
+    this.attackDelayTimer = randomAttackDelay() * 0.6;
+    this.leapCooldown = 0.6;
+    this.aggroed = false;
+    this.hunting = false;
+    this.strikeHitChecked = false;
+    this.strikeClashed = false;
+    this.strikeSide = 1;
+    this.evadeDirX = 0;
+    this.evadeDirZ = 1;
+    this.clashCount = 0;
+    this.clashStunThreshold = randomClashThreshold();
+    this.idleLookTimer = 1.6;
+    this.idleTargetFacing = 0;
+    this.facing = 0; // faces south (+Z) toward the player initially
+
+    this.onAggro = null;
+    this.onAttackHitFrame = null;
+  }
+
+  reset(x = GOBLIN.spawnX, z = GOBLIN.spawnZ, variant = 'normal') {
+    this.variant = variant;
+    const isRed = variant === 'red';
+
+    this.x = x;
+    this.z = z;
+    this.vx = 0;
+    this.vz = 0;
+    this.knockX = 0;
+    this.knockZ = 0;
+    this.maxHp = isRed ? GOBLIN.redMaxHp : GOBLIN.maxHp;
+    this.hp = this.maxHp;
+    this.alive = true;
+    this.state = GoblinState.IDLE;
+    this.stateTimer = 0;
+    this.attackDelayTimer = randomAttackDelay() * 0.5;
+    this.leapCooldown = 0.5;
+    this.aggroed = false;
+    this.hunting = false;
+    this.strikeHitChecked = false;
+    this.strikeClashed = false;
+    this.clashCount = 0;
+    this.clashStunThreshold = randomClashThreshold();
+    this.hitFlashTimer = 0;
+    this.facing = 0;
+
+    // Visual distinction for Red Goblin
+    this.model.root.scale.setScalar(isRed ? 1.06 : 1.0);
+    this.model.originalColors[0].setHex(isRed ? 0xb8362a : 0xb6cc78);
+    this.model.flashableMaterials[0].color.copy(this.model.originalColors[0]);
+
+    this.model.body.rotation.set(0, 0, 0);
+    this.model.body.position.set(0, 0, 0);
+    this.model.weaponPivot.rotation.set(0, 0, 0);
+    this.model.eyeMat.color.setHex(isRed ? 0xff4524 : 0xffa62b);
+    this.model.hpFill.scale.x = 1;
+    this.model.hpBarGroup.visible = true;
+    this.model.root.visible = true;
+    this.syncTransform();
+  }
+
+  // Used by level encounters spawned off-screen above the player
+  hunt() {
+    if (!this.alive) return;
+    this.aggroed = true;
+    this.hunting = true;
+    this.state = GoblinState.CHASE;
+  }
+
+  isAttacking() {
+    return (
+      this.alive &&
+      (this.state === GoblinState.STRIKE || this.state === GoblinState.LEAP_STRIKE) &&
+      !this.strikeClashed
+    );
+  }
+
+  // Returns true if this clash pushed the goblin past its 2/3-clash stun threshold
+  triggerClashRecoil(playerX, playerZ) {
+    this.strikeClashed = true;
+    this.strikeHitChecked = true;
+    this.clashCount += 1;
+    this.applyKnockback(this.x - playerX, this.z - playerZ, CLASH.recoilGoblin);
+
+    if (this.clashCount >= this.clashStunThreshold) {
+      this.clashCount = 0;
+      this.clashStunThreshold = randomClashThreshold();
+      this.state = GoblinState.STUNNED;
+      this.stateTimer = GOBLIN.clashStunDuration;
+      this.attackDelayTimer = randomAttackDelay() + 0.25;
+      return true;
+    }
+
+    this.state = GoblinState.STAGGER;
+    this.stateTimer = CLASH.recoilDuration;
+    this.attackDelayTimer = randomAttackDelay();
+    return false;
+  }
+
+  damage(amount, isCrit = false) {
+    const killed = super.damage(amount);
+    if (!this.alive) {
+      this.state = GoblinState.DEAD;
+      this.stateTimer = 0;
+      this.model.hpBarGroup.visible = false;
+    } else {
+      // Aggro immediately if hit
+      if (!this.aggroed) {
+        this.aggroed = true;
+        this.onAggro?.(this);
+      }
+      // Do not overwrite an active 1s STUNNED state; only crits interrupt attack commits
+      const inAttackCommit =
+        this.state === GoblinState.WINDUP ||
+        this.state === GoblinState.STRIKE ||
+        this.state === GoblinState.LEAP_WINDUP ||
+        this.state === GoblinState.LEAP_STRIKE;
+      if (this.state !== GoblinState.STUNNED && (!inAttackCommit || isCrit)) {
+        this.state = GoblinState.STAGGER;
+        this.stateTimer = GOBLIN.staggerDuration;
+      }
+    }
+    this.model.hpFill.scale.x = Math.max(0.001, this.hp / this.maxHp);
+    return killed;
+  }
+
+  update(dt, player, camera) {
+    this.animTime += dt;
+    this.updateFlash(dt);
+
+    // Billboard goblin mini HP bar toward camera
+    if (this.model.hpBarGroup.visible && camera) {
+      this.model.hpBarGroup.quaternion.copy(camera.quaternion);
+    }
+
+    if (!this.alive) {
+      this._animateDeath(dt);
+      this.syncTransform();
+      return;
+    }
+
+    if (this.attackDelayTimer > 0) {
+      this.attackDelayTimer = Math.max(0, this.attackDelayTimer - dt);
+    }
+    if (this.leapCooldown > 0) {
+      this.leapCooldown = Math.max(0, this.leapCooldown - dt);
+    }
+
+    const dx = player.x - this.x;
+    const dz = player.z - this.z;
+    const dist = Math.hypot(dx, dz);
+    const angleToPlayer = Math.atan2(dx, dz);
+    const dirX = dist > 0.0001 ? dx / dist : 0;
+    const dirZ = dist > 0.0001 ? dz / dist : 1;
+
+    this.vx = 0;
+    this.vz = 0;
+
+    if (!player.alive && this.state !== GoblinState.IDLE) {
+      this.state = GoblinState.IDLE;
+      this.aggroed = false;
+      this.hunting = false;
+    }
+
+    switch (this.state) {
+      case GoblinState.IDLE: {
+        this.model.eyeMat.color.setHex(this.variant === 'red' ? 0xff4524 : 0xffa62b);
+
+        this.idleLookTimer -= dt;
+        if (this.idleLookTimer <= 0) {
+          this.idleLookTimer = 1.6 + Math.random() * 1.6;
+          this.idleTargetFacing = (Math.random() - 0.5) * 1.4;
+        }
+        this.facing = lerpAngle(this.facing, this.idleTargetFacing, 2.5 * dt);
+
+        if (player.alive && dist <= GOBLIN.aggroRadius) {
+          this.aggroed = true;
+          this.state = GoblinState.CHASE;
+          this.onAggro?.(this);
+        }
+        this._animateIdle();
+        break;
+      }
+
+      case GoblinState.CHASE: {
+        this.model.eyeMat.color.setHex(this.variant === 'red' ? 0xff3b24 : 0xff6b24);
+        this.facing = lerpAngle(this.facing, angleToPlayer, 11 * dt);
+
+        if (!this.hunting && dist > GOBLIN.leashRadius) {
+          this.aggroed = false;
+          this.state = GoblinState.IDLE;
+          break;
+        }
+
+        // Anti-overlap spacing + attack / Red Goblin evade jump (prioritized when close enough to attack)
+        if (dist < GOBLIN.retreatDistance) {
+          this.vx = -dirX * GOBLIN.moveSpeed * 0.72;
+          this.vz = -dirZ * GOBLIN.moveSpeed * 0.72;
+          this._animateRun(0.75);
+        } else if (dist <= GOBLIN.attackRange) {
+          if (this.attackDelayTimer <= 0) {
+            // Red Goblin: prioritize attack or back/sideways dodge when close enough, never lunge
+            if (this.variant === 'red' && Math.random() < GOBLIN.redEvadeChance) {
+              this.state = GoblinState.EVADE_JUMP;
+              this.stateTimer = 0.28;
+              const roll = Math.random();
+              if (roll < 0.42) {
+                // Jump backwards away from player
+                this.evadeDirX = -dirX;
+                this.evadeDirZ = -dirZ;
+              } else {
+                // Jump sideways left or right
+                const sideSign = roll < 0.71 ? 1 : -1;
+                this.evadeDirX = -dirZ * sideSign;
+                this.evadeDirZ = dirX * sideSign;
+              }
+              this.facing = angleToPlayer;
+              break;
+            }
+
+            this.state = GoblinState.WINDUP;
+            this.stateTimer = GOBLIN.windupDuration;
+            this.strikeHitChecked = false;
+            this.strikeClashed = false;
+            this.strikeSide = Math.random() < 0.5 ? 1 : -1;
+            this.facing = angleToPlayer;
+          } else {
+            this._animateIdle();
+          }
+        } else if (
+          this.variant === 'red' &&
+          dist > GOBLIN.attackRange + 0.45 &&
+          dist <= GOBLIN.redLeapMaxRange &&
+          this.attackDelayTimer <= 0 &&
+          this.leapCooldown <= 0
+        ) {
+          // Too far to attack, close enough to close in: probability to wind up & lunge
+          this.leapCooldown = 1.25;
+          if (Math.random() < GOBLIN.redLeapChance) {
+            this.state = GoblinState.LEAP_WINDUP;
+            this.stateTimer = 0.36;
+            this.strikeHitChecked = false;
+            this.strikeClashed = false;
+            this.strikeSide = Math.random() < 0.5 ? 1 : -1;
+            this.facing = angleToPlayer;
+            break;
+          }
+          this.vx = dirX * GOBLIN.moveSpeed;
+          this.vz = dirZ * GOBLIN.moveSpeed;
+          this._animateRun(1);
+        } else if (dist > GOBLIN.preferredStandoff) {
+          const approachingSpeed = dist < GOBLIN.preferredStandoff + 0.4 ? 0.85 : 1;
+          this.vx = dirX * GOBLIN.moveSpeed * approachingSpeed;
+          this.vz = dirZ * GOBLIN.moveSpeed * approachingSpeed;
+          this._animateRun(approachingSpeed);
+        } else {
+          // Holding standoff spacing waiting for randomized attack delay
+          this._animateIdle();
+        }
+        break;
+      }
+
+      case GoblinState.EVADE_JUMP: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / 0.28);
+        this.vx = this.evadeDirX * 7.4;
+        this.vz = this.evadeDirZ * 7.4;
+        this.model.body.position.y = Math.sin(progress * Math.PI) * 0.48;
+        this.model.body.rotation.x = -0.22;
+        this.model.weaponPivot.rotation.x = -0.4;
+
+        if (this.stateTimer <= 0) {
+          this.model.body.position.y = 0;
+          this.state = GoblinState.CHASE;
+          this.attackDelayTimer = 0.35 + Math.random() * 0.4;
+        }
+        break;
+      }
+
+      case GoblinState.LEAP_WINDUP: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / 0.36);
+        const ease = 1 - Math.pow(1 - Math.min(1, progress * 1.4), 2);
+        // Facing stays locked during windup
+        this.model.body.position.y = -0.14 * ease;
+        this.model.body.rotation.x = 0.28 * ease;
+        this.model.weaponPivot.rotation.x = -1.85 * ease;
+        this.model.weaponPivot.rotation.y = -0.3 * this.strikeSide * ease;
+        this.model.eyeMat.color.setHex(0xffdf7a);
+
+        if (this.stateTimer <= 0) {
+          this.state = GoblinState.LEAP_STRIKE;
+          this.stateTimer = 0.32;
+        }
+        break;
+      }
+
+      case GoblinState.LEAP_STRIKE: {
+        this.stateTimer -= dt;
+        this.model.eyeMat.color.setHex(0xff2a1a);
+        const progress = 1 - Math.max(0, this.stateTimer / 0.32);
+
+        if (dist > GOBLIN.preferredStandoff * 0.94) {
+          const fX = Math.sin(this.facing);
+          const fZ = Math.cos(this.facing);
+          this.vx = fX * 9.2;
+          this.vz = fZ * 9.2;
+        }
+
+        this.model.body.position.y = Math.sin(progress * Math.PI) * 0.72;
+        const chopEase = 1 - Math.pow(1 - progress, 2);
+        this.model.weaponPivot.rotation.x = -1.85 + chopEase * 2.45;
+        this.model.weaponPivot.rotation.y = (-0.3 + chopEase * 1.1) * this.strikeSide;
+        this.model.body.rotation.x = 0.35 * Math.sin(progress * Math.PI);
+
+        if (!this.strikeHitChecked && !this.strikeClashed && progress >= 0.6) {
+          this.strikeHitChecked = true;
+          this.onAttackHitFrame?.(this);
+        }
+
+        if (this.stateTimer <= 0) {
+          this.model.body.position.y = 0;
+          this.state = GoblinState.RECOVER;
+          this.stateTimer = GOBLIN.recoverDuration;
+          this.attackDelayTimer = randomAttackDelay();
+        }
+        break;
+      }
+
+      case GoblinState.WINDUP: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / GOBLIN.windupDuration);
+        const raiseEase = 1 - Math.pow(1 - Math.min(1, progress * 1.45), 2);
+        const tremble = Math.sin(this.animTime * 42) * 0.045 * progress;
+
+        // Facing is locked as soon as windup starts so dashes can evade cleanly
+
+        // Hold cleaver high upwards (-1.75 rad on X) with slight back-lean and bright eyes
+        this.model.weaponPivot.rotation.x = -1.75 * raiseEase + tremble;
+        this.model.weaponPivot.rotation.y = -0.35 * this.strikeSide * raiseEase;
+        this.model.body.rotation.x = -0.22 * raiseEase;
+        this.model.body.rotation.z = tremble * 0.6;
+        this.model.eyeMat.color.setHex(progress > 0.7 ? 0xffdf7a : 0xff5a24);
+
+        if (this.stateTimer <= 0) {
+          this.model.body.rotation.z = 0;
+          this.state = GoblinState.STRIKE;
+          this.stateTimer = GOBLIN.strikeDuration;
+        }
+        break;
+      }
+
+      case GoblinState.STRIKE: {
+        this.stateTimer -= dt;
+        this.model.eyeMat.color.setHex(0xff3b24);
+        const progress = 1 - Math.max(0, this.stateTimer / GOBLIN.strikeDuration);
+
+        // Overhead-to-downward cleaver chop from the raised -1.75 pose to +0.55
+        const chopEase = 1 - Math.pow(1 - progress, 2);
+        this.model.weaponPivot.rotation.x = -1.75 + chopEase * 2.3;
+        this.model.weaponPivot.rotation.y = (-0.35 + chopEase * 1.15) * this.strikeSide;
+        this.model.body.rotation.x = -0.22 + 0.52 * Math.sin(progress * Math.PI);
+
+        // Slight lunge stopped cleanly short of overlapping player
+        if (dist > GOBLIN.preferredStandoff * 0.96) {
+          const fX = Math.sin(this.facing);
+          const fZ = Math.cos(this.facing);
+          this.vx = fX * 2.3;
+          this.vz = fZ * 2.3;
+        }
+
+        if (!this.strikeHitChecked && !this.strikeClashed && progress >= 0.54) {
+          this.strikeHitChecked = true;
+          this.onAttackHitFrame?.(this);
+        }
+
+        if (this.stateTimer <= 0) {
+          this.state = GoblinState.RECOVER;
+          this.stateTimer = GOBLIN.recoverDuration;
+          this.attackDelayTimer = randomAttackDelay();
+        }
+        break;
+      }
+
+      case GoblinState.RECOVER: {
+        this.stateTimer -= dt;
+        this.model.eyeMat.color.setHex(0xff8c2b);
+        this.model.weaponPivot.rotation.x *= Math.exp(-9 * dt);
+        this.model.weaponPivot.rotation.y *= Math.exp(-9 * dt);
+        this.model.body.rotation.x *= Math.exp(-9 * dt);
+        this.model.body.position.y *= Math.exp(-9 * dt);
+
+        if (dist < GOBLIN.retreatDistance) {
+          this.vx = -dirX * GOBLIN.moveSpeed * 0.5;
+          this.vz = -dirZ * GOBLIN.moveSpeed * 0.5;
+        }
+
+        if (this.stateTimer <= 0) {
+          this.state = GoblinState.CHASE;
+        }
+        break;
+      }
+
+      case GoblinState.STAGGER: {
+        this.stateTimer -= dt;
+        this.model.body.rotation.x = -0.34;
+        this.model.body.rotation.z = 0;
+        this.model.body.position.y = 0;
+        this.model.weaponPivot.rotation.x = -0.58;
+        if (this.stateTimer <= 0) {
+          this.state = GoblinState.CHASE;
+        }
+        break;
+      }
+
+      case GoblinState.STUNNED: {
+        // 1-second dazed stun after 2 or 3 blade clashes
+        this.stateTimer -= dt;
+        const wobble = Math.sin(this.animTime * 22);
+        this.model.body.rotation.x = -0.26 + Math.cos(this.animTime * 11) * 0.08;
+        this.model.body.rotation.z = wobble * 0.22;
+        this.model.body.position.y = -0.05;
+        this.model.weaponPivot.rotation.x = 0.65;
+        this.model.weaponPivot.rotation.y = 0.4;
+        // Flickering dimmed yellow eyes to signal vulnerability
+        this.model.eyeMat.color.setHex(wobble > 0 ? 0xf5d66b : 0x5c5338);
+
+        if (this.stateTimer <= 0) {
+          this.model.body.rotation.z = 0;
+          this.state = GoblinState.CHASE;
+        }
+        break;
+      }
+    }
+
+    // Apply movement + knockback decay
+    this.x += (this.vx + this.knockX) * dt;
+    this.z += (this.vz + this.knockZ) * dt;
+    const damp = Math.exp(-10 * dt);
+    this.knockX *= damp;
+    this.knockZ *= damp;
+
+    this.syncTransform();
+  }
+
+  _animateIdle() {
+    this.model.body.position.y = Math.sin(this.animTime * 3.1) * 0.03;
+    this.model.body.rotation.x = 0.05;
+    this.model.body.rotation.z = 0;
+    this.model.leftLegPivot.rotation.x = 0;
+    this.model.rightLegPivot.rotation.x = 0;
+    this.model.weaponPivot.rotation.x = Math.sin(this.animTime * 2.4) * 0.08;
+    this.model.weaponPivot.rotation.y = -0.35;
+  }
+
+  _animateRun(speedRatio) {
+    const stride = this.animTime * 15.5;
+    this.model.body.position.y = Math.abs(Math.sin(stride)) * 0.1;
+    this.model.body.rotation.x = 0.16;
+    this.model.body.rotation.z = 0;
+    this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.72 * speedRatio;
+    this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.72 * speedRatio;
+    this.model.leftArmPivot.rotation.x = -Math.sin(stride) * 0.45;
+    this.model.weaponPivot.rotation.x = Math.sin(stride) * 0.25;
+    this.model.weaponPivot.rotation.y = -0.25;
+  }
+
+  _animateDeath(dt) {
+    this.model.body.rotation.z = 0;
+    this.model.body.rotation.x += (-1.45 - this.model.body.rotation.x) * Math.min(1, 8 * dt);
+    this.model.body.position.y += (-0.34 - this.model.body.position.y) * Math.min(1, 8 * dt);
+    this.model.weaponPivot.rotation.x += (0.8 - this.model.weaponPivot.rotation.x) * Math.min(1, 6 * dt);
+    this.model.eyeMat.color.setHex(0x2b241c);
+  }
+}

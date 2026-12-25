@@ -1,0 +1,831 @@
+import * as THREE from 'three';
+import { CAMERA, CLASH, GOBLIN, PLAYER, WORLD } from './config.js';
+import { loadGothicTextures } from './textures.js';
+import { GothicAudio } from './audio.js';
+import { ForestWorld } from './world/ForestWorld.js';
+import { Bonfire } from './world/Bonfire.js';
+import { Player } from './entities/Player.js';
+import { Goblin } from './entities/Goblin.js';
+import { BottomControls } from './input/BottomControls.js';
+import { Effects } from './systems/Effects.js';
+import { resolveEntityPair, resolveWorldBounds } from './systems/Collision.js';
+import { checkSwordClash, resolveGoblinAttack, resolvePlayerSwordSwing } from './systems/Combat.js';
+
+const BOON_POOL = [
+  { id: 'atkSpeed', name: 'Swift Blade', max: 10, desc: 'Increase attack speed by 20%' },
+  { id: 'knockback', name: 'Heavy Blow', max: 5, desc: 'Attacks can knock enemies back' },
+  { id: 'counter', name: 'Swift Riposte', max: 5, desc: 'Counterattack immediately after a parry' },
+  { id: 'doubleSwing', name: 'Twin Cleave', max: 5, desc: 'Unleash a follow-up double swing' },
+  { id: 'dashAttack', name: 'Phantom Dash', max: 3, desc: 'Dash through enemies to slash them' },
+];
+
+export class Game {
+  constructor(dom) {
+    this.dom = dom;
+    this.audio = new GothicAudio();
+    this.clock = new THREE.Clock();
+    this.elapsed = 0;
+    this.hitstopTimer = 0;
+    this.shakeIntensity = 0;
+    this.toastTimer = 0;
+    this.running = false;
+    this.rafId = null;
+
+    this.enemies = [];
+    this.goblinPool = [];
+    this.bonfires = [];
+    this.activeBonfire = null;
+    this.pendingBonfire = null;
+    this.seenFirstBonfire = false;
+    this.diaryEntries = [];
+
+    // Vertical level progression
+    this.level = 1;
+    this.levelState = 'travel'; // 'travel' | 'combat' | 'rest'
+    this.progressZ = 0;
+    this.levelTriggerZ = WORLD.firstTriggerZ;
+    this.forwardLimitZ = -Infinity;
+
+    this.player = null;
+    this.world = null;
+    this.effects = null;
+    this.controls = null;
+    this.textures = null;
+
+    // Camera target smoothing
+    this.camTarget = new THREE.Vector3(0, 0.8, CAMERA.lookAheadZ);
+    this.camPos = new THREE.Vector3(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+  }
+
+  async init() {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.dom.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.95;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#242d34');
+    this.scene.fog = new THREE.FogExp2('#242d34', 0.026);
+
+    this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 9 / 16, 0.5, 65);
+    this.handleResize();
+
+    this.textures = await loadGothicTextures(this.renderer);
+
+    this.world = new ForestWorld(this.textures, Date.now() & 0xffffffff);
+    this.scene.add(this.world.group);
+    this.world.update(0, 0, this.camTarget, { x: 0, z: 0 });
+
+    this.effects = new Effects(this.scene, this.dom.fxLayer);
+
+    // Core Player
+    this.player = new Player(this.textures);
+    this.scene.add(this.player.model.root);
+    this._wirePlayerHooks();
+
+    // Dedicated bottom portrait controls
+    this.controls = new BottomControls({
+      controlZone: this.dom.controlZone,
+      joystickEl: this.dom.joystickEl,
+      knobEl: this.dom.knobEl,
+      hintEl: this.dom.hintEl,
+      streakEl: this.dom.streakEl,
+      onInteract: () => this.audio.unlock(),
+      onDash: (dx, dz) => {
+        this.audio.unlock();
+        this.player.triggerDash(dx, dz);
+      },
+    });
+
+    this._bindHudButtons();
+    window.addEventListener('resize', () => this.handleResize());
+
+    this._updateHud();
+    this.controls.setEnabled(false);
+    this.dom.loadingOverlay.classList.add('loaded');
+
+    this.running = true;
+    this.clock.start();
+    this._loop();
+
+    // Start from black screen, fade in over 1.1s, then open the intro dialogue
+    window.setTimeout(() => {
+      if (this.dom.introFade) {
+        this.dom.introFade.classList.add('fade-out');
+      }
+      window.setTimeout(() => {
+        this._playDialogue(
+          [
+            'where am i...?',
+            'i remember leading an army for dungeon expedition',
+            'i must regroup',
+          ],
+          () => this.controls.setEnabled(true)
+        );
+      }, 700);
+    }, 100);
+  }
+
+  _playDialogue(lines, onDone) {
+    const box = this.dom.dialogueBox;
+    const textEl = this.dom.dialogueText;
+    if (!box || !textEl) {
+      onDone?.();
+      return;
+    }
+
+    this.controls.setEnabled(false);
+    let idx = 0;
+    let lastAdvanceAt = 0;
+
+    const showLine = () => {
+      if (idx >= lines.length) {
+        box.classList.add('hidden');
+        this._onDialogueTap = null;
+        onDone?.();
+        return;
+      }
+      lastAdvanceAt = performance.now();
+      textEl.textContent = `"${lines[idx]}"`;
+      box.classList.remove('hidden');
+    };
+
+    if (!this._dialogueBound) {
+      this._dialogueBound = true;
+      // Tap anywhere on the game viewport to advance dialogue (no auto-skip)
+      this.dom.frame.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (!this._onDialogueTap) return;
+          e.stopPropagation();
+          e.preventDefault();
+          this.audio.unlock();
+          this._onDialogueTap();
+        },
+        { capture: true }
+      );
+    }
+
+    this._onDialogueTap = () => {
+      if (performance.now() - lastAdvanceAt < 180) return;
+      idx += 1;
+      showLine();
+    };
+
+    showLine();
+  }
+
+  _openBonfireMenu() {
+    this.controls.setEnabled(false);
+    if (this.dom.bonfireMenu) {
+      this.dom.bonfireMenu.classList.remove('hidden');
+    }
+  }
+
+  _ordinal(n) {
+    const s = ['th', 'st', 'nd', 'rd'];
+    const v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  }
+
+  _addDiaryEntry(learnedText) {
+    const idx = this.diaryEntries.length + 1;
+    const summary =
+      idx === 1
+        ? 'encounter a few goblins and found a purifying blue fire.'
+        : 'reached another purifying blue fire.';
+    this.diaryEntries.push({
+      title: `${this._ordinal(idx)} fire:`,
+      bullets: [summary, `learn ${learnedText}`],
+    });
+  }
+
+  _openDiaryMenu() {
+    if (!this.dom.diaryMenu || !this.dom.diaryEntries) {
+      this.controls.setEnabled(true);
+      return;
+    }
+    this.controls.setEnabled(false);
+    this.dom.diaryEntries.innerHTML = '';
+    for (const entry of this.diaryEntries) {
+      const wrap = document.createElement('div');
+      wrap.className = 'diary-entry';
+      const title = document.createElement('div');
+      title.className = 'diary-entry-title';
+      title.textContent = entry.title;
+      const ul = document.createElement('ul');
+      ul.className = 'diary-entry-list';
+      for (const line of entry.bullets) {
+        const li = document.createElement('li');
+        li.textContent = `- ${line}`;
+        ul.appendChild(li);
+      }
+      wrap.append(title, ul);
+      this.dom.diaryEntries.appendChild(wrap);
+    }
+    this.dom.diaryMenu.classList.remove('hidden', 'dismissing');
+  }
+
+  _closeDiaryMenu() {
+    if (!this.dom.diaryMenu) {
+      this.controls.setEnabled(true);
+      return;
+    }
+    if (this.dom.btnDiary) {
+      this.dom.btnDiary.classList.remove('hidden');
+    }
+    this.dom.diaryMenu.classList.add('dismissing');
+    window.setTimeout(() => {
+      this.dom.diaryMenu.classList.add('hidden');
+      this.dom.diaryMenu.classList.remove('dismissing');
+      this.controls.setEnabled(true);
+    }, 420);
+  }
+
+  _finishBonfireStop(healFraction, toastMsg, learnedText = 'to rest by the flame') {
+    const b = this.pendingBonfire;
+    this.pendingBonfire = null;
+    if (this.dom.bonfireMenu) this.dom.bonfireMenu.classList.add('hidden');
+    if (this.dom.boonMenu) this.dom.boonMenu.classList.add('hidden');
+    this.controls.setEnabled(false);
+
+    this._addDiaryEntry(learnedText);
+    const isFirstFire = this.diaryEntries.length === 1;
+
+    const applyAndFadeIn = () => {
+      if (healFraction > 0) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * healFraction);
+      }
+      this.player.energy = this.player.maxEnergy;
+
+      this.level += 1;
+      this.levelState = 'travel';
+      this.levelTriggerZ = Math.min(this.progressZ, b ? b.z : this.progressZ) - WORLD.levelGap;
+      this.showToast(toastMsg, 2.2);
+      this._updateHud();
+
+      if (this.dom.introFade) {
+        this.dom.introFade.classList.add('fade-out');
+      }
+      window.setTimeout(() => {
+        if (isFirstFire) {
+          this._openDiaryMenu();
+        } else {
+          this.controls.setEnabled(true);
+        }
+      }, 650);
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(applyAndFadeIn, 660);
+    } else {
+      applyAndFadeIn();
+    }
+  }
+
+  _openBoonMenu() {
+    const available = BOON_POOL.filter((b) => (this.player.boons[b.id] || 0) < b.max);
+    if (available.length === 0) {
+      this._finishBonfireStop(0.2, 'Mastery Complete · +20% Vitality', 'complete mastery');
+      return;
+    }
+
+    // Shuffle and pick up to 3 boons
+    const shuffled = [...available].sort(() => Math.random() - 0.5).slice(0, 3);
+    if (this.dom.bonfireMenu) this.dom.bonfireMenu.classList.add('hidden');
+    if (!this.dom.boonList || !this.dom.boonMenu) {
+      this._finishBonfireStop(0.2, 'Restored +20% Vitality', 'to train by the flame');
+      return;
+    }
+
+    this.dom.boonList.innerHTML = '';
+    for (const boon of shuffled) {
+      const curLv = this.player.boons[boon.id] || 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'menu-btn';
+      btn.innerHTML = `
+        <span class="menu-btn-head">
+          <span class="menu-btn-title">${boon.name}</span>
+          <span class="menu-btn-lv">Lv. ${curLv + 1} / ${boon.max}</span>
+        </span>
+        <span class="menu-btn-desc">${boon.desc}</span>
+      `;
+      btn.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playBonfire();
+        this.player.boons[boon.id] = curLv + 1;
+        this._finishBonfireStop(0.2, `${boon.name} · +20% Vitality`, boon.name);
+      });
+      this.dom.boonList.appendChild(btn);
+    }
+
+    this.dom.boonMenu.classList.remove('hidden');
+  }
+
+  _wirePlayerHooks() {
+    this.player.onSwingStart = () => {
+      this.audio.playSwordSwing();
+    };
+
+    this.player.onSwingHitFrame = (player) => {
+      // Check clash right before applying sword damage so simultaneous frames always clash first
+      for (const enemy of this.enemies) {
+        if (checkSwordClash(player, enemy)) {
+          this._handleSwordClash(enemy);
+          return;
+        }
+      }
+      resolvePlayerSwordSwing(player, this.enemies, {
+        onEnemyHit: (enemy, dmg, isCrit, killed) => {
+          this.audio.playHit(isCrit);
+          this.hitstopTimer = isCrit ? 0.055 : 0.034;
+          this.shakeIntensity = Math.max(this.shakeIntensity, isCrit ? 0.34 : 0.18);
+
+          // Gritty hit particles: sparks + olive-crimson splash
+          this.effects.spawnBurst(enemy.x, 0.9, enemy.z, isCrit ? 0xf2b95c : 0xd6c8b2, 5, 4.6, 2.8);
+          this.effects.spawnBurst(enemy.x, 0.85, enemy.z, 0x73241c, isCrit ? 10 : 6, 3.8, 3.4);
+
+          const rect = this.dom.frame.getBoundingClientRect();
+          this.effects.spawnFloatingText(
+            this.camera,
+            rect,
+            enemy.x,
+            1.65,
+            enemy.z,
+            isCrit ? `${dmg}!` : `${dmg}`,
+            isCrit ? 'crit' : 'enemy'
+          );
+
+          if (killed) {
+            this.onEnemyDefeated(enemy);
+          }
+        },
+      });
+    };
+
+    this.player.onDashStart = (x, z) => {
+      this.audio.playDash();
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.1);
+      this.effects.spawnBurst(x, 0.2, z, 0x8f8375, 7, 3.2, 1.5);
+    };
+
+    this.player.onDashGhost = (x, z, facing) => {
+      this.effects.spawnDashGhost(x, z, facing, 0x9c3330);
+    };
+
+    this.player.onEnergyEmpty = () => {
+      if (!this.dom.energyFrame) return;
+      this.dom.energyFrame.classList.add('empty-flash');
+      window.clearTimeout(this._energyFlashTimer);
+      this._energyFlashTimer = window.setTimeout(() => {
+        this.dom.energyFrame.classList.remove('empty-flash');
+      }, 220);
+    };
+  }
+
+  _handleSwordClash(enemy) {
+    this.player.triggerClashRecoil(enemy.x, enemy.z);
+    const stunned = enemy.triggerClashRecoil(this.player.x, this.player.z);
+
+    const midX = (this.player.x + enemy.x) * 0.5;
+    const midZ = (this.player.z + enemy.z) * 0.5;
+
+    this.hitstopTimer = stunned ? 0.055 : CLASH.hitstop;
+    this.shakeIntensity = Math.max(this.shakeIntensity, stunned ? 0.24 : CLASH.shake);
+    this.effects.spawnClashSparks(midX, 1.0, midZ);
+
+    if (stunned) {
+      this.audio.playStun();
+      const rect = this.dom.frame.getBoundingClientRect();
+      this.effects.spawnFloatingText(this.camera, rect, enemy.x, 1.95, enemy.z, 'STUNNED', 'callout');
+    } else {
+      this.audio.playSwordClash();
+    }
+
+    // Counter boon: chance to immediately counterattack after a parry/clash
+    if (
+      enemy.alive &&
+      this.player.boons.counter > 0 &&
+      Math.random() < 0.15 * this.player.boons.counter
+    ) {
+      const counterDmg = Math.round(PLAYER.attackDamage * 1.15);
+      const killed = enemy.damage(counterDmg, true);
+      this.audio.playHit(true);
+      this.effects.spawnBurst(enemy.x, 0.95, enemy.z, 0xf2b95c, 8, 4.4, 3.0);
+      const rect = this.dom.frame.getBoundingClientRect();
+      this.effects.spawnFloatingText(this.camera, rect, enemy.x, 2.25, enemy.z, `Counter ${counterDmg}!`, 'crit');
+      if (killed) {
+        this.onEnemyDefeated(enemy);
+      }
+    }
+  }
+
+  _getOrCreateGoblin(slotIndex) {
+    if (this.goblinPool[slotIndex]) {
+      return this.goblinPool[slotIndex];
+    }
+    const goblin = new Goblin(this.textures, GOBLIN.spawnX, GOBLIN.spawnZ, `goblin_${slotIndex + 1}`);
+    goblin.onAggro = (g) => {
+      this.audio.playGoblinAggro();
+      const rect = this.dom.frame.getBoundingClientRect();
+      this.effects.spawnFloatingText(this.camera, rect, g.x, 2.0, g.z, '!', 'callout');
+    };
+    goblin.onAttackHitFrame = (g) => {
+      if (checkSwordClash(this.player, g)) {
+        this._handleSwordClash(g);
+        return;
+      }
+      resolveGoblinAttack(g, this.player, {
+        onPlayerDodged: (player) => {
+          const rect = this.dom.frame.getBoundingClientRect();
+          this.effects.spawnFloatingText(this.camera, rect, player.x, 1.9, player.z, 'Dodge', 'callout');
+        },
+        onPlayerHit: (player, dmg, killed) => {
+          this.audio.playPlayerHurt();
+          this.hitstopTimer = 0.04;
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.38);
+          this.effects.spawnBurst(player.x, 0.95, player.z, 0xa82824, 9, 4.0, 2.8);
+
+          const rect = this.dom.frame.getBoundingClientRect();
+          this.effects.spawnFloatingText(this.camera, rect, player.x, 1.85, player.z, `-${dmg}`, 'player');
+
+          if (killed) {
+            this.showToast('You Fell — Reset to Retry', 4.5);
+          }
+        },
+      });
+    };
+    this.goblinPool[slotIndex] = goblin;
+    this.scene.add(goblin.model.root);
+    return goblin;
+  }
+
+  _spawnLevelEncounter() {
+    const isDouble = Math.random() < GOBLIN.doubleSpawnChance;
+    const baseZ = this.player.z - WORLD.encounterSpawnAhead;
+    const maxSpreadX = WORLD.halfWidth - 1.5;
+
+    const coords = isDouble
+      ? [
+          { x: -1.4 - Math.random() * 1.1, z: baseZ },
+          { x: 1.4 + Math.random() * 1.1, z: baseZ - 1.0 },
+        ]
+      : [{ x: (Math.random() - 0.5) * 2 * maxSpreadX, z: baseZ }];
+
+    for (const g of this.goblinPool) {
+      g.alive = false;
+      g.model.root.visible = false;
+    }
+
+    this.enemies = coords.map((pos, idx) => {
+      const g = this._getOrCreateGoblin(idx);
+      const variant =
+        this.level >= GOBLIN.redStartLevel && Math.random() < GOBLIN.redSpawnChance
+          ? 'red'
+          : 'normal';
+      g.reset(pos.x, pos.z, variant);
+      g.hunt();
+      return g;
+    });
+
+    this.levelState = 'combat';
+    this.forwardLimitZ = baseZ - 1.5;
+    this.audio.playGoblinAggro();
+  }
+
+  _spawnBonfireLevel() {
+    const bonfireZ = this.player.z - WORLD.bonfireAhead;
+    this.world.clearArea(0, bonfireZ, 2.8);
+
+    const bonfire = new Bonfire(this.textures, 0, bonfireZ);
+    this.scene.add(bonfire.group);
+    this.bonfires.push(bonfire);
+    this.activeBonfire = bonfire;
+
+    this.levelState = 'rest';
+    this.forwardLimitZ = -Infinity;
+    this.showToast('Bonfire Ahead', 2.0);
+  }
+
+  _updateLevelFlow() {
+    if (!this.player.alive) return;
+
+    if (this.levelState === 'travel' && this.player.z <= this.levelTriggerZ) {
+      if (this.level % WORLD.bonfireEvery === 0) {
+        this._spawnBonfireLevel();
+      } else {
+        this._spawnLevelEncounter();
+      }
+      this._updateHud();
+    } else if (this.levelState === 'rest' && this.activeBonfire) {
+      const b = this.activeBonfire;
+      const dist = Math.hypot(this.player.x - b.x, this.player.z - b.z);
+      if (!b.used && dist <= b.interactRadius) {
+        b.ignite();
+        this.audio.playBonfire();
+        this.effects.spawnBurst(b.x, 0.7, b.z, 0x4fc3f7, 16, 4.4, 3.2);
+        this.activeBonfire = null;
+        this.pendingBonfire = b;
+        this.controls.setEnabled(false);
+
+        if (!this.seenFirstBonfire) {
+          this.seenFirstBonfire = true;
+          this._playDialogue(
+            [
+              'what is this fire? its...',
+              'wait... am i inside a dungeon already?',
+              'there are no monster around this fire, maybe i can rest here',
+            ],
+            () => this._openBonfireMenu()
+          );
+        } else {
+          this._openBonfireMenu();
+        }
+      } else if (this.player.z <= b.z - 2.2) {
+        // Player walked past without lighting
+        this.level += 1;
+        this.levelState = 'travel';
+        this.levelTriggerZ = this.progressZ - WORLD.levelGap;
+        this.activeBonfire = null;
+        this._updateHud();
+      }
+    }
+
+    // Prune old bonfires far behind the camera
+    for (let i = this.bonfires.length - 1; i >= 0; i--) {
+      if (this.bonfires[i].z > this.progressZ + 22) {
+        this.scene.remove(this.bonfires[i].group);
+        this.bonfires.splice(i, 1);
+      }
+    }
+  }
+
+  onEnemyDefeated(enemy) {
+    this.audio.playGoblinDeath();
+    this.effects.spawnBurst(enemy.x, 0.65, enemy.z, 0x5c6e3d, 14, 4.4, 3.6);
+
+    const anyAlive = this.enemies.some((e) => e.alive);
+    if (!anyAlive) {
+      const clearedLevel = this.level;
+      this.level += 1;
+      this.levelState = 'travel';
+      this.forwardLimitZ = -Infinity;
+      this.levelTriggerZ = this.progressZ - WORLD.levelGap;
+      this._updateHud();
+
+      if (clearedLevel === 1) {
+        this._playDialogue(['where are the goblins came from?'], () => {
+          this.controls.setEnabled(true);
+        });
+      }
+    }
+  }
+
+  resetRun() {
+    this.level = 1;
+    this.levelState = 'travel';
+    this.progressZ = 0;
+    this.levelTriggerZ = WORLD.firstTriggerZ;
+    this.forwardLimitZ = -Infinity;
+    this.seenFirstBonfire = false;
+    this.pendingBonfire = null;
+    this.diaryEntries = [];
+
+    if (this.dom.bonfireMenu) this.dom.bonfireMenu.classList.add('hidden');
+    if (this.dom.boonMenu) this.dom.boonMenu.classList.add('hidden');
+    if (this.dom.diaryMenu) this.dom.diaryMenu.classList.add('hidden');
+    if (this.dom.btnDiary) this.dom.btnDiary.classList.add('hidden');
+    if (this.dom.dialogueBox) this.dom.dialogueBox.classList.add('hidden');
+    this.controls.setEnabled(true);
+
+    for (const g of this.goblinPool) {
+      g.alive = false;
+      g.model.root.visible = false;
+    }
+    this.enemies = [];
+
+    for (const b of this.bonfires) {
+      this.scene.remove(b.group);
+    }
+    this.bonfires = [];
+    this.activeBonfire = null;
+
+    this.player.reset();
+    this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
+    this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+    this.world.reset(Date.now() & 0xffffffff);
+
+    this.showToast('Into the Mist', 1.35);
+    this._updateHud();
+  }
+
+  showToast(text, duration = 1.6) {
+    this.dom.toastEl.textContent = text;
+    this.dom.toastEl.classList.add('visible');
+    this.toastTimer = duration;
+  }
+
+  _bindHudButtons() {
+    this.dom.btnRespawn.addEventListener('click', () => {
+      this.audio.unlock();
+      this.resetRun();
+    });
+
+    this.dom.btnMute.addEventListener('click', () => {
+      const muted = this.audio.toggleMute();
+      this.dom.btnMute.classList.toggle('muted', muted);
+    });
+
+    this.dom.btnDiary?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._openDiaryMenu();
+    });
+
+    this.dom.btnDiaryClose?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._closeDiaryMenu();
+    });
+
+    this.dom.btnBonfireRest?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playBonfire();
+      this._finishBonfireStop(0.5, 'Rested · +50% Vitality', 'to rest by the purifying flame');
+    });
+
+    this.dom.btnBonfireTrain?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._openBoonMenu();
+    });
+  }
+
+  handleResize() {
+    const rect = this.dom.frame.getBoundingClientRect();
+    const w = Math.max(1, Math.floor(rect.width));
+    const h = Math.max(1, Math.floor(rect.height));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  _getObstacles() {
+    const worldObs = this.world.getObstacles();
+    if (this.bonfires.length === 0) return worldObs;
+    return [...worldObs, ...this.bonfires];
+  }
+
+  _updateCamera(dt) {
+    const panLimitX = Math.max(0, WORLD.halfWidth - 3.6);
+    const targetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * 0.7));
+    const targetZ = this.progressZ + CAMERA.lookAheadZ;
+
+    this.camTarget.x += (targetX - this.camTarget.x) * Math.min(1, CAMERA.followLerp * dt);
+    this.camTarget.z += (targetZ - this.camTarget.z) * Math.min(1, CAMERA.followLerp * dt);
+
+    const desiredPosX = this.camTarget.x + CAMERA.offsetX;
+    const desiredPosY = CAMERA.offsetY;
+    const desiredPosZ = this.camTarget.z + CAMERA.offsetZ;
+
+    this.camPos.x += (desiredPosX - this.camPos.x) * Math.min(1, CAMERA.followLerp * dt);
+    this.camPos.y += (desiredPosY - this.camPos.y) * Math.min(1, CAMERA.followLerp * dt);
+    this.camPos.z += (desiredPosZ - this.camPos.z) * Math.min(1, CAMERA.followLerp * dt);
+
+    // Subtle FOV punch during quick-swipe dash
+    const targetFov = CAMERA.fov + (this.player.isDashing() ? CAMERA.dashFovBoost : 0);
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 14 * dt);
+      this.camera.updateProjectionMatrix();
+    }
+
+    // Impact shake decay
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeIntensity > 0.005) {
+      shakeX = (Math.random() - 0.5) * this.shakeIntensity;
+      shakeY = (Math.random() - 0.5) * this.shakeIntensity;
+      this.shakeIntensity *= Math.exp(-16 * dt);
+    } else {
+      this.shakeIntensity = 0;
+    }
+
+    this.camera.position.set(this.camPos.x + shakeX, this.camPos.y + shakeY, this.camPos.z);
+    this.camera.lookAt(this.camTarget.x, 0.5, this.camTarget.z);
+  }
+
+  _updateHud() {
+    const pct = Math.max(0, Math.min(100, (this.player.hp / this.player.maxHp) * 100));
+    this.dom.hpFill.style.width = `${pct}%`;
+    this.dom.hpText.textContent = `${Math.ceil(this.player.hp)} / ${this.player.maxHp}`;
+
+    const energyPct = (this.player.getEnergyFraction() * 100).toFixed(1);
+    this.dom.energyFill.style.width = `${energyPct}%`;
+    this.dom.energyGhost.style.width = `${energyPct}%`;
+  }
+
+  _loop() {
+    if (!this.running) return;
+    this.rafId = requestAnimationFrame(() => this._loop());
+
+    const rawDt = Math.min(0.05, this.clock.getDelta());
+    this.elapsed += rawDt;
+
+    if (this.toastTimer > 0) {
+      this.toastTimer -= rawDt;
+      if (this.toastTimer <= 0) {
+        this.dom.toastEl.classList.remove('visible');
+      }
+    }
+
+    // Crisp hitstop freeze-frame for weighty sword impacts
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+      this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player);
+      for (const b of this.bonfires) b.update(this.elapsed);
+      this._updateCamera(rawDt * 0.4);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    const moveVec = this.controls.getMoveVector();
+
+    this.world.update(rawDt, this.elapsed, this.camTarget, this.player);
+    for (const b of this.bonfires) b.update(this.elapsed);
+
+    this.player.update(rawDt, moveVec, this.enemies);
+
+    const obstacles = this._getObstacles();
+
+    const canDashThrough = this.player.isDashing() && this.player.boons.dashAttack > 0;
+
+    for (const enemy of this.enemies) {
+      enemy.update(rawDt, this.player, this.camera);
+
+      // Simultaneous attack -> ordinary blade clash with sparks, mutual recoil, & 2/3-clash stun!
+      if (checkSwordClash(this.player, enemy)) {
+        this._handleSwordClash(enemy);
+      }
+
+      if (canDashThrough) {
+        if (enemy.alive && !this.player.dashHitIds.has(enemy.id)) {
+          const d = Math.hypot(enemy.x - this.player.x, enemy.z - this.player.z);
+          if (d <= this.player.radius + enemy.radius + 0.55) {
+            this.player.dashHitIds.add(enemy.id);
+            const mult = [0, 0.25, 0.3, 0.4][this.player.boons.dashAttack] || 0.4;
+            const dmg = Math.max(1, Math.round(PLAYER.attackDamage * mult));
+            const killed = enemy.damage(dmg, false);
+            this.audio.playHit(false);
+            this.effects.spawnBurst(enemy.x, 0.9, enemy.z, 0xd6c8b2, 5, 4.2, 2.4);
+            const rect = this.dom.frame.getBoundingClientRect();
+            this.effects.spawnFloatingText(this.camera, rect, enemy.x, 1.65, enemy.z, `${dmg}`, 'enemy');
+            if (killed) this.onEnemyDefeated(enemy);
+          }
+        }
+      } else {
+        resolveEntityPair(this.player, enemy, 0.28, 0.72, moveVec);
+      }
+      resolveWorldBounds(enemy, obstacles, WORLD.halfWidth);
+      enemy.syncTransform();
+    }
+
+    // Keep multiple goblins from overlapping each other
+    for (let i = 0; i < this.enemies.length; i++) {
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        resolveEntityPair(this.enemies[i], this.enemies[j], 0.5, 0.5);
+      }
+    }
+
+    const backLimitZ = this.progressZ + WORLD.backSlack;
+    resolveWorldBounds(this.player, obstacles, WORLD.halfWidth, this.forwardLimitZ, backLimitZ);
+
+    // Final non-overlap pass after world/obstacle clamping
+    if (!canDashThrough) {
+      for (const enemy of this.enemies) {
+        resolveEntityPair(this.player, enemy, 0.28, 0.72, moveVec);
+        resolveWorldBounds(enemy, obstacles, WORLD.halfWidth);
+        enemy.syncTransform();
+      }
+    }
+    resolveWorldBounds(this.player, obstacles, WORLD.halfWidth, this.forwardLimitZ, backLimitZ);
+    this.player.syncTransform();
+
+    // Track upward-only progress
+    if (this.player.z < this.progressZ) {
+      this.progressZ = this.player.z;
+    }
+
+    this._updateLevelFlow();
+
+    this.effects.update(rawDt);
+    this._updateCamera(rawDt);
+    this._updateHud();
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}
