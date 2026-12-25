@@ -254,4 +254,26 @@ export class GothicAudio {
       osc.stop(now + i * 0.06 + 0.68);
     });
   }
+
+  playPuddleStep() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.09);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(950, now);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+    filter.Q.value = 2.2;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.075, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+    src.connect(filter).connect(gain).connect(this.ctx.destination);
+    src.start(now);
+  }
 }

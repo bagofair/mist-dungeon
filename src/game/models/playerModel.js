@@ -170,6 +170,57 @@ export function createPlayerModel(textures) {
   cloakPivot.add(cloakHem);
   body.add(cloakPivot);
 
+  // Hip-mounted gothic iron lantern on the knight's left belt
+  const lanternHook = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.08), ironMat);
+  lanternHook.position.set(-0.36, 0.66, 0.14);
+  body.add(lanternHook);
+
+  const lanternPivot = new THREE.Group();
+  lanternPivot.position.set(-0.4, 0.64, 0.15);
+
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.09, 6), ironMat);
+  lanternCap.position.y = -0.06;
+  lanternCap.castShadow = true;
+  lanternPivot.add(lanternCap);
+
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.04, 6), ironMat);
+  lanternBase.position.y = -0.25;
+  lanternBase.castShadow = true;
+  lanternPivot.add(lanternBase);
+
+  const lanternCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xffcf7a,
+    emissive: new THREE.Color(0xff9d3b),
+    emissiveIntensity: 1.6,
+    roughness: 0.3,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.94,
+  });
+  const lanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.15, 6), lanternCoreMat);
+  lanternCore.position.y = -0.16;
+  lanternPivot.add(lanternCore);
+
+  // Four thin iron cage struts around the lantern glass
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.16, 0.016), ironMat);
+    strut.position.set(Math.cos(angle) * 0.066, -0.16, Math.sin(angle) * 0.066);
+    lanternPivot.add(strut);
+  }
+
+  // Small inner flame tip for close-up readability
+  const lanternFlameMat = new THREE.MeshBasicMaterial({
+    color: 0xffe6a3,
+    transparent: true,
+    opacity: 0.95,
+  });
+  const lanternFlame = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), lanternFlameMat);
+  lanternFlame.position.y = -0.16;
+  lanternPivot.add(lanternFlame);
+
+  body.add(lanternPivot);
+
   // Both arms & Gothic Greatsword mounted to central shoulder-height pivot
   // so both hands visibly grip the hilt together and swing across sideways!
   const swordSwingPivot = new THREE.Group();
@@ -298,6 +349,10 @@ export function createPlayerModel(textures) {
     rightLegPivot,
     leftArmPivot,
     cloakPivot,
+    lanternPivot,
+    lanternCoreMat,
+    lanternFlame,
+    lanternFlameMat,
     swordSwingPivot,
     slashPivot,
     slashArc,

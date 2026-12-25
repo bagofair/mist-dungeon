@@ -53,6 +53,7 @@ export class Game {
     this.effects = null;
     this.controls = null;
     this.textures = null;
+    this._puddleState = new Map();
 
     // Camera target smoothing
     this.camTarget = new THREE.Vector3(0, 0.8, CAMERA.lookAheadZ);
@@ -164,6 +165,7 @@ export class Game {
     writeSave({
       level: this.level,
       hp: Math.round(this.player.hp),
+      lanternTimer: this.player.lanternTimer,
       boons: { ...this.player.boons },
       diaryEntries: this.diaryEntries,
       seenFirstBonfire: this.seenFirstBonfire,
@@ -177,6 +179,9 @@ export class Game {
 
     this.level = Math.max(1, Math.floor(saved.level));
     this.player.hp = Math.max(1, Math.min(this.player.maxHp, saved.hp));
+    if (typeof saved.lanternTimer === 'number' && Number.isFinite(saved.lanternTimer)) {
+      this.player.lanternTimer = Math.max(0, Math.min(PLAYER.lanternDuration, saved.lanternTimer));
+    }
 
     if (saved.boons && typeof saved.boons === 'object') {
       for (const boon of BOON_POOL) {
@@ -340,6 +345,7 @@ export class Game {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * healFraction);
       }
       this.player.energy = this.player.maxEnergy;
+      this.player.refreshLantern();
 
       this.level += 1;
       this.levelState = 'travel';
@@ -698,6 +704,7 @@ export class Game {
     this.activeBonfire = null;
 
     this.player.reset();
+    this._puddleState.clear();
     this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
     this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
     this.world.reset(Date.now() & 0xffffffff);
@@ -819,10 +826,12 @@ export class Game {
       }
     }
 
+    const lanternFrac = this.player.getLanternFraction();
+
     // Crisp hitstop freeze-frame for weighty sword impacts
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
-      this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player);
+      this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player, lanternFrac);
       for (const b of this.bonfires) b.update(this.elapsed);
       this._updateCamera(rawDt * 0.4);
       this.renderer.render(this.scene, this.camera);
@@ -831,10 +840,10 @@ export class Game {
 
     const moveVec = this.controls.getMoveVector();
 
-    this.world.update(rawDt, this.elapsed, this.camTarget, this.player);
+    this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
     for (const b of this.bonfires) b.update(this.elapsed);
 
-    this.player.update(rawDt, moveVec, this.enemies);
+    this.player.update(rawDt, moveVec, this.enemies, this.controls.enabled);
 
     const obstacles = this._getObstacles();
 
@@ -897,11 +906,62 @@ export class Game {
     }
 
     this._updateLevelFlow();
+    this._updatePuddleRipples(rawDt);
 
     this.effects.update(rawDt);
     this._updateCamera(rawDt);
     this._updateHud();
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _updatePuddleRipples(dt) {
+    const puddles = this.world.getPuddles();
+    if (puddles.length === 0) return;
+
+    const entities = [this.player, ...this.enemies];
+    for (const entity of entities) {
+      if (!entity.alive) continue;
+      let state = this._puddleState.get(entity.id);
+      if (!state) {
+        state = { inPuddle: false, cooldown: 0 };
+        this._puddleState.set(entity.id, state);
+      }
+
+      if (state.cooldown > 0) {
+        state.cooldown = Math.max(0, state.cooldown - dt);
+      }
+
+      let steppedPuddle = null;
+      for (const p of puddles) {
+        if (Math.hypot(entity.x - p.x, entity.z - p.z) <= p.r * 0.95) {
+          steppedPuddle = p;
+          break;
+        }
+      }
+
+      if (steppedPuddle) {
+        const speed = Math.hypot(entity.vx, entity.vz);
+        const isPlayer = entity === this.player;
+        const dashing = isPlayer && this.player.isDashing();
+        const justSteppedIn = !state.inPuddle;
+
+        if (justSteppedIn || (speed > 0.35 && state.cooldown <= 0)) {
+          this.effects.spawnPuddleRipple(
+            entity.x,
+            entity.z,
+            steppedPuddle.r,
+            isPlayer || dashing
+          );
+          if (isPlayer) {
+            this.audio.playPuddleStep();
+          }
+          state.cooldown = dashing ? 0.1 : 0.24;
+        }
+        state.inPuddle = true;
+      } else {
+        state.inPuddle = false;
+      }
+    }
   }
 }

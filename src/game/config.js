@@ -58,6 +58,9 @@ export const PLAYER = {
   dashEnergyCost: 34,
   energyRegenDelay: 0.78, // Pause after dash before energy begins restoring
   energyRegenRate: 38, // Energy restored per second
+
+  // Hip lantern light duration (seconds)
+  lanternDuration: 60,
 };
 
 export const GOBLIN = {

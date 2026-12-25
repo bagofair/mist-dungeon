@@ -65,9 +65,12 @@ export class ForestWorld {
     this.chunks = new Map();
     this._obstaclesCache = [];
     this._obstaclesDirty = true;
+    this._puddlesCache = [];
+    this._puddlesDirty = true;
     this.grassUniforms = {
       uTime: { value: 0 },
       uPlayerPos: { value: new THREE.Vector3(0, 0, 0) },
+      uLanternStrength: { value: 1.0 },
       uFogColor: { value: new THREE.Color('#242d34') },
       uFogDensity: { value: 0.026 },
     };
@@ -133,6 +136,7 @@ export class ForestWorld {
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uPlayerPos;
+        uniform float uLanternStrength;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
 
@@ -152,7 +156,7 @@ export class ForestWorld {
           // Subtle warm lantern highlight around the knight
           float distToPlayer = length(vWorldPos.xz - uPlayerPos.xz);
           float lantern = exp(-distToPlayer * distToPlayer * 0.065);
-          col += vec3(0.12, 0.09, 0.045) * lantern * (0.35 + 0.65 * vUv.y);
+          col += vec3(0.12, 0.09, 0.045) * lantern * uLanternStrength * (0.35 + 0.65 * vUv.y);
 
           // Exponential squared fog matching scene.fog
           float distToCam = length(cameraPosition - vWorldPos);
@@ -283,7 +287,8 @@ export class ForestWorld {
     }
     this.chunks.clear();
     this._obstaclesDirty = true;
-    this.update(0, 0, { x: 0, z: -1.4 }, { x: 0, z: 0 });
+    this._puddlesDirty = true;
+    this.update(0, 0, { x: 0, z: -1.4 }, { x: 0, z: 0 }, 1);
   }
 
   _chunkIndexForZ(z) {
@@ -546,6 +551,7 @@ export class ForestWorld {
       group: chunkGroup,
       disposables,
       obstacles,
+      puddles,
       treeMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
       rockMesh: rockInst,
     };
@@ -605,7 +611,20 @@ export class ForestWorld {
     return this._obstaclesCache;
   }
 
-  update(dt, time, focus, playerPos) {
+  getPuddles() {
+    if (this._puddlesDirty) {
+      this._puddlesCache = [];
+      for (const chunk of this.chunks.values()) {
+        for (const p of chunk.puddles) {
+          this._puddlesCache.push(p);
+        }
+      }
+      this._puddlesDirty = false;
+    }
+    return this._puddlesCache;
+  }
+
+  update(dt, time, focus, playerPos, lanternFraction = 1) {
     const focusZ = focus ? focus.z : 0;
     const focusX = focus ? focus.x : 0;
 
@@ -617,6 +636,7 @@ export class ForestWorld {
       if (!this.chunks.has(idx)) {
         this.chunks.set(idx, this._buildChunk(idx));
         this._obstaclesDirty = true;
+        this._puddlesDirty = true;
       }
     }
 
@@ -625,6 +645,7 @@ export class ForestWorld {
         this._disposeChunk(chunk);
         this.chunks.delete(idx);
         this._obstaclesDirty = true;
+        this._puddlesDirty = true;
       }
     }
 
@@ -635,10 +656,18 @@ export class ForestWorld {
 
     this.grassUniforms.uTime.value = time;
 
+    const frac = Math.max(0, Math.min(1, lanternFraction));
+    const lowSputter = frac > 0 && frac < 0.25 ? 0.14 * Math.sin(time * 27) : 0;
+    const flicker = frac > 0 ? 1 + 0.055 * Math.sin(time * 9.5) + lowSputter : 0;
+    const strength = Math.max(0, Math.pow(frac, 0.75) * flicker);
+
+    this.grassUniforms.uLanternStrength.value = strength;
+
     if (playerPos) {
       this.grassUniforms.uPlayerPos.value.set(playerPos.x, 0, playerPos.z);
       this.lanternLight.position.set(playerPos.x, 2.2, playerPos.z);
-      this.lanternLight.intensity = 7.6 + Math.sin(time * 9.5) * 0.4;
+      this.lanternLight.intensity = frac > 0 ? 7.8 * strength : 0;
+      this.lanternLight.distance = frac > 0 ? 3.2 + 7.3 * Math.pow(frac, 0.65) : 0.01;
     }
 
     // Drift mist layers & wrap around focusZ

@@ -46,6 +46,7 @@ export class Player extends Entity {
     this.energyRegenDelayTimer = 0;
     this.ghostSpawnTimer = 0;
     this.dashHitIds = new Set();
+    this.lanternTimer = PLAYER.lanternDuration;
 
     this.onSwingStart = null;
     this.onSwingHitFrame = null;
@@ -82,6 +83,7 @@ export class Player extends Entity {
     this.energy = PLAYER.maxEnergy;
     this.energyRegenDelayTimer = 0;
     this.dashHitIds.clear();
+    this.lanternTimer = PLAYER.lanternDuration;
     this.boons.atkSpeed = 0;
     this.boons.knockback = 0;
     this.boons.counter = 0;
@@ -90,6 +92,7 @@ export class Player extends Entity {
     this.model.arcMat.opacity = 0;
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
+    this.model.lanternPivot.rotation.set(0, 0, 0);
     this.model.swordSwingPivot.rotation.set(-0.18, 1.18 * this.restSide, 0);
     this.syncTransform();
   }
@@ -157,7 +160,15 @@ export class Player extends Entity {
     return Math.max(0, Math.min(1, this.energy / PLAYER.maxEnergy));
   }
 
-  update(dt, moveVec, enemies) {
+  refreshLantern() {
+    this.lanternTimer = PLAYER.lanternDuration;
+  }
+
+  getLanternFraction() {
+    return Math.max(0, Math.min(1, this.lanternTimer / PLAYER.lanternDuration));
+  }
+
+  update(dt, moveVec, enemies, drainLantern = true) {
     this.animTime += dt;
     this.updateFlash(dt);
 
@@ -178,8 +189,13 @@ export class Player extends Entity {
 
     if (!this.alive) {
       this._animateDeath(dt);
+      this._animateLantern(0, dt);
       this.syncTransform();
       return;
+    }
+
+    if (drainLantern && this.lanternTimer > 0) {
+      this.lanternTimer = Math.max(0, this.lanternTimer - dt);
     }
 
     // Find nearest alive enemy for long-distance lock-on facing & auto-attack
@@ -371,6 +387,33 @@ export class Player extends Entity {
     // Subtle range ring cue: glows warm brass-gold when auto-attack target is in vicinity
     const targetRingOpacity = this.targetInRange ? 0.34 + Math.sin(this.animTime * 7) * 0.06 : 0.07;
     this.model.rangeRingMat.opacity += (targetRingOpacity - this.model.rangeRingMat.opacity) * Math.min(1, 10 * dt);
+
+    this._animateLantern(moveMag, dt);
+  }
+
+  _animateLantern(moveMag, dt) {
+    const frac = this.alive ? this.getLanternFraction() : 0;
+    const lowSputter = frac > 0 && frac < 0.25 ? 0.14 * Math.sin(this.animTime * 27) : 0;
+    const flicker = frac > 0 ? 0.92 + 0.08 * Math.sin(this.animTime * 11.5) + lowSputter : 0;
+    const glow = Math.max(0, Math.pow(frac, 0.75) * flicker);
+
+    this.model.lanternCoreMat.emissiveIntensity = frac > 0 ? 1.65 * glow : 0;
+    this.model.lanternCoreMat.opacity = frac > 0 ? 0.32 + 0.62 * glow : 0.25;
+
+    const flameVisible = frac > 0.005;
+    this.model.lanternFlame.visible = flameVisible;
+    if (flameVisible) {
+      const s = 0.35 + 0.65 * glow;
+      this.model.lanternFlame.scale.set(s, s * (0.9 + 0.2 * Math.sin(this.animTime * 14)), s);
+      this.model.lanternFlameMat.opacity = Math.min(1, 0.25 + 0.75 * glow);
+    }
+
+    // Gentle hip lantern sway during walk/dash
+    const moving = moveMag > 0.08 && this.dashTimer <= 0 && this.alive;
+    const targetPitch = this.dashTimer > 0 ? -0.45 : moving ? Math.sin(this.animTime * 13.5) * 0.18 * moveMag : Math.sin(this.animTime * 2.2) * 0.03;
+    const targetRoll = moving ? Math.cos(this.animTime * 6.75) * 0.1 * moveMag : 0.04;
+    this.model.lanternPivot.rotation.x += (targetPitch - this.model.lanternPivot.rotation.x) * Math.min(1, 12 * dt);
+    this.model.lanternPivot.rotation.z += (targetRoll - this.model.lanternPivot.rotation.z) * Math.min(1, 12 * dt);
   }
 
   _animateDeath(dt) {

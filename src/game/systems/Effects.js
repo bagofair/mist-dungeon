@@ -7,8 +7,11 @@ export class Effects {
     this.fxLayer = fxLayer;
     this.particles = [];
     this.ghosts = [];
+    this.ripples = [];
     this.boxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.ghostGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.35, 6);
+    this.rippleGeo = new THREE.RingGeometry(0.14, 0.19, 28);
+    this.rippleGeo.rotateX(-Math.PI / 2);
     this.tempVec = new THREE.Vector3();
   }
 
@@ -63,6 +66,37 @@ export class Effects {
     // Crisp ordinary blade-clink spark burst (no big shock ring)
     this.spawnBurst(x, y, z, 0xfff0c2, 6, 4.9, 3.0);
     this.spawnBurst(x, y, z, 0xffaa38, 5, 4.0, 2.4);
+  }
+
+  spawnPuddleRipple(x, z, puddleRadius = 1.0, withSplash = true) {
+    const maxScale = Math.min(3.5, Math.max(1.85, puddleRadius * 2.15));
+    for (let ring = 0; ring < 2; ring++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: ring === 0 ? 0xa6d0e2 : 0x7caac0,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.rippleGeo, mat);
+      mesh.position.set(x, 0.032, z);
+      mesh.scale.setScalar(0.45);
+      mesh.visible = ring === 0;
+      this.scene.add(mesh);
+      this.ripples.push({
+        mesh,
+        mat,
+        life: ring === 0 ? 0 : -0.11,
+        maxLife: ring === 0 ? 0.62 : 0.56,
+        startScale: 0.45,
+        endScale: ring === 0 ? maxScale : maxScale * 0.78,
+        peakOpacity: ring === 0 ? 0.62 : 0.45,
+      });
+    }
+
+    if (withSplash) {
+      this.spawnBurst(x, 0.08, z, 0x8db8cc, 4, 1.9, 1.4);
+    }
   }
 
   spawnFloatingText(camera, containerRect, x, y, z, text, kind = 'enemy') {
@@ -125,6 +159,24 @@ export class Effects {
         g.mat.opacity = 0.42 * (1 - t);
         g.mesh.scale.set(1 + t * 0.12, 1 - t * 0.18, 1 + t * 0.12);
       }
+    }
+
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i];
+      r.life += dt;
+      if (r.life < 0) continue;
+      if (!r.mesh.visible) r.mesh.visible = true;
+      if (r.life >= r.maxLife) {
+        this.scene.remove(r.mesh);
+        r.mat.dispose();
+        this.ripples.splice(i, 1);
+        continue;
+      }
+      const t = r.life / r.maxLife;
+      const eased = 1 - Math.pow(1 - t, 2);
+      const s = r.startScale + (r.endScale - r.startScale) * eased;
+      r.mesh.scale.setScalar(s);
+      r.mat.opacity = r.peakOpacity * (1 - t) * (1 - t);
     }
   }
 }
