@@ -945,6 +945,18 @@ export class Game {
   }
 
   _bindHudButtons() {
+    this.dom.btnContinue?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._startGameFlow(true);
+    });
+
+    this.dom.btnNewGame?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.resetRun({ silentToast: true });
+      this.controls.setEnabled(false);
+      this._startGameFlow(false);
+    });
+
     this.dom.btnMute.addEventListener('click', () => {
       const muted = this.audio.toggleMute();
       this.dom.btnMute.classList.toggle('muted', muted);
