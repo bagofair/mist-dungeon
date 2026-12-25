@@ -420,6 +420,7 @@ export function rollEquipmentSkill(rank, slot) {
 export const CHEST = {
   startLevel: 10,
   spawnChance: 0.2,
+  largePackSpawnChance: 0.8,
   maxRankFromLevel10: 3,
   radius: 0.46,
   interactRadius: 1.75,
@@ -450,14 +451,14 @@ export function getStartingEquipment() {
       type: 'sword',
       rank: r2.rank,
       name: r2.swordNames[0],
-      atk: Math.round((r2.atkMin + r2.atkMax) / 2),
+      atk: r2.atkMin,
       skill: null,
     },
     armor: {
       type: 'armor',
       rank: r2.rank,
       name: r2.armorNames[0],
-      def: Math.round((r2.defMin + r2.defMax) / 2),
+      def: r2.defMin,
       skill: null,
     },
   };

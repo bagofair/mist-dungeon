@@ -2,21 +2,24 @@ import * as THREE from 'three';
 import { CHEST } from '../config.js';
 
 export class Chest {
-  constructor(textures, x = 0, z = 0, loot = null) {
+  constructor(textures, x = 0, z = 0, loot = null, variety = 'tree') {
     this.x = x;
     this.z = z;
     this.radius = CHEST.radius;
     this.interactRadius = CHEST.interactRadius;
     this.loot = loot;
+    this.variety = variety;
     this.opened = false;
     this.openProgress = 0;
 
     this.group = new THREE.Group();
     this.group.position.set(x, 0, z);
-    // Slight natural angle under the tree while facing south toward the approaching player
+    // Slight natural angle while facing south toward the approaching player
     this.group.rotation.y = (Math.random() - 0.5) * 0.45;
 
     this._disposables = [];
+    this.poleLight = null;
+    this.lanternPivot = null;
     this._buildMesh(textures);
   }
 
@@ -26,9 +29,11 @@ export class Chest {
   }
 
   _buildMesh(textures) {
+    const woodTint =
+      this.variety === 'rock' ? 0x7c5942 : this.variety === 'lantern_pole' ? 0x9b6840 : 0x8d5e3c;
     const woodMat = new THREE.MeshStandardMaterial({
       map: textures.woodIron,
-      color: 0x8d5e3c,
+      color: woodTint,
       roughness: 0.86,
       metalness: 0.08,
       flatShading: true,
@@ -125,6 +130,11 @@ export class Chest {
     this.lidPivot.add(clasp);
     this._track(claspGeo);
 
+    // Wooden lantern pole standing behind-side of the chest, hanging a glowing lantern directly above it
+    if (this.variety === 'lantern_pole') {
+      this._buildLanternPole(textures, ironMat);
+    }
+
     // Subtle golden glint beacon so the chest stands out beneath the pine canopy
     const glintGeo = new THREE.OctahedronGeometry(0.08, 0);
     const glintMat = new THREE.MeshBasicMaterial({
@@ -140,6 +150,85 @@ export class Chest {
     this.light = new THREE.PointLight(0xffbe5c, 2.2, 5.2, 1.6);
     this.light.position.set(0, 0.75, 0.15);
     this.group.add(this.light);
+  }
+
+  _buildLanternPole(textures, ironMat) {
+    const poleMat = new THREE.MeshStandardMaterial({
+      map: textures.treeBark,
+      color: 0x6b4b32,
+      roughness: 0.92,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd27c });
+    this._disposables.push(poleMat, glowMat);
+
+    const poleGroup = new THREE.Group();
+    const side = this.x >= 0 ? -0.44 : 0.44;
+    poleGroup.position.set(side, 0, -0.34);
+
+    // Vertical wooden post
+    const postGeo = new THREE.CylinderGeometry(0.06, 0.085, 2.35, 6);
+    const post = new THREE.Mesh(postGeo, poleMat);
+    post.position.y = 1.175;
+    post.castShadow = true;
+    post.receiveShadow = true;
+    poleGroup.add(post);
+    this._track(postGeo);
+
+    // Top cross-arm reaching over the chest
+    const armLen = Math.hypot(side, 0.34);
+    const armGeo = new THREE.BoxGeometry(0.08, 0.08, armLen + 0.12);
+    const arm = new THREE.Mesh(armGeo, poleMat);
+    arm.position.set(-side * 0.5, 2.24, 0.17);
+    arm.rotation.y = Math.atan2(-side, 0.34);
+    arm.castShadow = true;
+    poleGroup.add(arm);
+    this._track(armGeo);
+
+    // Angled wooden brace
+    const braceGeo = new THREE.BoxGeometry(0.055, 0.055, 0.42);
+    const brace = new THREE.Mesh(braceGeo, poleMat);
+    brace.position.set(-side * 0.24, 2.04, 0.08);
+    brace.rotation.y = Math.atan2(-side, 0.34);
+    brace.rotation.x = 0.65;
+    poleGroup.add(brace);
+    this._track(braceGeo);
+
+    // Hanging lantern directly above the chest
+    this.lanternPivot = new THREE.Group();
+    this.lanternPivot.position.set(-side, 2.2, 0.34);
+
+    const hookGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.24, 5);
+    const hook = new THREE.Mesh(hookGeo, ironMat);
+    hook.position.y = -0.12;
+    this.lanternPivot.add(hook);
+    this._track(hookGeo);
+
+    const capGeo = new THREE.ConeGeometry(0.13, 0.1, 6);
+    const cap = new THREE.Mesh(capGeo, ironMat);
+    cap.position.y = -0.26;
+    this.lanternPivot.add(cap);
+    this._track(capGeo);
+
+    const glassGeo = new THREE.BoxGeometry(0.15, 0.2, 0.15);
+    const glass = new THREE.Mesh(glassGeo, glowMat);
+    glass.position.y = -0.39;
+    this.lanternPivot.add(glass);
+    this._track(glassGeo);
+
+    const basePlateGeo = new THREE.BoxGeometry(0.17, 0.04, 0.17);
+    const basePlate = new THREE.Mesh(basePlateGeo, ironMat);
+    basePlate.position.y = -0.5;
+    this.lanternPivot.add(basePlate);
+    this._track(basePlateGeo);
+
+    this.poleLight = new THREE.PointLight(0xffb454, 4.8, 7.5, 1.5);
+    this.poleLight.position.set(0, -0.4, 0);
+    this.lanternPivot.add(this.poleLight);
+
+    poleGroup.add(this.lanternPivot);
+    this.group.add(poleGroup);
   }
 
   open() {
@@ -160,6 +249,11 @@ export class Chest {
       this.glint.position.y = 0.88 + bob;
       this.glint.rotation.y = time * 1.8;
       this.light.intensity = 2.0 + Math.sin(time * 4.2 + this.z) * 0.35;
+    }
+
+    if (this.lanternPivot && this.poleLight) {
+      this.lanternPivot.rotation.z = Math.sin(time * 2.1 + this.x) * 0.05;
+      this.poleLight.intensity = 4.6 + Math.sin(time * 9.5 + this.z) * 0.55;
     }
   }
 

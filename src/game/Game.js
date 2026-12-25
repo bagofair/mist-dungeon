@@ -17,6 +17,7 @@ import { loadGothicTextures } from './textures.js';
 import { GothicAudio } from './audio.js';
 import { ForestWorld } from './world/ForestWorld.js';
 import { Bonfire } from './world/Bonfire.js';
+import { CampBonfire } from './world/CampBonfire.js';
 import { Chest } from './world/Chest.js';
 import { Player } from './entities/Player.js';
 import { Goblin } from './entities/Goblin.js';
@@ -50,6 +51,7 @@ export class Game {
     this.enemies = [];
     this.goblinPool = [];
     this.bonfires = [];
+    this.campBonfires = [];
     this.chests = [];
     this.activeBonfire = null;
     this.pendingBonfire = null;
@@ -926,8 +928,18 @@ export class Game {
       return g;
     });
 
+    // If 5 or more enemies spawn at once, place a real wood & red-fire camp bonfire
+    if (enemyCount >= 5) {
+      const fireZ = baseZ - 0.65;
+      this.world.clearArea(0, fireZ, 1.5);
+      const campFire = new CampBonfire(this.textures, 0, fireZ);
+      this.scene.add(campFire.group);
+      this.campBonfires.push(campFire);
+    }
+
     this.levelState = 'combat';
     this.forwardLimitZ = -Infinity;
+    return enemyCount;
   }
 
   _spawnBonfireLevel() {
@@ -945,6 +957,14 @@ export class Game {
     this.forwardLimitZ = -Infinity;
   }
 
+  _clearCampBonfires() {
+    for (const cb of this.campBonfires) {
+      this.scene.remove(cb.group);
+      cb.dispose();
+    }
+    this.campBonfires = [];
+  }
+
   _clearChests() {
     for (const c of this.chests) {
       this.scene.remove(c.group);
@@ -955,51 +975,82 @@ export class Game {
     if (this.dom.chestMenu) this.dom.chestMenu.classList.add('hidden');
   }
 
-  _maybeSpawnChest(targetZ) {
+  _maybeSpawnChest(targetZ, chance = CHEST.spawnChance) {
     if (this.level < CHEST.startLevel) return;
-    if (Math.random() >= CHEST.spawnChance) return;
+    if (Math.random() >= chance) return;
 
     const worldObs = this.world.getObstacles();
-    const trees = worldObs.filter((o) => o.kind === 'tree');
-    let candidates = trees.filter(
-      (t) => t.z <= this.player.z - 12 && Math.abs(t.z - targetZ) <= 8
-    );
-    if (candidates.length === 0) {
-      candidates = trees.filter(
-        (t) => t.z <= this.player.z - 12 && t.z >= this.player.z - 34
-      );
-    }
-    if (candidates.length === 0) return;
+    const maxX = WORLD.halfWidth - CHEST.radius - 0.45;
 
-    // Shuffle candidate trees so placement feels organic across the trail
-    const shuffled = [...candidates].sort(() => Math.random() - 0.5);
-    const maxX = WORLD.halfWidth - CHEST.radius - 0.35;
+    const isClearSpot = (cx, cz, ignoreObs = null) => {
+      if (
+        worldObs.some(
+          (obs) => obs !== ignoreObs && Math.hypot(obs.x - cx, obs.z - cz) < obs.radius + CHEST.radius + 0.45
+        )
+      ) {
+        return false;
+      }
+      if (
+        this.bonfires.some((b) => Math.hypot(b.x - cx, b.z - cz) < b.radius + CHEST.radius + 1.0)
+      ) {
+        return false;
+      }
+      if (
+        this.campBonfires.some(
+          (cb) => Math.hypot(cb.x - cx, cb.z - cz) < cb.radius + CHEST.radius + 0.9
+        )
+      ) {
+        return false;
+      }
+      if (
+        this.chests.some((c) => Math.hypot(c.x - cx, c.z - cz) < c.radius + CHEST.radius + 1.2)
+      ) {
+        return false;
+      }
+      return true;
+    };
 
-    for (const tree of shuffled) {
-      const nudgeX = tree.x >= 0 ? -0.22 : 0.22;
-      const cx = Math.max(-maxX, Math.min(maxX, tree.x + nudgeX));
-      const cz = tree.z + tree.radius + CHEST.radius + 0.14;
+    const pickLandmarkSpots = (kind) => {
+      const items = worldObs.filter((o) => o.kind === kind);
+      let list = items.filter((o) => o.z <= this.player.z - 12 && Math.abs(o.z - targetZ) <= 9);
+      if (list.length === 0) {
+        list = items.filter((o) => o.z <= this.player.z - 12 && o.z >= this.player.z - 34);
+      }
+      return [...list].sort(() => Math.random() - 0.5);
+    };
 
-      const blockedByObs = worldObs.some(
-        (obs) => obs !== tree && Math.hypot(obs.x - cx, obs.z - cz) < obs.radius + CHEST.radius + 0.45
-      );
-      if (blockedByObs) continue;
+    const varieties = ['tree', 'rock', 'lantern_pole'].sort(() => Math.random() - 0.5);
 
-      const blockedByBonfire = this.bonfires.some(
-        (b) => Math.hypot(b.x - cx, b.z - cz) < b.radius + CHEST.radius + 1.0
-      );
-      if (blockedByBonfire) continue;
+    for (const variety of varieties) {
+      if (variety === 'tree' || variety === 'rock') {
+        const candidates = pickLandmarkSpots(variety);
+        for (const landmark of candidates) {
+          const nudgeX = variety === 'tree' ? (landmark.x >= 0 ? -0.22 : 0.22) : (Math.random() - 0.5) * 0.28;
+          const cx = Math.max(-maxX, Math.min(maxX, landmark.x + nudgeX));
+          const cz = landmark.z + landmark.radius + CHEST.radius + 0.14;
+          if (!isClearSpot(cx, cz, landmark)) continue;
 
-      const blockedByChest = this.chests.some(
-        (c) => Math.hypot(c.x - cx, c.z - cz) < c.radius + CHEST.radius + 1.2
-      );
-      if (blockedByChest) continue;
+          const loot = rollChestLoot(this.level);
+          const chest = new Chest(this.textures, cx, cz, loot, variety);
+          this.scene.add(chest.group);
+          this.chests.push(chest);
+          return;
+        }
+      } else {
+        // Wooden lantern pole with chest underneath
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const cx = (Math.random() - 0.5) * 2 * (maxX - 0.3);
+          const cz = targetZ + (Math.random() - 0.5) * 10;
+          if (cz > this.player.z - 12) continue;
+          if (!isClearSpot(cx, cz)) continue;
 
-      const loot = rollChestLoot(this.level);
-      const chest = new Chest(this.textures, cx, cz, loot);
-      this.scene.add(chest.group);
-      this.chests.push(chest);
-      return;
+          const loot = rollChestLoot(this.level);
+          const chest = new Chest(this.textures, cx, cz, loot, 'lantern_pole');
+          this.scene.add(chest.group);
+          this.chests.push(chest);
+          return;
+        }
+      }
     }
   }
 
@@ -1182,8 +1233,9 @@ export class Game {
         this._spawnBonfireLevel();
         this._maybeSpawnChest(this.player.z - WORLD.bonfireAhead);
       } else {
-        this._spawnLevelEncounter();
-        this._maybeSpawnChest(this.player.z - WORLD.encounterSpawnAhead);
+        const enemyCount = this._spawnLevelEncounter();
+        const chestChance = enemyCount >= 5 ? CHEST.largePackSpawnChance : CHEST.spawnChance;
+        this._maybeSpawnChest(this.player.z - WORLD.encounterSpawnAhead, chestChance);
       }
       this._updateHud();
     } else if (this.levelState === 'rest' && this.activeBonfire) {
@@ -1228,6 +1280,15 @@ export class Game {
       if (this.bonfires[i].z > this.progressZ + 22) {
         this.scene.remove(this.bonfires[i].group);
         this.bonfires.splice(i, 1);
+      }
+    }
+
+    // Prune old camp bonfires far behind the camera
+    for (let i = this.campBonfires.length - 1; i >= 0; i--) {
+      if (this.campBonfires[i].z > this.progressZ + 22) {
+        this.scene.remove(this.campBonfires[i].group);
+        this.campBonfires[i].dispose();
+        this.campBonfires.splice(i, 1);
       }
     }
   }
@@ -1320,6 +1381,7 @@ export class Game {
       }
       this.bonfires = [];
       this.activeBonfire = null;
+      this._clearCampBonfires();
       this._clearChests();
 
       this.player.reset();
@@ -1468,6 +1530,7 @@ export class Game {
     }
     this.bonfires = [];
     this.activeBonfire = null;
+    this._clearCampBonfires();
     this._clearChests();
 
     this.player.reset();
@@ -1581,8 +1644,10 @@ export class Game {
 
   _getObstacles() {
     const worldObs = this.world.getObstacles();
-    if (this.bonfires.length === 0 && this.chests.length === 0) return worldObs;
-    return [...worldObs, ...this.bonfires, ...this.chests];
+    if (this.bonfires.length === 0 && this.campBonfires.length === 0 && this.chests.length === 0) {
+      return worldObs;
+    }
+    return [...worldObs, ...this.bonfires, ...this.campBonfires, ...this.chests];
   }
 
   _updateCamera(dt) {
@@ -1655,6 +1720,7 @@ export class Game {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
       this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player, lanternFrac);
       for (const b of this.bonfires) b.update(this.elapsed);
+      for (const cb of this.campBonfires) cb.update(this.elapsed);
       for (const c of this.chests) c.update(rawDt * 0.4, this.elapsed);
       this._updateCamera(rawDt * 0.4);
       this.renderer.render(this.scene, this.camera);
@@ -1665,6 +1731,7 @@ export class Game {
     if (this.pendingChestLoot) {
       this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
       for (const b of this.bonfires) b.update(this.elapsed);
+      for (const cb of this.campBonfires) cb.update(this.elapsed);
       for (const c of this.chests) c.update(rawDt, this.elapsed);
       this.effects.update(rawDt);
       this._updateCamera(rawDt);
@@ -1677,6 +1744,7 @@ export class Game {
 
     this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
     for (const b of this.bonfires) b.update(this.elapsed);
+    for (const cb of this.campBonfires) cb.update(this.elapsed);
 
     this.player.update(rawDt, moveVec, this.enemies, this.controls.enabled);
 
