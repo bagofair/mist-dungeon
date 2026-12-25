@@ -822,9 +822,16 @@ export class Game {
 
       const finishRevive = () => {
         if (isFirstRevive) {
-          this._playDialogue(["huh? i'm back?"], () => {
-            this.controls.setEnabled(true);
-          });
+          this._playDialogue(
+            [
+              "huh? i'm back?",
+              '...that voice is bringing me back here',
+              'what is happening here?',
+            ],
+            () => {
+              this.controls.setEnabled(true);
+            }
+          );
         } else {
           this.controls.setEnabled(true);
         }
