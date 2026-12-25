@@ -677,10 +677,12 @@ export class Game {
 
     this.enemies = coords.map((pos, idx) => {
       const g = this._getOrCreateGoblin(idx);
-      const variant =
-        this.level >= GOBLIN.redStartLevel && Math.random() < GOBLIN.redSpawnChance
-          ? 'red'
-          : 'normal';
+      let variant = 'normal';
+      if (this.level >= GOBLIN.armoredStartLevel && Math.random() < GOBLIN.armoredSpawnChance) {
+        variant = 'armored';
+      } else if (this.level >= GOBLIN.redStartLevel && Math.random() < GOBLIN.redSpawnChance) {
+        variant = 'red';
+      }
       g.reset(pos.x, pos.z, variant);
       return g;
     });

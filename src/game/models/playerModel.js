@@ -1,6 +1,49 @@
 import * as THREE from 'three';
 import { PLAYER } from '../config.js';
 import { cloneTiledTexture } from '../textures.js';
+import { createLoftedMeshGeometry } from './lowPolyMesh.js';
+
+// Helper to orient a -Y lofted arm mesh from shoulderPos to handPos
+function buildConnectedArm(shoulderPos, handPos, material, gauntletMat) {
+  const group = new THREE.Group();
+  group.position.copy(shoulderPos);
+
+  const delta = new THREE.Vector3().subVectors(handPos, shoulderPos);
+  const len = delta.length();
+  const dir = delta.clone().normalize();
+  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+  group.quaternion.copy(quat);
+
+  // Continuous lofted arm from shoulder socket (y=0) down to wrist/hand (y=-len)
+  const armGeo = createLoftedMeshGeometry(
+    [
+      { y: 0.03, rx: 0.068, rz: 0.068 },       // Shoulder ball tucked inside pauldron
+      { y: -0.04, rx: 0.088, rz: 0.088 },      // Deltoid
+      { y: -len * 0.36, rx: 0.072, rz: 0.072 }, // Bicep
+      { y: -len * 0.52, rx: 0.064, rz: 0.068 }, // Elbow
+      { y: -len * 0.78, rx: 0.068, rz: 0.066 }, // Forearm
+      { y: -len * 0.94, rx: 0.052, rz: 0.052 }, // Wrist
+      { y: -len - 0.03, rx: 0.064, rz: 0.074 }, // Gauntlet fist
+    ],
+    7
+  );
+  const armMesh = new THREE.Mesh(armGeo, material);
+  armMesh.castShadow = true;
+  group.add(armMesh);
+
+  // Gauntlet cuff collar at wrist
+  const cuffGeo = createLoftedMeshGeometry(
+    [
+      { y: -len * 0.76, rx: 0.074, rz: 0.074 },
+      { y: -len * 0.95, rx: 0.062, rz: 0.062 },
+    ],
+    7
+  );
+  const cuff = new THREE.Mesh(cuffGeo, gauntletMat);
+  group.add(cuff);
+
+  return group;
+}
 
 // Low-poly gothic knight facing +Z so mesh.rotation.y = Math.atan2(dx, dz)
 export function createPlayerModel(textures) {
@@ -8,7 +51,7 @@ export function createPlayerModel(textures) {
 
   const armorMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.heroArmor, 1.5, 1.5),
-    roughness: 0.62,
+    roughness: 0.58,
     metalness: 0.52,
     color: new THREE.Color('#dad4cc'),
     flatShading: true,
@@ -33,9 +76,9 @@ export function createPlayerModel(textures) {
 
   const ironMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.rustedBlade, 1, 1),
-    roughness: 0.58,
-    metalness: 0.72,
-    color: new THREE.Color('#5a5147'),
+    roughness: 0.52,
+    metalness: 0.68,
+    color: new THREE.Color('#6e655b'),
     flatShading: true,
   });
 
@@ -56,7 +99,7 @@ export function createPlayerModel(textures) {
   shadowDisc.position.y = 0.02;
   root.add(shadowDisc);
 
-  // Faint auto-attack reach ring (brightens softly when an enemy is within sword range)
+  // Faint auto-attack reach ring
   const rangeRingMat = new THREE.MeshBasicMaterial({
     color: 0xd9b36c,
     transparent: true,
@@ -76,206 +119,188 @@ export function createPlayerModel(textures) {
   const body = new THREE.Group();
   root.add(body);
 
-  // Legs (articulated low-poly thigh -> knee poleyn -> tapered greave -> pointed sabaton)
+  // Continuous articulated humanoid legs (hip socket -> thigh -> knee -> calf -> ankle -> sabaton)
   const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.16, 0.56, 0);
+  leftLegPivot.position.set(-0.14, 0.58, 0);
   const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.16, 0.56, 0);
+  rightLegPivot.position.set(0.14, 0.58, 0);
 
-  const thighGeo = new THREE.CylinderGeometry(0.115, 0.088, 0.26, 6);
-  const kneeGeo = new THREE.OctahedronGeometry(0.092, 0);
-  const greaveGeo = new THREE.CylinderGeometry(0.088, 0.066, 0.25, 6);
-  const bootHeelGeo = new THREE.CylinderGeometry(0.072, 0.084, 0.11, 6);
-  const bootToeGeo = new THREE.ConeGeometry(0.078, 0.22, 5);
+  const legGeo = createLoftedMeshGeometry(
+    [
+      { y: -0.58, z: 0.07, rx: 0.068, rz: 0.145 }, // Sabaton sole/toe
+      { y: -0.51, z: 0.04, rx: 0.072, rz: 0.115 }, // Boot instep
+      { y: -0.45, z: 0.0,  rx: 0.062, rz: 0.068 }, // Ankle
+      { y: -0.32, z: -0.01, rx: 0.084, rz: 0.088 }, // Calf muscle
+      { y: -0.23, z: 0.02, rx: 0.082, rz: 0.086 }, // Knee
+      { y: -0.09, z: 0.0,  rx: 0.106, rz: 0.108 }, // Upper thigh
+      { y: 0.04,  z: 0.0,  rx: 0.098, rz: 0.098 }, // Hip ball inside pelvis
+    ],
+    8
+  );
 
   for (const pivot of [leftLegPivot, rightLegPivot]) {
-    const thigh = new THREE.Mesh(thighGeo, armorMat);
-    thigh.position.y = -0.12;
-    thigh.scale.set(0.95, 1, 1.05);
-    thigh.castShadow = true;
+    const legMesh = new THREE.Mesh(legGeo, armorMat);
+    legMesh.castShadow = true;
+    legMesh.receiveShadow = true;
+    pivot.add(legMesh);
 
-    const knee = new THREE.Mesh(kneeGeo, ironMat);
-    knee.position.set(0, -0.25, 0.035);
-    knee.scale.set(0.95, 1.0, 1.15);
-
-    const greave = new THREE.Mesh(greaveGeo, armorMat);
-    greave.position.y = -0.37;
-    greave.castShadow = true;
-
-    const bootHeel = new THREE.Mesh(bootHeelGeo, leatherMat);
-    bootHeel.position.set(0, -0.5, -0.01);
-
-    const bootToe = new THREE.Mesh(bootToeGeo, leatherMat);
-    bootToe.rotation.x = Math.PI / 2;
-    bootToe.scale.set(0.95, 1, 0.65);
-    bootToe.position.set(0, -0.51, 0.11);
-
-    pivot.add(thigh, knee, greave, bootHeel, bootToe);
+    const kneeGuard = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), ironMat);
+    kneeGuard.scale.set(0.95, 1.0, 0.85);
+    kneeGuard.position.set(0, -0.23, 0.072);
+    pivot.add(kneeGuard);
   }
 
   body.add(leftLegPivot, rightLegPivot);
 
-  // Torso (tapered faceted gothic cuirass: broad chest tapering to narrow waist)
-  const chestGeo = new THREE.CylinderGeometry(0.32, 0.21, 0.44, 6);
-  const chest = new THREE.Mesh(chestGeo, armorMat);
-  chest.scale.set(1.06, 1, 0.72);
-  chest.position.y = 1.02;
-  chest.castShadow = true;
-  chest.receiveShadow = true;
-  body.add(chest);
+  // Continuous sculpted humanoid torso (pelvis -> waist -> ribcage -> broad chest -> shoulders -> neck)
+  const torsoGeo = createLoftedMeshGeometry(
+    [
+      { y: 0.50, z: 0.0,  rx: 0.17, rz: 0.13 }, // Groin/pelvis base
+      { y: 0.62, z: 0.0,  rx: 0.23, rz: 0.16 }, // Hips
+      { y: 0.74, z: 0.0,  rx: 0.19, rz: 0.14 }, // Narrow waist
+      { y: 0.92, z: 0.02, rx: 0.26, rz: 0.19 }, // Ribcage
+      { y: 1.10, z: 0.03, rx: 0.31, rz: 0.21 }, // Broad cuirass chest
+      { y: 1.22, z: 0.01, rx: 0.29, rz: 0.18 }, // Upper shoulders
+      { y: 1.29, z: 0.0,  rx: 0.13, rz: 0.12 }, // Collar / gorget
+      { y: 1.38, z: 0.01, rx: 0.10, rz: 0.10 }, // Neck inside helm
+    ],
+    8
+  );
+  const torso = new THREE.Mesh(torsoGeo, armorMat);
+  torso.castShadow = true;
+  torso.receiveShadow = true;
+  body.add(torso);
 
-  // Pronounced gothic breastplate ridge along sternum (+Z)
-  const breastRidge = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 4), armorMat);
-  breastRidge.rotation.x = Math.PI;
-  breastRidge.scale.set(1.1, 1, 0.52);
-  breastRidge.position.set(0, 1.01, 0.15);
-  body.add(breastRidge);
-
-  // Narrow armored waist / plackart
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.2, 6), armorMat);
-  waist.scale.set(1.04, 1, 0.74);
-  waist.position.y = 0.72;
-  waist.castShadow = true;
-  body.add(waist);
-
-  // Faceted leather belt with iron buckle
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.245, 0.09, 6), leatherMat);
-  belt.scale.set(1.06, 1, 0.76);
-  belt.position.y = 0.65;
+  // Fitted leather belt & iron buckle
+  const beltGeo = createLoftedMeshGeometry(
+    [
+      { y: 0.62, z: 0.0, rx: 0.235, rz: 0.165 },
+      { y: 0.70, z: 0.0, rx: 0.208, rz: 0.152 },
+    ],
+    8
+  );
+  const belt = new THREE.Mesh(beltGeo, leatherMat);
   body.add(belt);
 
-  const buckle = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), ironMat);
-  buckle.scale.set(1.1, 0.9, 0.45);
-  buckle.position.set(0, 0.65, 0.19);
+  const buckle = new THREE.Mesh(new THREE.OctahedronGeometry(0.058, 0), ironMat);
+  buckle.scale.set(1.1, 0.85, 0.45);
+  buckle.position.set(0, 0.66, 0.165);
   body.add(buckle);
 
-  // Flared hip tassets (left & right)
+  // Flared hip tassets hugging the thighs
   for (const side of [-1, 1]) {
-    const tasset = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.24, 4), ironMat);
+    const tasset = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.13, 0.22, 4), ironMat);
     tasset.rotation.y = Math.PI / 4;
-    tasset.rotation.z = side * 0.24;
-    tasset.scale.set(0.95, 1, 0.65);
-    tasset.position.set(side * 0.22, 0.55, 0.04);
+    tasset.rotation.z = side * 0.22;
+    tasset.scale.set(0.95, 1, 0.6);
+    tasset.position.set(side * 0.2, 0.54, 0.03);
     body.add(tasset);
   }
 
-  // Tapered crimson surcoat tabard strip down front (pointed gothic banner shape)
+  // Tapered crimson surcoat tabard strip down front
   const tabardShape = new THREE.Shape();
-  tabardShape.moveTo(-0.12, 0.24);
-  tabardShape.lineTo(0.12, 0.24);
-  tabardShape.lineTo(0.09, -0.18);
+  tabardShape.moveTo(-0.11, 0.22);
+  tabardShape.lineTo(0.11, 0.22);
+  tabardShape.lineTo(0.085, -0.18);
   tabardShape.lineTo(0, -0.28);
-  tabardShape.lineTo(-0.09, -0.18);
+  tabardShape.lineTo(-0.085, -0.18);
   tabardShape.closePath();
   const tabardGeo = new THREE.ExtrudeGeometry(tabardShape, {
-    depth: 0.025,
+    depth: 0.022,
     bevelEnabled: false,
   });
   const tabard = new THREE.Mesh(tabardGeo, cloakMat);
-  tabard.position.set(0, 0.48, 0.175);
-  tabard.rotation.x = -0.06;
+  tabard.position.set(0, 0.46, 0.155);
+  tabard.rotation.x = -0.05;
   body.add(tabard);
 
-  // Layered gothic pauldrons (great top-down silhouette with sharp ridges)
+  // Layered gothic pauldrons seated directly on the shoulder sockets
   for (const side of [-1, 1]) {
     const pauldronGroup = new THREE.Group();
-    pauldronGroup.position.set(side * 0.36, 1.18, 0);
-    pauldronGroup.rotation.z = side * -0.32;
+    pauldronGroup.position.set(side * 0.29, 1.18, 0.0);
+    pauldronGroup.rotation.z = side * -0.28;
 
-    const mainCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), armorMat);
-    mainCap.scale.set(1.12, 0.82, 0.96);
+    const mainCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.19, 0), armorMat);
+    mainCap.scale.set(1.1, 0.78, 0.95);
     mainCap.castShadow = true;
 
-    const ridge = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 4), ironMat);
-    ridge.rotation.z = side * -0.4;
-    ridge.position.set(side * 0.06, 0.12, 0);
+    const ridge = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.2, 4), ironMat);
+    ridge.rotation.z = side * -0.35;
+    ridge.position.set(side * 0.05, 0.1, 0);
 
     pauldronGroup.add(mainCap, ridge);
     body.add(pauldronGroup);
   }
 
-  // Helmet (angled gothic sallet with swept neck-guard & pointed visor facing +Z)
+  // Continuous sculpted gothic sallet helmet (head at y=1.45)
   const head = new THREE.Group();
-  head.position.set(0, 1.46, 0.02);
+  head.position.set(0, 1.45, 0.01);
 
-  // Gorget / neck collar
-  const gorget = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.14, 6), ironMat);
-  gorget.position.y = -0.16;
-  head.add(gorget);
-
-  // Faceted sallet skull
-  const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.28, 7), armorMat);
-  helm.scale.set(0.94, 1, 1.08);
-  helm.castShadow = true;
-  head.add(helm);
-
-  const helmCrown = new THREE.Mesh(new THREE.ConeGeometry(0.195, 0.2, 7), armorMat);
-  helmCrown.scale.set(0.94, 1, 1.08);
-  helmCrown.position.y = 0.23;
-  head.add(helmCrown);
-
-  // Swept-back sallet tail (neck guard toward -Z)
-  const neckGuard = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.26, 4), armorMat);
-  neckGuard.rotation.x = -Math.PI / 2 - 0.38;
-  neckGuard.rotation.y = Math.PI / 4;
-  neckGuard.scale.set(1.15, 1, 0.45);
-  neckGuard.position.set(0, -0.06, -0.18);
-  head.add(neckGuard);
+  const helmGeo = createLoftedMeshGeometry(
+    [
+      { y: -0.15, z: -0.04, rx: 0.17, rz: 0.23, tiltX: -0.25 }, // Swept sallet neck-guard
+      { y: -0.04, z: 0.0,   rx: 0.19, rz: 0.21 },                // Jaw / visor level
+      { y: 0.08,  z: 0.01,  rx: 0.19, rz: 0.21 },                // Brow
+      { y: 0.20,  z: -0.01, rx: 0.15, rz: 0.17 },                // Crown
+      { y: 0.28,  z: -0.02, rx: 0.05, rz: 0.06 },                // Apex
+    ],
+    8
+  );
+  const helmMesh = new THREE.Mesh(helmGeo, armorMat);
+  helmMesh.castShadow = true;
+  head.add(helmMesh);
 
   // Pointed gothic visor prow (+Z)
-  const visorProw = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.22, 4), armorMat);
-  visorProw.rotation.x = Math.PI / 2 + 0.12;
+  const visorProw = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.18, 4), armorMat);
+  visorProw.rotation.x = Math.PI / 2 + 0.1;
   visorProw.rotation.y = Math.PI / 4;
-  visorProw.scale.set(1.05, 1, 0.72);
+  visorProw.scale.set(1.05, 1, 0.7);
   visorProw.position.set(0, -0.02, 0.18);
   head.add(visorProw);
 
-  // Dark recessed visor slit (angled V-slit)
+  // Dark recessed visor V-slit
   const visorMat = new THREE.MeshBasicMaterial({ color: 0x090707 });
   for (const side of [-1, 1]) {
-    const slit = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.16, 3), visorMat);
+    const slit = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.14, 3), visorMat);
     slit.rotation.z = side * (Math.PI / 2 + 0.16);
     slit.rotation.y = side * -0.45;
-    slit.position.set(side * 0.068, 0.035, 0.225);
+    slit.position.set(side * 0.062, 0.03, 0.205);
     head.add(slit);
   }
 
-  // Swept crimson crest/plume for instant readability from top-down view
+  // Swept crimson crest/plume
   const crestShape = new THREE.Shape();
-  crestShape.moveTo(-0.08, 0.0);
-  crestShape.lineTo(0.16, 0.04);
-  crestShape.lineTo(0.08, 0.17);
-  crestShape.lineTo(-0.22, 0.12);
-  crestShape.lineTo(-0.28, 0.02);
+  crestShape.moveTo(-0.06, 0.0);
+  crestShape.lineTo(0.14, 0.04);
+  crestShape.lineTo(0.06, 0.16);
+  crestShape.lineTo(-0.2, 0.11);
+  crestShape.lineTo(-0.25, 0.01);
   crestShape.closePath();
   const crestGeo = new THREE.ExtrudeGeometry(crestShape, {
-    depth: 0.045,
+    depth: 0.04,
     bevelEnabled: false,
   });
-  crestGeo.translate(0, 0, -0.0225);
+  crestGeo.translate(0, 0, -0.02);
   const crest = new THREE.Mesh(crestGeo, cloakMat);
   crest.rotation.y = -Math.PI / 2;
-  crest.position.set(0, 0.24, -0.04);
+  crest.position.set(0, 0.22, -0.04);
   head.add(crest);
 
   body.add(head);
 
-  // Tattered crimson cloak trailing toward -Z (sculpted curved & jagged low-poly cape)
+  // Tattered crimson cloak trailing from shoulders toward -Z
   const cloakPivot = new THREE.Group();
-  cloakPivot.position.set(0, 1.22, -0.18);
+  cloakPivot.position.set(0, 1.22, -0.15);
 
   const cloakVerts = new Float32Array([
-    // Top shoulder row (narrow, curved around back)
-    -0.28,  0.02,  0.04,
-    -0.12,  0.04, -0.02,
-     0.12,  0.04, -0.02,
-     0.28,  0.02,  0.04,
-    // Mid-back row (flaring outward)
+    -0.26,  0.02,  0.04,
+    -0.11,  0.04, -0.02,
+     0.11,  0.04, -0.02,
+     0.26,  0.02,  0.04,
     -0.34, -0.46, -0.06,
     -0.14, -0.45, -0.13,
      0.14, -0.45, -0.13,
      0.34, -0.46, -0.06,
-    // Tattered jagged hem row
     -0.42, -0.96, -0.18,
     -0.22, -0.86, -0.22,
      0.00, -1.04, -0.25,
@@ -283,11 +308,9 @@ export function createPlayerModel(textures) {
      0.42, -0.96, -0.18,
   ]);
   const cloakIndices = [
-    // Upper to mid
     0, 4, 5,   0, 5, 1,
     1, 5, 6,   1, 6, 2,
     2, 6, 7,   2, 7, 3,
-    // Mid to jagged hem (5 hem points from 4 mid verts)
     4, 8, 9,   4, 9, 5,
     5, 9, 10,  5, 10, 6,
     6, 10, 11, 6, 11, 7,
@@ -297,7 +320,6 @@ export function createPlayerModel(textures) {
   cloakGeo.setAttribute('position', new THREE.BufferAttribute(cloakVerts, 3));
   cloakGeo.setIndex(cloakIndices);
   cloakGeo.computeVertexNormals();
-  // Generate simple planar UVs so texture maps cleanly
   const cloakUvs = new Float32Array((cloakVerts.length / 3) * 2);
   for (let i = 0; i < cloakVerts.length / 3; i++) {
     cloakUvs[i * 2] = (cloakVerts[i * 3] + 0.45) / 0.9;
@@ -311,13 +333,13 @@ export function createPlayerModel(textures) {
   body.add(cloakPivot);
 
   // Hip-mounted gothic iron lantern on the knight's left belt
-  const lanternHook = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 5), ironMat);
+  const lanternHook = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 5), ironMat);
   lanternHook.rotation.z = Math.PI / 2;
-  lanternHook.position.set(-0.34, 0.65, 0.12);
+  lanternHook.position.set(-0.28, 0.65, 0.1);
   body.add(lanternHook);
 
   const lanternPivot = new THREE.Group();
-  lanternPivot.position.set(-0.4, 0.64, 0.15);
+  lanternPivot.position.set(-0.34, 0.64, 0.13);
 
   const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.09, 6), ironMat);
   lanternCap.position.y = -0.06;
@@ -342,7 +364,6 @@ export function createPlayerModel(textures) {
   lanternCore.position.y = -0.16;
   lanternPivot.add(lanternCore);
 
-  // Four thin faceted iron cage struts around the lantern glass
   for (let i = 0; i < 4; i++) {
     const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 4), ironMat);
@@ -350,7 +371,6 @@ export function createPlayerModel(textures) {
     lanternPivot.add(strut);
   }
 
-  // Small inner flame tip for close-up readability
   const lanternFlameMat = new THREE.MeshBasicMaterial({
     color: 0xffe6a3,
     transparent: true,
@@ -362,78 +382,68 @@ export function createPlayerModel(textures) {
 
   body.add(lanternPivot);
 
-  // Both arms & Gothic Greatsword mounted to central shoulder-height pivot
-  // so both hands visibly grip the hilt together and swing across sideways!
+  // Arms & Two-handed Greatsword mounted at shoulder height (y=1.16, z=0)
+  // Both arms start inside the exact shoulder sockets (±0.28, 0.0, 0.0) and reach directly to the hilt!
   const swordSwingPivot = new THREE.Group();
-  swordSwingPivot.position.set(0, 1.02, 0.14);
+  swordSwingPivot.position.set(0, 1.16, 0.0);
   body.add(swordSwingPivot);
 
-  // Right arm (tapered upper arm + elbow + vambrace reaching forward to upper hilt)
-  const rightArmGroup = new THREE.Group();
-  rightArmGroup.position.set(0.24, 0.03, 0.25);
-  rightArmGroup.rotation.y = -0.34;
-  const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.54, 6), armorMat);
-  rightArmMesh.rotation.x = Math.PI / 2;
-  rightArmMesh.castShadow = true;
-  const rightGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.16, 6), ironMat);
-  rightGauntlet.rotation.x = Math.PI / 2;
-  rightGauntlet.position.z = 0.22;
-  rightArmGroup.add(rightArmMesh, rightGauntlet);
+  const rightGripPos = new THREE.Vector3(0.02, -0.1, 0.44);
+  const leftGripPos = new THREE.Vector3(0.02, -0.12, 0.31);
+
+  const rightArmGroup = buildConnectedArm(
+    new THREE.Vector3(0.27, 0.0, 0.0),
+    rightGripPos,
+    armorMat,
+    ironMat
+  );
   swordSwingPivot.add(rightArmGroup);
 
-  // Left arm reaching diagonally across chest to lower two-handed grip
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.22, -0.02, 0.22);
-  const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.56, 6), armorMat);
-  leftArmMesh.rotation.x = Math.PI / 2;
-  leftArmMesh.rotation.z = -0.44;
-  leftArmMesh.castShadow = true;
-  const leftGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.16, 6), ironMat);
-  leftGauntlet.rotation.x = Math.PI / 2;
-  leftGauntlet.rotation.z = -0.44;
-  leftGauntlet.position.set(0.1, 0, 0.21);
-  leftArmPivot.add(leftArmMesh, leftGauntlet);
+  const leftArmPivot = buildConnectedArm(
+    new THREE.Vector3(-0.27, 0.0, 0.0),
+    leftGripPos,
+    armorMat,
+    ironMat
+  );
   swordSwingPivot.add(leftArmPivot);
 
-  // Two-handed gothic greatsword gripped straight in front of both gauntlets (+Z local inside pivot)
+  // Two-handed gothic greatsword gripped by both gauntlets
   const sword = new THREE.Group();
-  sword.position.set(0.02, 0.01, 0.52);
-  sword.rotation.x = Math.PI / 2; // Blade extends outward along +Z of pivot
+  sword.position.set(0.02, -0.11, 0.42);
+  sword.rotation.x = Math.PI / 2;
 
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 0.52, 6), leatherMat);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.5, 6), leatherMat);
   grip.position.y = -0.06;
   sword.add(grip);
 
-  const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), ironMat);
+  const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.082, 0), ironMat);
   pommel.scale.set(1, 1.2, 0.75);
-  pommel.position.y = -0.35;
+  pommel.position.y = -0.34;
   sword.add(pommel);
 
-  // Swept gothic crossguard with angled quillons
-  const crossCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), ironMat);
+  const crossCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.072, 0), ironMat);
   crossCore.scale.set(1.2, 0.75, 0.75);
-  crossCore.position.y = 0.22;
+  crossCore.position.y = 0.21;
   sword.add(crossCore);
 
   for (const side of [-1, 1]) {
-    const quillon = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.25, 4), ironMat);
+    const quillon = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.24, 4), ironMat);
     quillon.rotation.z = side * -(Math.PI / 2 + 0.22);
-    quillon.position.set(side * 0.14, 0.245, 0);
+    quillon.position.set(side * 0.14, 0.235, 0);
     sword.add(quillon);
   }
 
-  // Tapered diamond-cross-section steel blade (4-sided prism with sharp central ridge)
-  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.098, 1.06, 4), bladeMat);
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.095, 1.06, 4), bladeMat);
   blade.rotation.y = Math.PI / 4;
   blade.scale.set(1.05, 1, 0.32);
-  blade.position.y = 0.76;
+  blade.position.y = 0.75;
   blade.castShadow = true;
   sword.add(blade);
 
-  const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.28, 4), bladeMat);
+  const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.28, 4), bladeMat);
   bladeTip.rotation.y = Math.PI / 4;
   bladeTip.scale.set(1.05, 1, 0.32);
-  bladeTip.position.y = 1.43;
+  bladeTip.position.y = 1.42;
   sword.add(bladeTip);
 
   swordSwingPivot.add(sword);

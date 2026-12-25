@@ -29,11 +29,14 @@ controls.target.set(0, 0.85, 0);
 controls.minDistance = 1.2;
 controls.maxDistance = 14;
 
-// Gothic three-point lighting
-const ambient = new THREE.AmbientLight('#7a7e94', 0.95);
+// Gothic three-point + hemisphere lighting
+const hemiLight = new THREE.HemisphereLight('#c4cde0', '#382c24', 1.0);
+scene.add(hemiLight);
+
+const ambient = new THREE.AmbientLight('#8a8ea4', 0.65);
 scene.add(ambient);
 
-const keyLight = new THREE.DirectionalLight('#ffdfb0', 2.4);
+const keyLight = new THREE.DirectionalLight('#ffe4ba', 2.5);
 keyLight.position.set(4.5, 7.5, 5.0);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
@@ -73,6 +76,7 @@ scene.add(grid);
 
 let playerModel = null;
 let goblinModel = null;
+let redGoblinModel = null;
 let armoredGoblinModel = null;
 
 let activeModelMode = 'all';
@@ -82,24 +86,28 @@ let wireframe = false;
 let animTime = 0;
 
 function applyModelLayout() {
-  if (!playerModel || !goblinModel || !armoredGoblinModel) return;
+  if (!playerModel || !goblinModel || !redGoblinModel || !armoredGoblinModel) return;
 
   playerModel.root.visible = activeModelMode === 'all' || activeModelMode === 'player';
   goblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'goblin';
+  redGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'redGoblin';
   armoredGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'armoredGoblin';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
   goblinModel.hpBarGroup.visible = false;
+  redGoblinModel.hpBarGroup.visible = false;
   armoredGoblinModel.hpBarGroup.visible = false;
 
   if (activeModelMode === 'all') {
-    playerModel.root.position.set(-1.55, 0, 0);
-    goblinModel.root.position.set(0.05, 0, 0);
-    armoredGoblinModel.root.position.set(1.55, 0, 0);
+    playerModel.root.position.set(-2.1, 0, 0);
+    goblinModel.root.position.set(-0.7, 0, 0);
+    redGoblinModel.root.position.set(0.7, 0, 0);
+    armoredGoblinModel.root.position.set(2.15, 0, 0);
   } else {
     playerModel.root.position.set(0, 0, 0);
     goblinModel.root.position.set(0, 0, 0);
+    redGoblinModel.root.position.set(0, 0, 0);
     armoredGoblinModel.root.position.set(0, 0, 0);
   }
 }
@@ -122,7 +130,7 @@ function setCameraPreset(preset) {
 }
 
 function updateWireframe() {
-  for (const m of [playerModel, goblinModel, armoredGoblinModel]) {
+  for (const m of [playerModel, goblinModel, redGoblinModel, armoredGoblinModel]) {
     if (!m) continue;
     m.root.traverse((obj) => {
       if (obj.isMesh && obj.material) {
@@ -138,7 +146,7 @@ function updateWireframe() {
 }
 
 function animateModels(t) {
-  if (!playerModel || !goblinModel || !armoredGoblinModel) return;
+  if (!playerModel || !goblinModel || !redGoblinModel || !armoredGoblinModel) return;
 
   // Player animation
   if (activeAnim === 'idle') {
@@ -166,8 +174,8 @@ function animateModels(t) {
     playerModel.swordSwingPivot.rotation.set(-0.1, yaw, -0.1);
   }
 
-  // Goblin & Armored Goblin animations
-  for (const g of [goblinModel, armoredGoblinModel]) {
+  // Goblin, Red Goblin & Armored Goblin animations
+  for (const g of [goblinModel, redGoblinModel, armoredGoblinModel]) {
     if (activeAnim === 'idle') {
       g.body.position.y = Math.sin(t * 3.1) * 0.03;
       g.body.rotation.x = 0.05;
@@ -252,11 +260,15 @@ async function init() {
   const textures = await loadGothicTextures(renderer);
   playerModel = createPlayerModel(textures);
   goblinModel = createGoblinModel(textures);
+  redGoblinModel = createGoblinModel(textures);
+  redGoblinModel.root.scale.setScalar(1.06);
+  redGoblinModel.flashableMaterials[0].color.setHex(0xb8362a);
+  redGoblinModel.eyeMat.color.setHex(0xff4524);
+
   armoredGoblinModel = createArmoredGoblinModel(textures);
+  armoredGoblinModel.root.scale.setScalar(1.12);
 
-  armoredGoblinModel.root.scale.setScalar(1.06);
-
-  scene.add(playerModel.root, goblinModel.root, armoredGoblinModel.root);
+  scene.add(playerModel.root, goblinModel.root, redGoblinModel.root, armoredGoblinModel.root);
   applyModelLayout();
   setCameraPreset('front');
 

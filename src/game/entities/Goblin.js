@@ -64,6 +64,8 @@ export class Goblin extends Entity {
   reset(x = GOBLIN.spawnX, z = GOBLIN.spawnZ, variant = 'normal') {
     this.variant = variant;
     const isRed = variant === 'red';
+    const isArmored = variant === 'armored';
+    const isCrimson = isRed || isArmored;
 
     this.x = x;
     this.z = z;
@@ -71,7 +73,7 @@ export class Goblin extends Entity {
     this.vz = 0;
     this.knockX = 0;
     this.knockZ = 0;
-    this.maxHp = isRed ? GOBLIN.redMaxHp : GOBLIN.maxHp;
+    this.maxHp = isArmored ? GOBLIN.armoredMaxHp : isRed ? GOBLIN.redMaxHp : GOBLIN.maxHp;
     this.hp = this.maxHp;
     this.alive = true;
     this.state = GoblinState.IDLE;
@@ -87,16 +89,16 @@ export class Goblin extends Entity {
     this.hitFlashTimer = 0;
     this.facing = 0;
 
-    // Visual distinction for Red Goblin (armored variant)
-    this.model.setArmored(isRed);
-    this.model.root.scale.setScalar(isRed ? 1.06 : 1.0);
-    this.model.originalColors[0].setHex(isRed ? 0xb8362a : 0xb6cc78);
+    // Visual distinction: Red Goblin is unarmored crimson; Armored Goblin wears chest armor, helm & shield
+    this.model.setArmored(isArmored);
+    this.model.root.scale.setScalar(isArmored ? 1.12 : isRed ? 1.06 : 1.0);
+    this.model.originalColors[0].setHex(isCrimson ? 0xb8362a : 0xb6cc78);
     this.model.flashableMaterials[0].color.copy(this.model.originalColors[0]);
 
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
     this.model.weaponPivot.rotation.set(0, 0, 0);
-    this.model.eyeMat.color.setHex(isRed ? 0xff4524 : 0xffa62b);
+    this.model.eyeMat.color.setHex(isCrimson ? 0xff4524 : 0xffa62b);
     this.model.hpFill.scale.x = 1;
     this.model.hpBarGroup.visible = true;
     this.model.root.visible = true;
@@ -208,7 +210,9 @@ export class Goblin extends Entity {
 
     switch (this.state) {
       case GoblinState.IDLE: {
-        this.model.eyeMat.color.setHex(this.variant === 'red' ? 0xff4524 : 0xffa62b);
+        this.model.eyeMat.color.setHex(
+          this.variant === 'red' || this.variant === 'armored' ? 0xff4524 : 0xffa62b
+        );
 
         this.idleLookTimer -= dt;
         if (this.idleLookTimer <= 0) {
@@ -231,7 +235,9 @@ export class Goblin extends Entity {
       }
 
       case GoblinState.CHASE: {
-        this.model.eyeMat.color.setHex(this.variant === 'red' ? 0xff3b24 : 0xff6b24);
+        this.model.eyeMat.color.setHex(
+          this.variant === 'red' || this.variant === 'armored' ? 0xff3b24 : 0xff6b24
+        );
         this.facing = lerpAngle(this.facing, angleToPlayer, 11 * dt);
 
         if (!this.hunting && dist > GOBLIN.leashRadius) {

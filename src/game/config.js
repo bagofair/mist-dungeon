@@ -99,6 +99,11 @@ export const GOBLIN = {
   redEvadeChance: 0.4,
   redLeapChance: 0.45,
   redLeapMaxRange: 4.8,
+
+  // Armored Goblin variant (spawns from level 7 onwards)
+  armoredStartLevel: 7,
+  armoredSpawnChance: 0.28,
+  armoredMaxHp: 210,
 };
 
 export const CLASH = {
