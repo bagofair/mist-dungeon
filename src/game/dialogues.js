@@ -3,7 +3,7 @@
 // How to edit:
 // - Add a line:    insert a string `'your line here'` or `{ text: 'your line here', style: 'voice' }`
 // - Remove a line: delete it from the scene's array (leave `[]` to skip dialogue for that scene)
-// - Styles:        omit `style` for normal player dialogue, or use `style: 'voice'` for ethereal voice
+// - Styles:        omit `style` for normal player dialogue, `style: 'top'` for top-positioned dialogue, or `style: 'voice'` for ethereal voice
 
 export const DIALOGUES = {
   // Plays once when starting a new game for the first time
@@ -40,6 +40,25 @@ export const DIALOGUES = {
   secondBonfireAfterRest: [
     "How long I've been here?",
     'Why is it always night time...',
+  ],
+
+  // Plays once when approaching the third bonfire (with Bolgan) before resting
+  thirdBonfire: [
+    "Hey.. you're..",
+    'Bolgan! are you okay?',
+    { text: 'Ugh.. captain?', style: 'top' },
+    { text: "I'm not okay, but this fire kept me alive", style: 'top' },
+    { text: "I can't go anywhere", style: 'top' },
+    "I'll find help, you stay here",
+    { text: "Wait captain, I was attacked by a huge troll up ahead, so that's why I'm running back here", style: 'top' },
+    { text: 'You need to be careful', style: 'top' },
+    'A troll?? what is this place?',
+  ],
+
+  // Plays once after resting at the third bonfire
+  thirdBonfireAfterRest: [
+    "I'm heading out bolgan",
+    { text: 'Be save, Captain', style: 'top' },
   ],
 
   // Plays once after defeating the level 1 goblin encounter

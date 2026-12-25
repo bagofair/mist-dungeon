@@ -52,6 +52,8 @@ export function loadPrefs() {
         seenFirstBonfire: false,
         seenSecondBonfire: false,
         seenSecondBonfireAfterRest: false,
+        seenThirdBonfire: false,
+        seenThirdBonfireAfterRest: false,
         seenFirstRevive: false,
       };
     }
@@ -64,6 +66,8 @@ export function loadPrefs() {
       seenFirstBonfire: Boolean(parsed?.seenFirstBonfire),
       seenSecondBonfire: Boolean(parsed?.seenSecondBonfire),
       seenSecondBonfireAfterRest: Boolean(parsed?.seenSecondBonfireAfterRest),
+      seenThirdBonfire: Boolean(parsed?.seenThirdBonfire),
+      seenThirdBonfireAfterRest: Boolean(parsed?.seenThirdBonfireAfterRest),
       seenFirstRevive: Boolean(parsed?.seenFirstRevive),
     };
   } catch {
@@ -75,6 +79,8 @@ export function loadPrefs() {
       seenFirstBonfire: false,
       seenSecondBonfire: false,
       seenSecondBonfireAfterRest: false,
+      seenThirdBonfire: false,
+      seenThirdBonfireAfterRest: false,
       seenFirstRevive: false,
     };
   }

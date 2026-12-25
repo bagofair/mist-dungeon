@@ -57,6 +57,8 @@ export class Game {
     this.seenFirstBonfire = false;
     this.seenSecondBonfire = false;
     this.seenSecondBonfireAfterRest = false;
+    this.seenThirdBonfire = false;
+    this.seenThirdBonfireAfterRest = false;
     this._pendingAfterRestDialogue = null;
     this.seenIntro = false;
     this.hasDiedOnce = false;
@@ -139,6 +141,8 @@ export class Game {
     this.seenFirstBonfire = prefs.seenFirstBonfire;
     this.seenSecondBonfire = prefs.seenSecondBonfire;
     this.seenSecondBonfireAfterRest = prefs.seenSecondBonfireAfterRest;
+    this.seenThirdBonfire = prefs.seenThirdBonfire;
+    this.seenThirdBonfireAfterRest = prefs.seenThirdBonfireAfterRest;
     this.seenFirstRevive = prefs.seenFirstRevive;
     if (prefs.muted) {
       this.audio.muted = true;
@@ -210,6 +214,8 @@ export class Game {
       seenFirstBonfire: this.seenFirstBonfire,
       seenSecondBonfire: this.seenSecondBonfire,
       seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
+      seenThirdBonfire: this.seenThirdBonfire,
+      seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
       seenFirstRevive: this.seenFirstRevive,
     });
   }
@@ -287,6 +293,8 @@ export class Game {
       seenFirstBonfire: this.seenFirstBonfire,
       seenSecondBonfire: this.seenSecondBonfire,
       seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
+      seenThirdBonfire: this.seenThirdBonfire,
+      seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
       seenFirstRevive: this.seenFirstRevive,
@@ -328,6 +336,9 @@ export class Game {
     this.seenSecondBonfire = this.seenSecondBonfire || Boolean(saved.seenSecondBonfire);
     this.seenSecondBonfireAfterRest =
       this.seenSecondBonfireAfterRest || Boolean(saved.seenSecondBonfireAfterRest);
+    this.seenThirdBonfire = this.seenThirdBonfire || Boolean(saved.seenThirdBonfire);
+    this.seenThirdBonfireAfterRest =
+      this.seenThirdBonfireAfterRest || Boolean(saved.seenThirdBonfireAfterRest);
     this.seenIntro = this.seenIntro || Boolean(saved.seenIntro);
     this.seenFirstClear = this.seenFirstClear || Boolean(saved.seenFirstClear);
     this.seenFirstRevive = this.seenFirstRevive || Boolean(saved.seenFirstRevive);
@@ -386,7 +397,7 @@ export class Game {
       stopTyping();
       if (idx >= lines.length) {
         box.classList.add('hidden');
-        box.classList.remove('voice-ethereal');
+        box.classList.remove('voice-ethereal', 'dialogue-top');
         this._onDialogueTap = null;
         onDone?.();
         return;
@@ -397,8 +408,10 @@ export class Game {
       const text = isObj ? entry.text : entry;
       const style = isObj ? entry.style : null;
       const isVoice = style === 'voice';
+      const isTop = style === 'top';
 
       box.classList.toggle('voice-ethereal', isVoice);
+      box.classList.toggle('dialogue-top', isTop);
       fullText = `"${text}"`;
       textEl.textContent = '';
       box.classList.remove('hidden');
@@ -477,6 +490,11 @@ export class Game {
     } else if (idx === 2) {
       bullets = [
         "I remember that we are on our way to the ruined castle! but I still can't find my guild mates",
+        `learn ${learnedText}`,
+      ];
+    } else if (idx === 3) {
+      bullets = [
+        'I found bolgan wounded after being attacked by a troll',
         `learn ${learnedText}`,
       ];
     } else {
@@ -566,6 +584,10 @@ export class Game {
       this.seenSecondBonfireAfterRest = true;
       this._savePrefs();
       this._pendingAfterRestDialogue = 'secondBonfireAfterRest';
+    } else if (this.diaryEntries.length === 3 && !this.seenThirdBonfireAfterRest) {
+      this.seenThirdBonfireAfterRest = true;
+      this._savePrefs();
+      this._pendingAfterRestDialogue = 'thirdBonfireAfterRest';
     }
 
     const applyAndFadeIn = () => {
@@ -589,6 +611,8 @@ export class Game {
         seenFirstBonfire: this.seenFirstBonfire,
         seenSecondBonfire: this.seenSecondBonfire,
         seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
+        seenThirdBonfire: this.seenThirdBonfire,
+        seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
         seenIntro: this.seenIntro,
       };
       this.showToast(toastMsg, 2.2);
@@ -910,7 +934,9 @@ export class Game {
     const bonfireZ = this.player.z - WORLD.bonfireAhead;
     this.world.clearArea(0, bonfireZ, 2.8);
 
-    const bonfire = new Bonfire(this.textures, 0, bonfireZ);
+    const hasWoundedMan =
+      this.seenFirstBonfire && this.seenSecondBonfire && !this.seenThirdBonfire;
+    const bonfire = new Bonfire(this.textures, 0, bonfireZ, { hasWoundedMan });
     this.scene.add(bonfire.group);
     this.bonfires.push(bonfire);
     this.activeBonfire = bonfire;
@@ -1179,6 +1205,10 @@ export class Game {
           this.seenSecondBonfire = true;
           this._savePrefs();
           this._playDialogue('secondBonfire', () => this._openBonfireMenu());
+        } else if (!this.seenThirdBonfire) {
+          this.seenThirdBonfire = true;
+          this._savePrefs();
+          this._playDialogue('thirdBonfire', () => this._openBonfireMenu());
         } else {
           this._openBonfireMenu();
         }
@@ -1478,6 +1508,8 @@ export class Game {
       this.seenFirstBonfire = false;
       this.seenSecondBonfire = false;
       this.seenSecondBonfireAfterRest = false;
+      this.seenThirdBonfire = false;
+      this.seenThirdBonfireAfterRest = false;
       this.seenFirstRevive = false;
       this._savePrefs();
       this.resetRun({ silentToast: true });

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { createWoundedManModel } from '../models/woundedManModel.js';
 
 export class Bonfire {
-  constructor(textures, x = 0, z = 0) {
+  constructor(textures, x = 0, z = 0, options = {}) {
     this.x = x;
     this.z = z;
     this.radius = 0.82;
@@ -9,8 +10,16 @@ export class Bonfire {
     this.used = false;
     this.group = new THREE.Group();
     this.group.position.set(x, 0, z);
+    this.woundedMan = null;
 
     this._buildMesh(textures);
+
+    if (options.hasWoundedMan) {
+      this.woundedMan = createWoundedManModel(textures);
+      this.woundedMan.root.position.set(0.88, 0, 0.26);
+      this.woundedMan.root.rotation.y = 0.42;
+      this.group.add(this.woundedMan.root);
+    }
   }
 
   _buildMesh(textures) {
@@ -123,5 +132,6 @@ export class Bonfire {
     });
     const targetIntensity = this.used ? 10.5 + pulse * 2.8 : 3.2 + pulse * 0.8;
     this.light.intensity += (targetIntensity - this.light.intensity) * 0.15;
+    this.woundedMan?.update(time);
   }
 }
