@@ -10,6 +10,8 @@ const SFX_PATHS = {
   goblinDeath1: `${BASE}audio/goblin_death_1.mp3${VERSION_QS}`,
   goblinDeath2: `${BASE}audio/goblin_death_2.mp3${VERSION_QS}`,
   ouch: `${BASE}audio/ouch.mp3${VERSION_QS}`,
+  walk: `${BASE}audio/walk.mp3${VERSION_QS}`,
+  walkWet: `${BASE}audio/walk_wet.mp3${VERSION_QS}`,
 };
 
 // Web Audio SFX player with MP3 asset support and procedural gothic synth fallback.
@@ -339,8 +341,33 @@ export class GothicAudio {
     });
   }
 
+  playWalkStep() {
+    if (this.muted || !this.ctx) return;
+    const pitch = 0.75 + Math.random() * 0.5;
+    if (this._playBuffer('walk', 0.45, pitch)) return;
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.06);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 380 * pitch;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.06, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    src.connect(filter).connect(gain).connect(this.ctx.destination);
+    src.start(now);
+  }
+
   playPuddleStep() {
     if (this.muted || !this.ctx) return;
+    const pitch = 0.75 + Math.random() * 0.5;
+    if (this._playBuffer('walkWet', 0.55, pitch)) return;
+
     const now = this.ctx.currentTime;
 
     const src = this.ctx.createBufferSource();

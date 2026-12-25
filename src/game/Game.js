@@ -1846,12 +1846,39 @@ export class Game {
     this._updateLevelFlow();
     this._updateChests(rawDt);
     this._updatePuddleRipples(rawDt);
+    this._updateFootsteps(rawDt, moveVec);
 
     this.effects.update(rawDt);
     this._updateCamera(rawDt);
     this._updateHud();
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _updateFootsteps(dt, moveVec) {
+    if (this._walkStepTimer === undefined) {
+      this._walkStepTimer = 0.05;
+    }
+
+    const inPuddle = this._puddleState.get(this.player.id)?.inPuddle;
+    const moving = this.player.alive && moveVec.mag > 0.08 && !this.player.isDashing();
+
+    if (!moving) {
+      this._walkStepTimer = Math.min(this._walkStepTimer, 0.05);
+      return;
+    }
+
+    if (inPuddle) {
+      // Puddle step SFX is handled by _updatePuddleRipples
+      this._walkStepTimer = 0.12;
+      return;
+    }
+
+    this._walkStepTimer -= dt * Math.min(1.15, Math.max(0.6, moveVec.mag));
+    if (this._walkStepTimer <= 0) {
+      this.audio.playWalkStep();
+      this._walkStepTimer = 0.26;
+    }
   }
 
   _updatePuddleRipples(dt) {
