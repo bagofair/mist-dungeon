@@ -37,6 +37,41 @@ const dom = {
   loadingOverlay: document.getElementById('loading-overlay'),
 };
 
+let lastVersionCheck = 0;
+
+async function checkForAppUpdate() {
+  if (!import.meta.env.PROD || typeof __APP_VERSION__ === 'undefined') return;
+  const now = Date.now();
+  if (now - lastVersionCheck < 30000) return;
+  lastVersionCheck = now;
+
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}version.json?t=${now}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data?.version || data.version === __APP_VERSION__) return;
+
+    // Avoid infinite reload loops if a proxy still returns an older index.html
+    if (window.sessionStorage.getItem('mist_reloaded_ver') === data.version) return;
+    window.sessionStorage.setItem('mist_reloaded_ver', data.version);
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', data.version);
+    window.location.replace(url.toString());
+  } catch {
+    // Ignore offline/network errors during update check
+  }
+}
+
+checkForAppUpdate();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    checkForAppUpdate();
+  }
+});
+
 const game = new Game(dom);
 game.init().catch((err) => {
   console.error('Failed to initialize Mist Dungeon:', err);

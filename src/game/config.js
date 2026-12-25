@@ -6,7 +6,7 @@ export const WORLD = {
   chunkLength: 12,
   chunkOriginZ: 6, // chunk 0 starts here and extends upward (-Z)
   borderDepth: 7, // dense forest wall thickness on each side
-  backSlack: 4.4, // how far the player may walk back down from furthest progress
+  backSlack: 12.0, // how far the player may walk back down from furthest progress
   generateAhead: 42,
   generateBehind: 16,
   encounterSpawnAhead: 18.5, // >= ~18.5 units above the player is off-screen

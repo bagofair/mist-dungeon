@@ -580,7 +580,7 @@ export class Game {
     });
 
     this.levelState = 'combat';
-    this.forwardLimitZ = baseZ - 1.5;
+    this.forwardLimitZ = -Infinity;
     this.audio.playGoblinAggro();
   }
 
@@ -767,7 +767,8 @@ export class Game {
   _updateCamera(dt) {
     const panLimitX = Math.max(0, WORLD.halfWidth - 3.6);
     const targetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * 0.7));
-    const targetZ = this.progressZ + CAMERA.lookAheadZ;
+    const camAnchorZ = Math.max(this.progressZ, this.player.z - 2.5);
+    const targetZ = camAnchorZ + CAMERA.lookAheadZ;
 
     this.camTarget.x += (targetX - this.camTarget.x) * Math.min(1, CAMERA.followLerp * dt);
     this.camTarget.z += (targetZ - this.camTarget.z) * Math.min(1, CAMERA.followLerp * dt);

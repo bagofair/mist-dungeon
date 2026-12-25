@@ -1,13 +1,26 @@
-import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
-const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const appVersion = process.env.GITHUB_SHA || Date.now().toString(36);
+
+function emitVersionPlugin() {
+  return {
+    name: 'emit-version-json',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: appVersion }),
+      });
+    },
+  };
+}
 
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_VERSION__: JSON.stringify(appVersion),
   },
+  plugins: [emitVersionPlugin()],
   server: {
     host: '0.0.0.0',
     port: 5173,

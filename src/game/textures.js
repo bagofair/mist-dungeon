@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 
 const BASE = import.meta.env.BASE_URL;
+const VERSION_QS = typeof __APP_VERSION__ !== 'undefined' ? `?v=${encodeURIComponent(__APP_VERSION__)}` : '';
 
 const TEXTURE_PATHS = {
-  forestFloor: `${BASE}textures/forest_floor.jpg`,
-  grassGround: `${BASE}textures/grass_ground.jpg`,
-  treeBark: `${BASE}textures/tree_bark.jpg`,
-  pineFoliage: `${BASE}textures/pine_foliage.jpg`,
-  mossyRock: `${BASE}textures/mossy_rock.jpg`,
-  heroArmor: `${BASE}textures/hero_armor.jpg`,
-  goblinSkin: `${BASE}textures/goblin_skin.jpg`,
-  rustedBlade: `${BASE}textures/rusted_blade.jpg`,
-  woodIron: `${BASE}textures/wood_iron.jpg`,
-  cloakCrimson: `${BASE}textures/cloak_crimson.jpg`,
+  forestFloor: `${BASE}textures/forest_floor.jpg${VERSION_QS}`,
+  grassGround: `${BASE}textures/grass_ground.jpg${VERSION_QS}`,
+  treeBark: `${BASE}textures/tree_bark.jpg${VERSION_QS}`,
+  pineFoliage: `${BASE}textures/pine_foliage.jpg${VERSION_QS}`,
+  mossyRock: `${BASE}textures/mossy_rock.jpg${VERSION_QS}`,
+  heroArmor: `${BASE}textures/hero_armor.jpg${VERSION_QS}`,
+  goblinSkin: `${BASE}textures/goblin_skin.jpg${VERSION_QS}`,
+  rustedBlade: `${BASE}textures/rusted_blade.jpg${VERSION_QS}`,
+  woodIron: `${BASE}textures/wood_iron.jpg${VERSION_QS}`,
+  cloakCrimson: `${BASE}textures/cloak_crimson.jpg${VERSION_QS}`,
 };
 
 function configureTexture(tex, repeatX = 1, repeatY = 1, maxAniso = 4) {
