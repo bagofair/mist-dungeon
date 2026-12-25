@@ -116,7 +116,7 @@ export class Player extends Entity {
     return this.alive && this.swingTimer > 0 && !this.swingClashed;
   }
 
-  triggerClashRecoil(enemyX, enemyZ) {
+  triggerClashRecoil(enemyX, enemyZ, force = CLASH.recoilPlayer) {
     this.swingClashed = true;
     this.swingHitChecked = true;
     this.queuedDoubleSwing = false;
@@ -124,7 +124,7 @@ export class Player extends Entity {
     this.recoilTimer = CLASH.recoilDuration;
     this.attackCooldownTimer = Math.max(this.attackCooldownTimer, 0.34 / this.getAttackSpeedMultiplier());
     this.model.arcMat.opacity = 0;
-    this.applyKnockback(this.x - enemyX, this.z - enemyZ, CLASH.recoilPlayer);
+    this.applyKnockback(this.x - enemyX, this.z - enemyZ, force);
   }
 
   triggerDash(dirX, dirZ) {

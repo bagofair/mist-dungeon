@@ -108,6 +108,8 @@ export const GOBLIN = {
   armoredSpawnChance: 0.28,
   armoredMaxHp: 210,
   armoredDeflectChance: 0.35,
+  armoredDeflectRecoilPlayer: 3.6,
+  armoredDeflectRecoilGoblin: 6.2,
 };
 
 export const CLASH = {

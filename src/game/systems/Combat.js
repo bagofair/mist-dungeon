@@ -40,7 +40,12 @@ export function resolvePlayerSwordSwing(player, enemies, hooks) {
     if (!checkMeleeArcHit(player, enemy, PLAYER.attackRange, PLAYER.swingArcHalfRad)) continue;
 
     if (enemy.tryDeflect?.(player.x, player.z)) {
-      enemy.applyKnockback(enemy.x - player.x, enemy.z - player.z, PLAYER.knockbackForce * 0.45);
+      player.triggerClashRecoil(enemy.x, enemy.z, GOBLIN.armoredDeflectRecoilPlayer);
+      enemy.applyKnockback(
+        enemy.x - player.x,
+        enemy.z - player.z,
+        GOBLIN.armoredDeflectRecoilGoblin
+      );
       hooks.onEnemyDeflect?.(enemy);
       continue;
     }
