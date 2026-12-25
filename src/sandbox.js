@@ -155,7 +155,8 @@ function animateModels(t) {
     playerModel.leftLegPivot.rotation.x = 0;
     playerModel.rightLegPivot.rotation.x = 0;
     playerModel.cloakPivot.rotation.x = 0.14 + Math.sin(t * 2.5) * 0.05;
-    playerModel.swordSwingPivot.rotation.set(-0.18, 1.15 + Math.sin(t * 2.0) * 0.06, 0.18);
+    playerModel.swordSwingPivot.rotation.set(Math.sin(t * 1.9) * 0.025, 0.24 + Math.sin(t * 2.0) * 0.04, 0);
+    playerModel.sword.rotation.set(0.24 + Math.sin(t * 1.9) * 0.02, 0, -0.1);
   } else if (activeAnim === 'walk') {
     const stride = t * 10;
     playerModel.body.position.y = Math.abs(Math.sin(stride)) * 0.08;
@@ -163,16 +164,19 @@ function animateModels(t) {
     playerModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.6;
     playerModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.6;
     playerModel.cloakPivot.rotation.x = 0.45 + Math.sin(stride * 2) * 0.08;
-    playerModel.swordSwingPivot.rotation.set(-0.18, 1.05, 0.18);
+    playerModel.swordSwingPivot.rotation.set(0.04, 0.22, 0);
+    playerModel.sword.rotation.set(0.26, 0, -0.1);
   } else if (activeAnim === 'attack') {
     const p = (t * 1.6) % 1;
-    const yaw = -1.5 + Math.sin(p * Math.PI) * 3.0;
+    const yaw = -1.45 + Math.sin(p * Math.PI) * 2.9;
     playerModel.body.position.y = 0.02;
     playerModel.body.rotation.x = 0.16;
     playerModel.leftLegPivot.rotation.x = -0.25;
     playerModel.rightLegPivot.rotation.x = 0.25;
-    playerModel.swordSwingPivot.rotation.set(-0.1, yaw, -0.1);
+    playerModel.swordSwingPivot.rotation.set(-0.08, yaw, -0.1);
+    playerModel.sword.rotation.set(Math.PI / 2, 0, 0);
   }
+  playerModel.syncArms();
 
   // Goblin, Red Goblin & Armored Goblin animations
   for (const g of [goblinModel, redGoblinModel, armoredGoblinModel]) {

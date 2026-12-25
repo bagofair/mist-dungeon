@@ -54,9 +54,10 @@ export class Player extends Entity {
     this.onDashGhost = null;
     this.onEnergyEmpty = null;
 
-    // Apply initial sideways idle stance immediately on frame 0
-    this.model.swordSwingPivot.rotation.y = 1.18 * this.restSide;
-    this.model.swordSwingPivot.rotation.x = -0.18;
+    // Apply initial upright gothic guard stance immediately on frame 0
+    this.model.swordSwingPivot.rotation.set(0, 0.24 * this.restSide, 0);
+    this.model.sword.rotation.set(0.24, 0, -0.1 * this.restSide);
+    this.model.syncArms();
   }
 
   reset() {
@@ -93,7 +94,9 @@ export class Player extends Entity {
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
     this.model.lanternPivot.rotation.set(0, 0, 0);
-    this.model.swordSwingPivot.rotation.set(-0.18, 1.18 * this.restSide, 0);
+    this.model.swordSwingPivot.rotation.set(0, 0.24 * this.restSide, 0);
+    this.model.sword.rotation.set(0.24, 0, -0.1 * this.restSide);
+    this.model.syncArms();
     this.syncTransform();
   }
 
@@ -299,6 +302,7 @@ export class Player extends Entity {
     }
 
     this._animateBody(moveVec.mag, dt);
+    this.model.syncArms();
     this.syncTransform();
   }
 
@@ -312,11 +316,15 @@ export class Player extends Entity {
       eased = -0.1 + 1.1 * (1 - Math.pow(1 - t, 3));
     }
 
-    const startYaw = -1.62 * this.swingDirection;
-    const endYaw = 1.56 * this.swingDirection;
+    const startYaw = -1.52 * this.swingDirection;
+    const endYaw = 1.48 * this.swingDirection;
     this.model.swordSwingPivot.rotation.y = startYaw + (endYaw - startYaw) * eased;
-    this.model.swordSwingPivot.rotation.x = -0.12 + Math.sin(progress * Math.PI) * 0.2;
-    this.model.swordSwingPivot.rotation.z = -0.14 * this.swingDirection * (1 - progress * 0.5);
+    this.model.swordSwingPivot.rotation.x = -0.08 + Math.sin(progress * Math.PI) * 0.18;
+    this.model.swordSwingPivot.rotation.z = -0.12 * this.swingDirection * (1 - progress * 0.5);
+
+    // Drop blade horizontal (π/2) for the cleave sweep
+    this.model.sword.rotation.x = Math.PI / 2;
+    this.model.sword.rotation.z = 0;
 
     // Directional tapered slash ribbon sweeping in the exact swingDirection
     const arcAlpha =
@@ -337,23 +345,28 @@ export class Player extends Entity {
 
   _animateClashRecoil(dt) {
     const t = this.recoilTimer / CLASH.recoilDuration;
-    // Kick greatsword upward and back to the starting side on steel-on-steel rebound
-    const recoilYaw = -1.32 * this.swingDirection * t + (1.18 * -this.swingDirection) * (1 - t);
+    // Kick greatsword upward and back on steel-on-steel rebound
+    const recoilYaw = -0.85 * this.swingDirection * t + (0.24 * -this.swingDirection) * (1 - t);
     this.model.swordSwingPivot.rotation.y += (recoilYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 20 * dt);
-    this.model.swordSwingPivot.rotation.x += (-0.52 * t - this.model.swordSwingPivot.rotation.x) * Math.min(1, 20 * dt);
+    this.model.swordSwingPivot.rotation.x += (-0.36 * t - this.model.swordSwingPivot.rotation.x) * Math.min(1, 20 * dt);
     this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
+    this.model.sword.rotation.x += (0.45 - this.model.sword.rotation.x) * Math.min(1, 18 * dt);
+    this.model.sword.rotation.z *= Math.exp(-10 * dt);
     this.model.arcMat.opacity = Math.max(0, this.model.arcMat.opacity - dt * 10);
   }
 
   _animateSwordIdle(dt) {
-    // Hold two-handed greatsword crossed sideways across the torso, NOT pointing straight forward
-    const restYaw = 1.18 * this.restSide + Math.sin(this.animTime * 2.1) * 0.06;
-    const restPitch = -0.18 + Math.sin(this.animTime * 1.9) * 0.03;
-    const restRoll = 0.2 * this.restSide;
+    // Hold two-handed greatsword pointing upright in front of the knight's chest
+    const restYaw = 0.24 * this.restSide + Math.sin(this.animTime * 2.1) * 0.04;
+    const restPitch = Math.sin(this.animTime * 1.9) * 0.025;
+    const targetBladePitch = 0.24 + Math.sin(this.animTime * 1.9) * 0.02;
+    const targetBladeRoll = -0.1 * this.restSide;
 
     this.model.swordSwingPivot.rotation.y += (restYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 9 * dt);
     this.model.swordSwingPivot.rotation.x += (restPitch - this.model.swordSwingPivot.rotation.x) * Math.min(1, 9 * dt);
-    this.model.swordSwingPivot.rotation.z += (restRoll - this.model.swordSwingPivot.rotation.z) * Math.min(1, 9 * dt);
+    this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
+    this.model.sword.rotation.x += (targetBladePitch - this.model.sword.rotation.x) * Math.min(1, 10 * dt);
+    this.model.sword.rotation.z += (targetBladeRoll - this.model.sword.rotation.z) * Math.min(1, 10 * dt);
     this.model.arcMat.opacity = Math.max(0, this.model.arcMat.opacity - dt * 6);
   }
 

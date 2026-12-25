@@ -61,10 +61,18 @@ export function createGoblinModel(textures, options = {}) {
   });
 
   const cleaverMat = new THREE.MeshStandardMaterial({
-    map: cloneTiledTexture(textures.rustedBlade, 1.2, 1.2),
-    roughness: 0.56,
-    metalness: 0.7,
-    color: new THREE.Color('#b69784'),
+    map: cloneTiledTexture(textures.rustedBlade, 1.0, 2.0),
+    roughness: 0.42,
+    metalness: 0.56,
+    color: new THREE.Color('#d8cfc4'),
+    flatShading: true,
+  });
+
+  const guardMat = new THREE.MeshStandardMaterial({
+    map: cloneTiledTexture(textures.rustedBlade, 1, 1),
+    roughness: 0.55,
+    metalness: 0.65,
+    color: new THREE.Color('#6a5e54'),
     flatShading: true,
   });
 
@@ -241,38 +249,46 @@ export function createGoblinModel(textures, options = {}) {
   );
   weaponPivot.add(rightArmMesh);
 
-  const cleaver = new THREE.Group();
-  cleaver.position.copy(rightHandPos);
-  cleaver.rotation.x = 0.12;
+  const sword = new THREE.Group();
+  sword.position.copy(rightHandPos);
+  sword.rotation.set(0.12, Math.PI / 2, 0); // Sharp edge & quillons aligned forward (+Z) for overhead chop
 
-  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.24, 5), ragMat);
-  cleaver.add(hilt);
+  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.24, 6), ragMat);
+  sword.add(hilt);
 
-  const cleaverShape = new THREE.Shape();
-  cleaverShape.moveTo(-0.04, 0.1);
-  cleaverShape.lineTo(0.07, 0.12);
-  cleaverShape.lineTo(0.14, 0.44);
-  cleaverShape.lineTo(0.21, 0.78);
-  cleaverShape.lineTo(0.05, 0.96);
-  cleaverShape.lineTo(-0.05, 0.82);
-  cleaverShape.lineTo(-0.02, 0.68);
-  cleaverShape.lineTo(-0.07, 0.56);
-  cleaverShape.lineTo(-0.04, 0.1);
-  cleaverShape.closePath();
+  const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), guardMat);
+  pommel.scale.set(1, 1.15, 0.75);
+  pommel.position.y = -0.14;
+  sword.add(pommel);
 
-  const cleaverGeo = new THREE.ExtrudeGeometry(cleaverShape, {
-    depth: 0.022,
-    bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.012,
-    bevelSegments: 1,
-  });
-  cleaverGeo.translate(0, 0, -0.011);
-  const cleaverBlade = new THREE.Mesh(cleaverGeo, cleaverMat);
-  cleaverBlade.castShadow = true;
-  cleaver.add(cleaverBlade);
+  // Slim gothic crossguard
+  const crossCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), guardMat);
+  crossCore.scale.set(1.15, 0.75, 0.75);
+  crossCore.position.y = 0.13;
+  sword.add(crossCore);
 
-  weaponPivot.add(cleaver);
+  for (const side of [-1, 1]) {
+    const quillon = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.14, 4), guardMat);
+    quillon.rotation.z = side * -(Math.PI / 2 + 0.15);
+    quillon.position.set(side * 0.085, 0.142, 0);
+    sword.add(quillon);
+  }
+
+  // Straight, slim diamond-section blade (same total height ~0.96 as before)
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.056, 0.65, 4), cleaverMat);
+  blade.rotation.y = Math.PI / 4;
+  blade.scale.set(1.0, 1, 0.32);
+  blade.position.y = 0.465;
+  blade.castShadow = true;
+  sword.add(blade);
+
+  const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.17, 4), cleaverMat);
+  bladeTip.rotation.y = Math.PI / 4;
+  bladeTip.scale.set(1.0, 1, 0.32);
+  bladeTip.position.y = 0.875;
+  sword.add(bladeTip);
+
+  weaponPivot.add(sword);
   body.add(weaponPivot);
 
   // --- Armored Goblin gear (fitted chest armor, spiked helmet, and shield) ---

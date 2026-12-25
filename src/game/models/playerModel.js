@@ -3,46 +3,40 @@ import { PLAYER } from '../config.js';
 import { cloneTiledTexture } from '../textures.js';
 import { createLoftedMeshGeometry } from './lowPolyMesh.js';
 
-// Helper to orient a -Y lofted arm mesh from shoulderPos to handPos
-function buildConnectedArm(shoulderPos, handPos, material, gauntletMat) {
-  const group = new THREE.Group();
-  group.position.copy(shoulderPos);
+const DOWN_AXIS = new THREE.Vector3(0, -1, 0);
 
-  const delta = new THREE.Vector3().subVectors(handPos, shoulderPos);
-  const len = delta.length();
-  const dir = delta.clone().normalize();
-  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-  group.quaternion.copy(quat);
+// Unit-length lofted arm along -Y (0 to -1) so scaling Y stretches smoothly from fixed shoulder socket to hand grip
+function createDynamicArm(shoulderPos, material, gauntletMat) {
+  const socket = new THREE.Group();
+  socket.position.copy(shoulderPos);
 
-  // Continuous lofted arm from shoulder socket (y=0) down to wrist/hand (y=-len)
   const armGeo = createLoftedMeshGeometry(
     [
-      { y: 0.03, rx: 0.068, rz: 0.068 },       // Shoulder ball tucked inside pauldron
-      { y: -0.04, rx: 0.088, rz: 0.088 },      // Deltoid
-      { y: -len * 0.36, rx: 0.072, rz: 0.072 }, // Bicep
-      { y: -len * 0.52, rx: 0.064, rz: 0.068 }, // Elbow
-      { y: -len * 0.78, rx: 0.068, rz: 0.066 }, // Forearm
-      { y: -len * 0.94, rx: 0.052, rz: 0.052 }, // Wrist
-      { y: -len - 0.03, rx: 0.064, rz: 0.074 }, // Gauntlet fist
+      { y: -1.03, rx: 0.062, rz: 0.072 }, // Gauntlet fist
+      { y: -0.92, rx: 0.052, rz: 0.052 }, // Wrist
+      { y: -0.74, rx: 0.066, rz: 0.064 }, // Forearm
+      { y: -0.50, rx: 0.062, rz: 0.066 }, // Elbow
+      { y: -0.32, rx: 0.070, rz: 0.070 }, // Bicep
+      { y: -0.06, rx: 0.084, rz: 0.084 }, // Deltoid
+      { y: 0.04,  rx: 0.066, rz: 0.066 }, // Shoulder ball tucked inside pauldron
     ],
     7
   );
   const armMesh = new THREE.Mesh(armGeo, material);
   armMesh.castShadow = true;
-  group.add(armMesh);
+  socket.add(armMesh);
 
-  // Gauntlet cuff collar at wrist
   const cuffGeo = createLoftedMeshGeometry(
     [
-      { y: -len * 0.76, rx: 0.074, rz: 0.074 },
-      { y: -len * 0.95, rx: 0.062, rz: 0.062 },
+      { y: -0.94, rx: 0.060, rz: 0.060 },
+      { y: -0.74, rx: 0.072, rz: 0.072 },
     ],
     7
   );
   const cuff = new THREE.Mesh(cuffGeo, gauntletMat);
-  group.add(cuff);
+  socket.add(cuff);
 
-  return group;
+  return socket;
 }
 
 // Low-poly gothic knight facing +Z so mesh.rotation.y = Math.atan2(dx, dz)
@@ -288,24 +282,24 @@ export function createPlayerModel(textures) {
 
   body.add(head);
 
-  // Tattered crimson cloak trailing from shoulders toward -Z
+  // Tattered crimson cloak trailing from shoulders toward -Z (seated cleanly outside back cuirass)
   const cloakPivot = new THREE.Group();
-  cloakPivot.position.set(0, 1.22, -0.15);
+  cloakPivot.position.set(0, 1.21, -0.19);
 
   const cloakVerts = new Float32Array([
-    -0.26,  0.02,  0.04,
-    -0.11,  0.04, -0.02,
-     0.11,  0.04, -0.02,
-     0.26,  0.02,  0.04,
-    -0.34, -0.46, -0.06,
-    -0.14, -0.45, -0.13,
-     0.14, -0.45, -0.13,
-     0.34, -0.46, -0.06,
-    -0.42, -0.96, -0.18,
-    -0.22, -0.86, -0.22,
-     0.00, -1.04, -0.25,
-     0.22, -0.86, -0.22,
-     0.42, -0.96, -0.18,
+    -0.25,  0.02,  0.02,
+    -0.11,  0.04, -0.03,
+     0.11,  0.04, -0.03,
+     0.25,  0.02,  0.02,
+    -0.34, -0.46, -0.07,
+    -0.14, -0.45, -0.14,
+     0.14, -0.45, -0.14,
+     0.34, -0.46, -0.07,
+    -0.42, -0.96, -0.19,
+    -0.22, -0.86, -0.23,
+     0.00, -1.04, -0.26,
+     0.22, -0.86, -0.23,
+     0.42, -0.96, -0.19,
   ]);
   const cloakIndices = [
     0, 4, 5,   0, 5, 1,
@@ -382,35 +376,20 @@ export function createPlayerModel(textures) {
 
   body.add(lanternPivot);
 
-  // Arms & Two-handed Greatsword mounted at shoulder height (y=1.16, z=0)
-  // Both arms start inside the exact shoulder sockets (±0.28, 0.0, 0.0) and reach directly to the hilt!
+  // Arms anchored directly to the fixed body shoulder sockets (never rotate through the back!)
+  const rightArmPivot = createDynamicArm(new THREE.Vector3(0.27, 1.15, 0.02), armorMat, ironMat);
+  const leftArmPivot = createDynamicArm(new THREE.Vector3(-0.27, 1.15, 0.02), armorMat, ironMat);
+  body.add(rightArmPivot, leftArmPivot);
+
+  // Two-handed greatsword pivot positioned cleanly in front of the chest
   const swordSwingPivot = new THREE.Group();
-  swordSwingPivot.position.set(0, 1.16, 0.0);
+  swordSwingPivot.position.set(0, 1.08, 0.14);
   body.add(swordSwingPivot);
 
-  const rightGripPos = new THREE.Vector3(0.02, -0.1, 0.44);
-  const leftGripPos = new THREE.Vector3(0.02, -0.12, 0.31);
-
-  const rightArmGroup = buildConnectedArm(
-    new THREE.Vector3(0.27, 0.0, 0.0),
-    rightGripPos,
-    armorMat,
-    ironMat
-  );
-  swordSwingPivot.add(rightArmGroup);
-
-  const leftArmPivot = buildConnectedArm(
-    new THREE.Vector3(-0.27, 0.0, 0.0),
-    leftGripPos,
-    armorMat,
-    ironMat
-  );
-  swordSwingPivot.add(leftArmPivot);
-
-  // Two-handed gothic greatsword gripped by both gauntlets
+  // Two-handed gothic greatsword (local +Y = blade tip; rotation.x ≈ 0.22 upright idle, π/2 horizontal cleave)
   const sword = new THREE.Group();
-  sword.position.set(0.02, -0.11, 0.42);
-  sword.rotation.x = Math.PI / 2;
+  sword.position.set(0, -0.08, 0.25);
+  sword.rotation.set(0.22, 0, -0.1);
 
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.5, 6), leatherMat);
   grip.position.y = -0.06;
@@ -447,6 +426,30 @@ export function createPlayerModel(textures) {
   sword.add(bladeTip);
 
   swordSwingPivot.add(sword);
+
+  // Two-handed grip anchors in sword local space + fast local-space arm sync
+  const rightGripLocal = new THREE.Vector3(0, 0.06, 0);
+  const leftGripLocal = new THREE.Vector3(0, -0.14, 0);
+  const _targetPos = new THREE.Vector3();
+  const _armDelta = new THREE.Vector3();
+
+  function aimArm(armPivot, localGrip) {
+    _targetPos.copy(localGrip).applyMatrix4(sword.matrix).applyMatrix4(swordSwingPivot.matrix);
+    _armDelta.subVectors(_targetPos, armPivot.position);
+    const dist = Math.max(0.18, _armDelta.length());
+    _armDelta.divideScalar(dist);
+    armPivot.quaternion.setFromUnitVectors(DOWN_AXIS, _armDelta);
+    armPivot.scale.set(1, dist, 1);
+  }
+
+  function syncArms() {
+    swordSwingPivot.updateMatrix();
+    sword.updateMatrix();
+    aimArm(rightArmPivot, rightGripLocal);
+    aimArm(leftArmPivot, leftGripLocal);
+  }
+
+  syncArms();
 
   // Directional tapered crescent slash trail (tail -> bright leading edge)
   const slashCanvas = document.createElement('canvas');
@@ -529,6 +532,8 @@ export function createPlayerModel(textures) {
     lanternFlame,
     lanternFlameMat,
     swordSwingPivot,
+    sword,
+    syncArms,
     slashPivot,
     slashArc,
     arcMat,
