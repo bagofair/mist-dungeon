@@ -33,6 +33,7 @@ const dom = {
   deathChoices: document.getElementById('death-choices'),
   btnDeathRevive: document.getElementById('btn-death-revive'),
   btnDeathGiveup: document.getElementById('btn-death-giveup'),
+  theEndScreen: document.getElementById('the-end-screen'),
   controlZone: document.getElementById('control-zone'),
   joystickEl: document.getElementById('joystick'),
   knobEl: document.getElementById('joystick-knob'),
@@ -45,6 +46,10 @@ const dom = {
   introFade: document.getElementById('intro-fade'),
   loadingOverlay: document.getElementById('loading-overlay'),
 };
+
+if (dom.titleScreen) {
+  dom.titleScreen.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/title_cover.jpg')`;
+}
 
 let lastVersionCheck = 0;
 

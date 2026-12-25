@@ -167,7 +167,7 @@ export class Game {
         } else if (!isContinue) {
           this.showToast('Into the Mist', 1.35);
         }
-      }, 320);
+      }, 1150);
     } else {
       window.setTimeout(() => {
         this._playDialogue('intro', () => {
@@ -176,7 +176,7 @@ export class Game {
           this._saveProgress();
           this.controls.setEnabled(true);
         });
-      }, 450);
+      }, 1300);
     }
   }
 
@@ -934,15 +934,47 @@ export class Game {
   giveUpRun() {
     this.hasDiedOnce = true;
     this._savePrefs();
+    this.controls.setEnabled(false);
+
+    const showEnd = () => {
+      this.resetRun({ silentToast: true });
+      this.controls.setEnabled(false);
+      if (this.dom.theEndScreen) {
+        this.dom.theEndScreen.classList.remove('hidden');
+      }
+      if (this.dom.introFade) {
+        this.dom.introFade.classList.add('fade-out');
+      }
+    };
 
     if (this.dom.introFade) {
       this.dom.introFade.classList.remove('fade-out');
-      window.setTimeout(() => {
-        this.resetRun();
-        this.dom.introFade.classList.add('fade-out');
-      }, 560);
+      window.setTimeout(showEnd, 560);
     } else {
-      this.resetRun();
+      showEnd();
+    }
+  }
+
+  _returnToTitleFromEnd() {
+    if (!this.dom.theEndScreen || this.dom.theEndScreen.classList.contains('hidden')) {
+      return;
+    }
+
+    const goTitle = () => {
+      this.dom.theEndScreen?.classList.add('hidden');
+      this.dom.btnContinue?.classList.add('hidden');
+      this.dom.titleScreen?.classList.remove('dismissed');
+      this.controls.setEnabled(false);
+      if (this.dom.introFade) {
+        this.dom.introFade.classList.add('fade-out');
+      }
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(goTitle, 460);
+    } else {
+      goTitle();
     }
   }
 
@@ -968,6 +1000,7 @@ export class Game {
     if (this.dom.btnDiary) this.dom.btnDiary.classList.add('hidden');
     if (this.dom.dialogueBox) this.dom.dialogueBox.classList.add('hidden');
     if (this.dom.deathScreen) this.dom.deathScreen.classList.add('hidden');
+    if (this.dom.theEndScreen) this.dom.theEndScreen.classList.add('hidden');
     this.dom.btnRevive?.classList.add('hidden');
     this.dom.deathChoices?.classList.add('hidden');
     this.controls.setEnabled(true);
@@ -990,7 +1023,9 @@ export class Game {
     this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
     this.world.reset(Date.now() & 0xffffffff);
 
-    this.showToast('Into the Mist', 1.35);
+    if (!silentToast) {
+      this.showToast('Into the Mist', 1.35);
+    }
     this._updateHud();
     clearSave();
   }
@@ -1002,6 +1037,11 @@ export class Game {
   }
 
   _bindHudButtons() {
+    this.dom.theEndScreen?.addEventListener('pointerdown', () => {
+      this.audio.unlock();
+      this._returnToTitleFromEnd();
+    });
+
     this.dom.btnContinue?.addEventListener('click', () => {
       this.audio.unlock();
       this._startGameFlow(true);
