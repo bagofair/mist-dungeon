@@ -129,40 +129,61 @@ export class Game {
     this.controls.setEnabled(false);
     this.dom.loadingOverlay.classList.add('loaded');
 
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.add('fade-out');
+    }
+
     this.running = true;
     this.clock.start();
     this._loop();
 
-    // Start from black screen, fade in over 1.1s, then open the intro dialogue (unless already seen)
-    window.setTimeout(() => {
-      if (this.dom.introFade) {
-        this.dom.introFade.classList.add('fade-out');
+    if (resumed) {
+      this.dom.btnContinue?.classList.remove('hidden');
+      if (this.dom.continueDesc) {
+        this.dom.continueDesc.textContent = `Level ${this.level}`;
       }
-      if (this.seenIntro) {
-        window.setTimeout(() => {
-          this.controls.setEnabled(true);
-          if (resumed && this.level > 1) {
-            this.showToast(`Resumed · Level ${this.level}`, 1.8);
+    } else {
+      this.dom.btnContinue?.classList.add('hidden');
+    }
+
+    if (!this.dom.titleScreen) {
+      this._startGameFlow(resumed);
+    }
+  }
+
+  _dismissTitleScreen() {
+    this.dom.titleScreen?.classList.add('dismissed');
+  }
+
+  _startGameFlow(isContinue) {
+    this._dismissTitleScreen();
+
+    if (isContinue || this.seenIntro) {
+      window.setTimeout(() => {
+        this.controls.setEnabled(true);
+        if (isContinue && this.level > 1) {
+          this.showToast(`Resumed · Level ${this.level}`, 1.8);
+        } else if (!isContinue) {
+          this.showToast('Into the Mist', 1.35);
+        }
+      }, 320);
+    } else {
+      window.setTimeout(() => {
+        this._playDialogue(
+          [
+            'where am i...?',
+            'i remember leading an army for dungeon expedition',
+            'i must regroup',
+          ],
+          () => {
+            this.seenIntro = true;
+            this._savePrefs();
+            this._saveProgress();
+            this.controls.setEnabled(true);
           }
-        }, 500);
-      } else {
-        window.setTimeout(() => {
-          this._playDialogue(
-            [
-              'where am i...?',
-              'i remember leading an army for dungeon expedition',
-              'i must regroup',
-            ],
-            () => {
-              this.seenIntro = true;
-              this._savePrefs();
-              this._saveProgress();
-              this.controls.setEnabled(true);
-            }
-          );
-        }, 700);
-      }
-    }, 100);
+        );
+      }, 450);
+    }
   }
 
   _savePrefs() {
@@ -868,7 +889,7 @@ export class Game {
     }
   }
 
-  resetRun() {
+  resetRun({ silentToast = false } = {}) {
     if (this._dialogueTimer) {
       window.clearInterval(this._dialogueTimer);
       this._dialogueTimer = null;

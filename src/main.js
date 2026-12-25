@@ -38,6 +38,10 @@ const dom = {
   knobEl: document.getElementById('joystick-knob'),
   hintEl: document.getElementById('control-hint'),
   streakEl: document.getElementById('swipe-streak'),
+  titleScreen: document.getElementById('title-screen'),
+  btnContinue: document.getElementById('btn-continue'),
+  continueDesc: document.getElementById('continue-desc'),
+  btnNewGame: document.getElementById('btn-new-game'),
   introFade: document.getElementById('intro-fade'),
   loadingOverlay: document.getElementById('loading-overlay'),
 };
