@@ -952,6 +952,12 @@ export class Game {
 
     this.dom.btnNewGame?.addEventListener('click', () => {
       this.audio.unlock();
+      this.hasDiedOnce = false;
+      this.seenIntro = false;
+      this.seenFirstClear = false;
+      this.seenFirstBonfire = false;
+      this.seenFirstRevive = false;
+      this._savePrefs();
       this.resetRun({ silentToast: true });
       this.controls.setEnabled(false);
       this._startGameFlow(false);
