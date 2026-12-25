@@ -1,8 +1,51 @@
-// Procedural gritty gothic Web Audio synthesizer (no external audio assets required).
+const BASE = import.meta.env.BASE_URL;
+const VERSION_QS = typeof __APP_VERSION__ !== 'undefined' ? `?v=${encodeURIComponent(__APP_VERSION__)}` : '';
+
+const SFX_PATHS = {
+  swing1: `${BASE}audio/swing_1.mp3${VERSION_QS}`,
+  swing2: `${BASE}audio/swing_2.mp3${VERSION_QS}`,
+  hit: `${BASE}audio/hit.mp3${VERSION_QS}`,
+  clash: `${BASE}audio/clash.mp3${VERSION_QS}`,
+  goblinLaugh: `${BASE}audio/goblin_laugh.mp3${VERSION_QS}`,
+  goblinDeath1: `${BASE}audio/goblin_death_1.mp3${VERSION_QS}`,
+  goblinDeath2: `${BASE}audio/goblin_death_2.mp3${VERSION_QS}`,
+};
+
+// Web Audio SFX player with MP3 asset support and procedural gothic synth fallback.
 export class GothicAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.buffers = {};
+    this._rawPromises = {};
+    this._decoding = false;
+    this._preloadRaw();
+  }
+
+  _preloadRaw() {
+    if (typeof fetch !== 'function') return;
+    for (const [key, url] of Object.entries(SFX_PATHS)) {
+      this._rawPromises[key] = fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => null);
+    }
+  }
+
+  _decodeAll() {
+    if (!this.ctx || this._decoding) return;
+    this._decoding = true;
+    for (const [key, promise] of Object.entries(this._rawPromises)) {
+      if (this.buffers[key]) continue;
+      promise.then((arr) => {
+        if (!arr || !this.ctx || this.buffers[key]) return;
+        // Slice a copy in case decodeAudioData detaches the buffer
+        this.ctx.decodeAudioData(arr.slice(0))
+          .then((decoded) => {
+            this.buffers[key] = decoded;
+          })
+          .catch(() => {});
+      });
+    }
   }
 
   unlock() {
@@ -15,11 +58,29 @@ export class GothicAudio {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    this._decodeAll();
   }
 
   toggleMute() {
     this.muted = !this.muted;
     return this.muted;
+  }
+
+  _playBuffer(key, volume = 0.7, playbackRate = 1.0) {
+    if (this.muted || !this.ctx) return false;
+    const buffer = this.buffers[key];
+    if (!buffer) return false;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = playbackRate;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = volume;
+
+    src.connect(gain).connect(this.ctx.destination);
+    src.start(this.ctx.currentTime);
+    return true;
   }
 
   _noiseBuffer(duration = 0.25) {
@@ -33,8 +94,11 @@ export class GothicAudio {
     return buffer;
   }
 
-  playSwordSwing() {
+  playSwordSwing(direction = 1) {
     if (this.muted || !this.ctx) return;
+    const key = direction >= 0 ? 'swing1' : 'swing2';
+    if (this._playBuffer(key, 0.55)) return;
+
     const now = this.ctx.currentTime;
 
     const src = this.ctx.createBufferSource();
@@ -57,6 +121,8 @@ export class GothicAudio {
 
   playHit(isCrit = false) {
     if (this.muted || !this.ctx) return;
+    if (this._playBuffer('hit', isCrit ? 0.85 : 0.65, isCrit ? 1.06 : 1.0)) return;
+
     const now = this.ctx.currentTime;
 
     // Low thud
@@ -113,6 +179,8 @@ export class GothicAudio {
 
   playGoblinAggro() {
     if (this.muted || !this.ctx) return;
+    if (this._playBuffer('goblinLaugh', 0.65)) return;
+
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
@@ -138,6 +206,9 @@ export class GothicAudio {
 
   playGoblinDeath() {
     if (this.muted || !this.ctx) return;
+    const key = Math.random() < 0.5 ? 'goblinDeath1' : 'goblinDeath2';
+    if (this._playBuffer(key, 0.7)) return;
+
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
@@ -161,6 +232,8 @@ export class GothicAudio {
 
   playSwordClash() {
     if (this.muted || !this.ctx) return;
+    if (this._playBuffer('clash', 0.75)) return;
+
     const now = this.ctx.currentTime;
 
     // Subtle crisp steel-on-steel clink
@@ -196,6 +269,8 @@ export class GothicAudio {
 
   playStun() {
     if (this.muted || !this.ctx) return;
+    if (this._playBuffer('clash', 0.85)) return;
+
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();

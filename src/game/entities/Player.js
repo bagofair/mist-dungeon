@@ -264,7 +264,7 @@ export class Player extends Entity {
       this.swingDirection = Math.random() < 0.5 ? 1 : -1;
       this.queuedDoubleSwing =
         this.boons.doubleSwing > 0 && Math.random() < 0.15 * this.boons.doubleSwing;
-      this.onSwingStart?.();
+      this.onSwingStart?.(this.swingDirection);
     }
 
     // Sword animation: clash recoil > active cleave swing > sideways idle guard
@@ -289,7 +289,7 @@ export class Player extends Entity {
           this.swingTimer = this.currentSwingDuration;
           this.swingHitChecked = false;
           this.swingClashed = false;
-          this.onSwingStart?.();
+          this.onSwingStart?.(this.swingDirection);
         }
       }
 

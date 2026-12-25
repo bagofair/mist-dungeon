@@ -519,8 +519,8 @@ export class Game {
   }
 
   _wirePlayerHooks() {
-    this.player.onSwingStart = () => {
-      this.audio.playSwordSwing();
+    this.player.onSwingStart = (swingDirection) => {
+      this.audio.playSwordSwing(swingDirection);
     };
 
     this.player.onSwingHitFrame = (player) => {
