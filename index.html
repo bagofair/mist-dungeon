@@ -101,6 +101,26 @@
           <button id="btn-diary-close" class="gothic-btn diary-close-btn" type="button">Close</button>
         </div>
 
+        <!-- Dark Souls-style Death Screen -->
+        <div id="death-screen" class="death-screen hidden" role="dialog" aria-label="Consumed by the Mist">
+          <div class="death-banner">
+            <h2 class="death-title">Consumed by the Mist</h2>
+          </div>
+          <button id="btn-revive" class="gothic-btn death-revive-btn hidden" type="button">
+            Revive
+          </button>
+          <div id="death-choices" class="death-choices hidden">
+            <button id="btn-death-revive" class="menu-btn death-choice-btn" type="button">
+              <span class="menu-btn-title">Revive</span>
+              <span class="menu-btn-desc">Return to the last bonfire</span>
+            </button>
+            <button id="btn-death-giveup" class="menu-btn death-choice-btn" type="button">
+              <span class="menu-btn-title">Give Up</span>
+              <span class="menu-btn-desc">Surrender to the mist</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Dedicated bottom control surface (drag to move, quick swipe to dash) -->
         <section
           id="control-zone"

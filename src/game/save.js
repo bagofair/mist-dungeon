@@ -43,13 +43,14 @@ export function clearSave() {
 export function loadPrefs() {
   try {
     const raw = window.localStorage.getItem(PREFS_KEY);
-    if (!raw) return { muted: false };
+    if (!raw) return { muted: false, hasDiedOnce: false };
     const parsed = JSON.parse(raw);
     return {
       muted: Boolean(parsed?.muted),
+      hasDiedOnce: Boolean(parsed?.hasDiedOnce),
     };
   } catch {
-    return { muted: false };
+    return { muted: false, hasDiedOnce: false };
   }
 }
 

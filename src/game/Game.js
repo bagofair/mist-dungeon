@@ -39,6 +39,8 @@ export class Game {
     this.pendingBonfire = null;
     this.seenFirstBonfire = false;
     this.seenIntro = false;
+    this.hasDiedOnce = false;
+    this.bonfireCheckpoint = null;
     this.diaryEntries = [];
 
     // Vertical level progression
@@ -111,6 +113,7 @@ export class Game {
     window.addEventListener('resize', () => this.handleResize());
 
     const prefs = loadPrefs();
+    this.hasDiedOnce = prefs.hasDiedOnce;
     if (prefs.muted) {
       this.audio.muted = true;
       this.dom.btnMute?.classList.add('muted');
@@ -157,9 +160,15 @@ export class Game {
     }, 100);
   }
 
+  _savePrefs() {
+    writePrefs({
+      muted: this.audio.muted,
+      hasDiedOnce: this.hasDiedOnce,
+    });
+  }
+
   _saveProgress() {
     if (!this.player || !this.player.alive) {
-      clearSave();
       return;
     }
     writeSave({
@@ -170,6 +179,7 @@ export class Game {
       diaryEntries: this.diaryEntries,
       seenFirstBonfire: this.seenFirstBonfire,
       seenIntro: this.seenIntro,
+      bonfireCheckpoint: this.bonfireCheckpoint,
     });
   }
 
@@ -203,6 +213,9 @@ export class Game {
 
     this.seenFirstBonfire = Boolean(saved.seenFirstBonfire);
     this.seenIntro = Boolean(saved.seenIntro);
+    if (saved.bonfireCheckpoint && typeof saved.bonfireCheckpoint === 'object') {
+      this.bonfireCheckpoint = saved.bonfireCheckpoint;
+    }
     return true;
   }
 
@@ -230,12 +243,18 @@ export class Game {
     const showLine = () => {
       if (idx >= lines.length) {
         box.classList.add('hidden');
+        box.classList.remove('voice-ethereal');
         this._onDialogueTap = null;
         onDone?.();
         return;
       }
       lastAdvanceAt = performance.now();
-      textEl.textContent = `"${lines[idx]}"`;
+      const entry = lines[idx];
+      const isObj = entry && typeof entry === 'object';
+      const text = isObj ? entry.text : entry;
+      const style = isObj ? entry.style : null;
+      box.classList.toggle('voice-ethereal', style === 'voice');
+      textEl.textContent = `"${text}"`;
       box.classList.remove('hidden');
     };
 
@@ -350,6 +369,16 @@ export class Game {
       this.level += 1;
       this.levelState = 'travel';
       this.levelTriggerZ = Math.min(this.progressZ, b ? b.z : this.progressZ) - WORLD.levelGap;
+      this.bonfireCheckpoint = {
+        level: this.level,
+        boons: { ...this.player.boons },
+        diaryEntries: this.diaryEntries.map((e) => ({
+          title: e.title,
+          bullets: [...e.bullets],
+        })),
+        seenFirstBonfire: this.seenFirstBonfire,
+        seenIntro: this.seenIntro,
+      };
       this.showToast(toastMsg, 2.2);
       this._updateHud();
       this._saveProgress();
@@ -538,8 +567,7 @@ export class Game {
           this.effects.spawnFloatingText(this.camera, rect, player.x, 1.85, player.z, `-${dmg}`, 'player');
 
           if (killed) {
-            clearSave();
-            this.showToast('You Fell — Reset to Retry', 4.5);
+            this._handlePlayerDeath();
           } else {
             this._saveProgress();
           }
@@ -674,6 +702,132 @@ export class Game {
     }
   }
 
+  _handlePlayerDeath() {
+    this.controls.setEnabled(false);
+    if (this.dom.bonfireMenu) this.dom.bonfireMenu.classList.add('hidden');
+    if (this.dom.boonMenu) this.dom.boonMenu.classList.add('hidden');
+    if (this.dom.diaryMenu) this.dom.diaryMenu.classList.add('hidden');
+
+    const screen = this.dom.deathScreen;
+    const btnRevive = this.dom.btnRevive;
+    const choices = this.dom.deathChoices;
+    if (!screen) {
+      this.resetRun();
+      return;
+    }
+
+    btnRevive?.classList.add('hidden');
+    choices?.classList.add('hidden');
+    screen.classList.remove('hidden');
+
+    if (!this.hasDiedOnce) {
+      window.setTimeout(() => {
+        this._playDialogue(
+          [
+            { text: "your life can't end here", style: 'voice' },
+            'huh, what is that voice?',
+            { text: 'would you like a chance to try again?', style: 'voice' },
+          ],
+          () => {
+            choices?.classList.remove('hidden');
+          }
+        );
+      }, 1350);
+    } else {
+      window.setTimeout(() => {
+        btnRevive?.classList.remove('hidden');
+      }, 900);
+    }
+  }
+
+  reviveAtBonfire() {
+    this.hasDiedOnce = true;
+    this._savePrefs();
+
+    const doRevive = () => {
+      if (this.dom.deathScreen) this.dom.deathScreen.classList.add('hidden');
+      this.dom.btnRevive?.classList.add('hidden');
+      this.dom.deathChoices?.classList.add('hidden');
+
+      const cp = this.bonfireCheckpoint;
+      this.level = cp ? cp.level : 1;
+      this.levelState = 'travel';
+      this.progressZ = 0;
+      this.levelTriggerZ = WORLD.firstTriggerZ;
+      this.forwardLimitZ = -Infinity;
+      this.pendingBonfire = null;
+
+      for (const g of this.goblinPool) {
+        g.alive = false;
+        g.model.root.visible = false;
+      }
+      this.enemies = [];
+
+      for (const b of this.bonfires) {
+        this.scene.remove(b.group);
+      }
+      this.bonfires = [];
+      this.activeBonfire = null;
+
+      this.player.reset();
+      if (cp) {
+        this.player.boons = { ...this.player.boons, ...cp.boons };
+        this.diaryEntries = cp.diaryEntries.map((e) => ({
+          title: e.title,
+          bullets: [...e.bullets],
+        }));
+        this.seenFirstBonfire = cp.seenFirstBonfire;
+        this.seenIntro = cp.seenIntro;
+        if (this.diaryEntries.length > 0) {
+          this.dom.btnDiary?.classList.remove('hidden');
+        }
+      } else {
+        this.diaryEntries = [];
+        this.seenFirstBonfire = false;
+        this.dom.btnDiary?.classList.add('hidden');
+      }
+
+      this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
+      this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+      this.world.reset(Date.now() & 0xffffffff);
+
+      this.showToast(cp ? `Returned to Bonfire · Level ${this.level}` : 'Returned to the Mist', 1.8);
+      this._updateHud();
+      this._saveProgress();
+
+      if (this.dom.introFade) {
+        this.dom.introFade.classList.add('fade-out');
+        window.setTimeout(() => {
+          this.controls.setEnabled(true);
+        }, 550);
+      } else {
+        this.controls.setEnabled(true);
+      }
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(doRevive, 560);
+    } else {
+      doRevive();
+    }
+  }
+
+  giveUpRun() {
+    this.hasDiedOnce = true;
+    this._savePrefs();
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(() => {
+        this.resetRun();
+        this.dom.introFade.classList.add('fade-out');
+      }, 560);
+    } else {
+      this.resetRun();
+    }
+  }
+
   resetRun() {
     this.level = 1;
     this.levelState = 'travel';
@@ -681,6 +835,7 @@ export class Game {
     this.levelTriggerZ = WORLD.firstTriggerZ;
     this.forwardLimitZ = -Infinity;
     this.seenFirstBonfire = false;
+    this.bonfireCheckpoint = null;
     this.pendingBonfire = null;
     this.diaryEntries = [];
 
@@ -689,6 +844,9 @@ export class Game {
     if (this.dom.diaryMenu) this.dom.diaryMenu.classList.add('hidden');
     if (this.dom.btnDiary) this.dom.btnDiary.classList.add('hidden');
     if (this.dom.dialogueBox) this.dom.dialogueBox.classList.add('hidden');
+    if (this.dom.deathScreen) this.dom.deathScreen.classList.add('hidden');
+    this.dom.btnRevive?.classList.add('hidden');
+    this.dom.deathChoices?.classList.add('hidden');
     this.controls.setEnabled(true);
 
     for (const g of this.goblinPool) {
@@ -724,7 +882,22 @@ export class Game {
     this.dom.btnMute.addEventListener('click', () => {
       const muted = this.audio.toggleMute();
       this.dom.btnMute.classList.toggle('muted', muted);
-      writePrefs({ muted });
+      this._savePrefs();
+    });
+
+    this.dom.btnRevive?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.reviveAtBonfire();
+    });
+
+    this.dom.btnDeathRevive?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.reviveAtBonfire();
+    });
+
+    this.dom.btnDeathGiveup?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.giveUpRun();
     });
 
     this.dom.btnDiary?.addEventListener('click', () => {
