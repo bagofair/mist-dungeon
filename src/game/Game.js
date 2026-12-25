@@ -1054,6 +1054,37 @@ export class Game {
     }
   }
 
+  _createEquipmentIcon(isSword, className = 'chest-slot-icon') {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.9');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add(className);
+
+    const addPath = (d) => {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    };
+
+    if (isSword) {
+      // Broadsword icon
+      addPath('M14.5 17.5L3 6V3h3l11.5 11.5');
+      addPath('M13 19l6-6');
+      addPath('M16 16l4 4');
+      addPath('M19 21l2-2');
+    } else {
+      // Armor / cuirass icon
+      addPath('M8 3l4 2 4-2 4 3-2 4v9l-6 2-6-2v-9L4 6l4-3z');
+      addPath('M12 5v16');
+    }
+    return svg;
+  }
+
   _openChestLootModal(loot) {
     if (!this.dom.chestMenu || !this.dom.chestCompare) {
       this.player.equipItem(loot);
@@ -1066,7 +1097,7 @@ export class Game {
 
     const isSword = loot.type === 'sword';
     const current = isSword ? this.player.equipment.sword : this.player.equipment.armor;
-    const typeLabel = isSword ? 'Sword' : 'Armor';
+    const typeLabel = isSword ? 'Weapon' : 'Armor';
     const statLabel = isSword ? 'ATK' : 'DEF';
     const foundVal = isSword ? loot.atk : loot.def;
     const currVal = isSword ? current.atk : current.def;
@@ -1076,7 +1107,10 @@ export class Game {
     const currRarity = getRarityInfo(current.rank);
 
     if (this.dom.chestTitle) {
-      this.dom.chestTitle.textContent = `Wooden Chest · ${typeLabel}`;
+      this.dom.chestTitle.replaceChildren(
+        this._createEquipmentIcon(isSword, 'chest-slot-icon'),
+        document.createTextNode(`Wooden Chest · ${typeLabel}`)
+      );
     }
 
     const buildCard = ({ kicker, item, rarity, value, isFound, delta }) => {
@@ -1086,7 +1120,8 @@ export class Game {
       const head = document.createElement('div');
       head.className = 'chest-item-kicker';
       const left = document.createElement('span');
-      left.textContent = kicker;
+      left.className = 'chest-item-kicker-left';
+      left.append(this._createEquipmentIcon(isSword, 'chest-card-icon'), document.createTextNode(kicker));
       const right = document.createElement('span');
       right.className = `rarity-${rarity.rank}`;
       right.textContent = rarity.label;
@@ -1130,19 +1165,19 @@ export class Game {
     this.dom.chestCompare.innerHTML = '';
     this.dom.chestCompare.append(
       buildCard({
-        kicker: `Found · ${typeLabel}`,
+        kicker: 'Current',
+        item: current,
+        rarity: currRarity,
+        value: currVal,
+        isFound: false,
+      }),
+      buildCard({
+        kicker: 'New',
         item: loot,
         rarity: foundRarity,
         value: foundVal,
         isFound: true,
         delta: diff,
-      }),
-      buildCard({
-        kicker: `Equipped · ${typeLabel}`,
-        item: current,
-        rarity: currRarity,
-        value: currVal,
-        isFound: false,
       })
     );
 
