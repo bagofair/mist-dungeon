@@ -122,7 +122,8 @@ export class GothicAudio {
 
   playHit(isCrit = false) {
     if (this.muted || !this.ctx) return;
-    if (this._playBuffer('hit', isCrit ? 0.85 : 0.65, isCrit ? 1.06 : 1.0)) return;
+    const pitch = (isCrit ? 1.06 : 1.0) * (0.75 + Math.random() * 0.5);
+    if (this._playBuffer('hit', isCrit ? 0.85 : 0.65, pitch)) return;
 
     const now = this.ctx.currentTime;
 
@@ -208,7 +209,7 @@ export class GothicAudio {
   playGoblinDeath() {
     if (this.muted || !this.ctx) return;
     const key = Math.random() < 0.5 ? 'goblinDeath1' : 'goblinDeath2';
-    const pitch = 0.88 + Math.random() * 0.24;
+    const pitch = 0.75 + Math.random() * 0.5;
     if (this._playBuffer(key, 0.7, pitch)) return;
 
     const now = this.ctx.currentTime;
@@ -292,8 +293,8 @@ export class GothicAudio {
 
   playPlayerHurt() {
     if (this.muted || !this.ctx) return;
-    const hitPitch = 0.88 + Math.random() * 0.24;
-    const ouchPitch = 0.88 + Math.random() * 0.24;
+    const hitPitch = 0.75 + Math.random() * 0.5;
+    const ouchPitch = 0.75 + Math.random() * 0.5;
     const playedHit = this._playBuffer('hit', 0.65, hitPitch);
     const playedOuch = this._playBuffer('ouch', 0.75, ouchPitch);
     if (playedHit || playedOuch) return;
@@ -372,7 +373,7 @@ export class GothicAudio {
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(isVoice ? 0.055 : 0.045, now + 0.005);
+    gain.gain.linearRampToValueAtTime(isVoice ? 0.16 : 0.14, now + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
 
     osc.connect(gain).connect(this.ctx.destination);
