@@ -659,16 +659,37 @@ export class Game {
   }
 
   _spawnLevelEncounter() {
-    const isDouble = Math.random() < GOBLIN.doubleSpawnChance;
+    const enemyCount =
+      this.level >= GOBLIN.largePackStartLevel
+        ? 1 + Math.floor(Math.random() * GOBLIN.largePackMaxEnemies)
+        : Math.random() < GOBLIN.doubleSpawnChance
+          ? 2
+          : 1;
     const baseZ = this.player.z - WORLD.encounterSpawnAhead;
     const maxSpreadX = WORLD.halfWidth - 1.5;
 
-    const coords = isDouble
-      ? [
-          { x: -1.4 - Math.random() * 1.1, z: baseZ },
-          { x: 1.4 + Math.random() * 1.1, z: baseZ - 1.0 },
-        ]
-      : [{ x: (Math.random() - 0.5) * 2 * maxSpreadX, z: baseZ }];
+    let coords;
+    if (enemyCount === 1) {
+      coords = [{ x: (Math.random() - 0.5) * 2 * maxSpreadX, z: baseZ }];
+    } else if (enemyCount === 2) {
+      coords = [
+        { x: -1.4 - Math.random() * 1.1, z: baseZ },
+        { x: 1.4 + Math.random() * 1.1, z: baseZ - 1.0 },
+      ];
+    } else {
+      const slotWidth = (2 * maxSpreadX) / enemyCount;
+      const jitterX = Math.min(0.4, slotWidth * 0.2);
+      coords = Array.from({ length: enemyCount }, (_, i) => {
+        const slotCenterX = -maxSpreadX + (i + 0.5) * slotWidth;
+        const x = Math.max(
+          -maxSpreadX,
+          Math.min(maxSpreadX, slotCenterX + (Math.random() - 0.5) * 2 * jitterX)
+        );
+        const rowOffset = (i % 2) * 1.25;
+        const z = baseZ - rowOffset - Math.random() * 0.85;
+        return { x, z };
+      });
+    }
 
     for (const g of this.goblinPool) {
       g.alive = false;

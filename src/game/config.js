@@ -91,6 +91,9 @@ export const GOBLIN = {
   knockbackForce: 2.2,
   respawnDelay: 2.0,
   doubleSpawnChance: 0.45,
+  // After level 10 (level 11 onwards), encounters can spawn up to 5 enemies
+  largePackStartLevel: 11,
+  largePackMaxEnemies: 5,
 
   // Red Goblin variant (spawns from level 5 onwards)
   redStartLevel: 5,
