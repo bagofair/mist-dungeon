@@ -4,6 +4,8 @@ import {
   CHEST,
   CLASH,
   EQUIPMENT,
+  getDefaultEquipmentName,
+  getEquipmentSkill,
   getRarityInfo,
   getStartingEquipment,
   GOBLIN,
@@ -214,9 +216,14 @@ export class Game {
 
   _cloneEquipment(equipment) {
     const fallback = getStartingEquipment();
+    const cloneSlot = (slot, defSlot) => {
+      if (!slot) return { ...defSlot, skill: null };
+      const skill = getEquipmentSkill(slot.skill);
+      return { ...slot, skill };
+    };
     return {
-      sword: equipment?.sword ? { ...equipment.sword } : { ...fallback.sword },
-      armor: equipment?.armor ? { ...equipment.armor } : { ...fallback.armor },
+      sword: cloneSlot(equipment?.sword, fallback.sword),
+      armor: cloneSlot(equipment?.armor, fallback.armor),
     };
   }
 
@@ -234,10 +241,15 @@ export class Game {
       const rank = validRank(raw.sword.rank);
       const atk = Math.round(Number(raw.sword.atk));
       if (rank && Number.isFinite(atk) && atk > 0) {
-        const info = getRarityInfo(rank);
+        const skill = getEquipmentSkill(raw.sword.skill);
+        const validSkill = skill && skill.slot === 'sword' && skill.rank === rank ? skill : null;
         sword.rank = rank;
         sword.atk = atk;
-        sword.name = typeof raw.sword.name === 'string' && raw.sword.name ? raw.sword.name : info.swordName;
+        sword.skill = validSkill;
+        sword.name =
+          typeof raw.sword.name === 'string' && raw.sword.name
+            ? raw.sword.name
+            : getDefaultEquipmentName('sword', rank, validSkill);
       }
     }
 
@@ -246,10 +258,15 @@ export class Game {
       const rank = validRank(raw.armor.rank);
       const def = Math.round(Number(raw.armor.def));
       if (rank && Number.isFinite(def) && def >= 0) {
-        const info = getRarityInfo(rank);
+        const skill = getEquipmentSkill(raw.armor.skill);
+        const validSkill = skill && skill.slot === 'armor' && skill.rank === rank ? skill : null;
         armor.rank = rank;
         armor.def = def;
-        armor.name = typeof raw.armor.name === 'string' && raw.armor.name ? raw.armor.name : info.armorName;
+        armor.skill = validSkill;
+        armor.name =
+          typeof raw.armor.name === 'string' && raw.armor.name
+            ? raw.armor.name
+            : getDefaultEquipmentName('armor', rank, validSkill);
       }
     }
 
@@ -635,6 +652,47 @@ export class Game {
   }
 
   _wirePlayerHooks() {
+    const handleEnemyHit = (enemy, dmg, isCrit, killed, _extraKb, meta = {}) => {
+      const isInstantKill = Boolean(meta.isInstantKill);
+      const isPhantom = Boolean(meta.isPhantom);
+      const stunned = Boolean(meta.stunned);
+
+      this.audio.playHit(isCrit || isInstantKill);
+      this.hitstopTimer = Math.max(
+        this.hitstopTimer,
+        isInstantKill ? 0.065 : isCrit ? 0.055 : isPhantom ? 0.022 : 0.034
+      );
+      this.shakeIntensity = Math.max(
+        this.shakeIntensity,
+        isInstantKill ? 0.42 : isCrit ? 0.34 : isPhantom ? 0.14 : 0.18
+      );
+
+      // Gritty hit particles: sparks + olive-crimson splash
+      const sparkColor = isInstantKill ? 0xff7a33 : isPhantom ? 0xffc66d : isCrit ? 0xf2b95c : 0xd6c8b2;
+      this.effects.spawnBurst(enemy.x, 0.9, enemy.z, sparkColor, isInstantKill ? 12 : 5, 4.6, 2.8);
+      this.effects.spawnBurst(enemy.x, 0.85, enemy.z, 0x73241c, isCrit || isInstantKill ? 10 : 6, 3.8, 3.4);
+
+      const rect = this.dom.frame.getBoundingClientRect();
+      this.effects.spawnFloatingText(
+        this.camera,
+        rect,
+        enemy.x,
+        1.65,
+        enemy.z,
+        isInstantKill ? 'EXECUTE!' : isCrit ? `${dmg}!` : `${dmg}`,
+        isInstantKill || isCrit ? 'crit' : 'enemy'
+      );
+
+      if (stunned) {
+        this.audio.playStun();
+        this.effects.spawnFloatingText(this.camera, rect, enemy.x, 2.05, enemy.z, 'STUNNED', 'callout');
+      }
+
+      if (killed) {
+        this.onEnemyDefeated(enemy);
+      }
+    };
+
     this.player.onSwingStart = (swingDirection) => {
       this.audio.playSwordSwing(swingDirection);
     };
@@ -660,31 +718,20 @@ export class Game {
           const rect = this.dom.frame.getBoundingClientRect();
           this.effects.spawnFloatingText(this.camera, rect, enemy.x, 1.85, enemy.z, 'BLOCKED', 'callout');
         },
-        onEnemyHit: (enemy, dmg, isCrit, killed) => {
-          this.audio.playHit(isCrit);
-          this.hitstopTimer = isCrit ? 0.055 : 0.034;
-          this.shakeIntensity = Math.max(this.shakeIntensity, isCrit ? 0.34 : 0.18);
-
-          // Gritty hit particles: sparks + olive-crimson splash
-          this.effects.spawnBurst(enemy.x, 0.9, enemy.z, isCrit ? 0xf2b95c : 0xd6c8b2, 5, 4.6, 2.8);
-          this.effects.spawnBurst(enemy.x, 0.85, enemy.z, 0x73241c, isCrit ? 10 : 6, 3.8, 3.4);
-
-          const rect = this.dom.frame.getBoundingClientRect();
-          this.effects.spawnFloatingText(
-            this.camera,
-            rect,
-            enemy.x,
-            1.65,
-            enemy.z,
-            isCrit ? `${dmg}!` : `${dmg}`,
-            isCrit ? 'crit' : 'enemy'
-          );
-
-          if (killed) {
-            this.onEnemyDefeated(enemy);
-          }
-        },
+        onEnemyHit: handleEnemyHit,
       });
+    };
+
+    // Rank 5 Sword Phantom skill: delayed spectral 2nd slash after player attack
+    this.player.onPhantomSlash = (player, direction, damageMult) => {
+      this.audio.playSwordSwing(direction);
+      this.effects.spawnPhantomSlash(player.x, player.z, player.facing, direction);
+      resolvePlayerSwordSwing(
+        player,
+        this.enemies,
+        { onEnemyHit: handleEnemyHit },
+        { damageMultiplier: damageMult, isPhantom: true }
+      );
     };
 
     this.player.onDashStart = (x, z) => {
@@ -764,6 +811,16 @@ export class Game {
           const rect = this.dom.frame.getBoundingClientRect();
           this.effects.spawnFloatingText(this.camera, rect, player.x, 1.9, player.z, 'Dodge', 'callout');
         },
+        onPlayerBlocked: (player, attacker) => {
+          this.audio.playSwordClash();
+          this.hitstopTimer = 0.032;
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.16);
+          const midX = (player.x + attacker.x) * 0.5;
+          const midZ = (player.z + attacker.z) * 0.5;
+          this.effects.spawnClashSparks(midX, 0.95, midZ);
+          const rect = this.dom.frame.getBoundingClientRect();
+          this.effects.spawnFloatingText(this.camera, rect, player.x, 1.95, player.z, 'BLOCKED', 'callout');
+        },
         onPlayerHit: (player, dmg, killed) => {
           this.audio.playPlayerHurt();
           this.hitstopTimer = 0.04;
@@ -778,6 +835,15 @@ export class Game {
           } else {
             this._saveProgress();
           }
+        },
+        onPlayerHeal: (player, actualHeal) => {
+          if (actualHeal <= 0) return;
+          this.audio.playPotionDrink();
+          this.effects.spawnBurst(player.x, 0.95, player.z, 0x62d472, 10, 3.6, 2.8);
+          const rect = this.dom.frame.getBoundingClientRect();
+          this.effects.spawnFloatingText(this.camera, rect, player.x, 2.15, player.z, `+${actualHeal} HP`, 'heal');
+          this._updateHud();
+          this._saveProgress();
         },
       });
     };
@@ -970,6 +1036,17 @@ export class Game {
       }
 
       card.append(head, name, statRow);
+
+      const skill = getEquipmentSkill(item.skill);
+      if (skill) {
+        const skillEl = document.createElement('div');
+        skillEl.className = 'chest-item-skill';
+        const strong = document.createElement('strong');
+        strong.textContent = `✦ ${skill.name}`;
+        skillEl.append(strong, document.createTextNode(` — ${skill.desc}`));
+        card.appendChild(skillEl);
+      }
+
       return card;
     };
 

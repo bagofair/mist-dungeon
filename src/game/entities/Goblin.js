@@ -145,6 +145,15 @@ export class Goblin extends Entity {
     return false;
   }
 
+  applyStun(duration = GOBLIN.clashStunDuration) {
+    if (!this.alive) return false;
+    this.strikeHitChecked = true;
+    this.state = GoblinState.STUNNED;
+    this.stateTimer = Math.max(this.stateTimer, duration);
+    this.attackDelayTimer = randomAttackDelay() + 0.25;
+    return true;
+  }
+
   tryDeflect(attackerX, attackerZ) {
     if (this.variant !== 'armored' || !this.alive) return false;
     if (this.state === GoblinState.STUNNED) return false;

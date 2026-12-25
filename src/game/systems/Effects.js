@@ -8,10 +8,15 @@ export class Effects {
     this.particles = [];
     this.ghosts = [];
     this.ripples = [];
+    this.phantomSlashes = [];
     this.boxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.ghostGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.35, 6);
     this.rippleGeo = new THREE.RingGeometry(0.14, 0.19, 28);
     this.rippleGeo.rotateX(-Math.PI / 2);
+    this.phantomBladeGeo = new THREE.BoxGeometry(0.11, 0.04, 1.65);
+    this.phantomBladeGeo.translate(0, 0, 1.05);
+    this.phantomArcGeo = new THREE.RingGeometry(1.15, 2.05, 18, 1, -1.15, 2.3);
+    this.phantomArcGeo.rotateX(-Math.PI / 2);
     this.tempVec = new THREE.Vector3();
   }
 
@@ -60,6 +65,47 @@ export class Effects {
       life: 0,
       maxLife: 0.24,
     });
+  }
+
+  spawnPhantomSlash(x, z, facing, direction = 1) {
+    const root = new THREE.Group();
+    root.position.set(x, 1.02, z);
+    root.rotation.y = facing;
+
+    const bladeMat = new THREE.MeshBasicMaterial({
+      color: 0xffb357,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    });
+    const blade = new THREE.Mesh(this.phantomBladeGeo, bladeMat);
+    const bladePivot = new THREE.Group();
+    bladePivot.add(blade);
+    root.add(bladePivot);
+
+    const arcMat = new THREE.MeshBasicMaterial({
+      color: 0xffd28a,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const arc = new THREE.Mesh(this.phantomArcGeo, arcMat);
+    arc.rotation.y = Math.PI / 2;
+    arc.scale.x = direction;
+    root.add(arc);
+
+    this.scene.add(root);
+    this.phantomSlashes.push({
+      root,
+      bladePivot,
+      bladeMat,
+      arcMat,
+      direction,
+      life: 0,
+      maxLife: 0.24,
+    });
+    this.spawnBurst(x, 1.0, z, 0xffaa44, 6, 4.2, 2.0);
   }
 
   spawnClashSparks(x, y, z) {
@@ -159,6 +205,23 @@ export class Effects {
         g.mat.opacity = 0.42 * (1 - t);
         g.mesh.scale.set(1 + t * 0.12, 1 - t * 0.18, 1 + t * 0.12);
       }
+    }
+
+    for (let i = this.phantomSlashes.length - 1; i >= 0; i--) {
+      const ps = this.phantomSlashes[i];
+      ps.life += dt;
+      if (ps.life >= ps.maxLife) {
+        this.scene.remove(ps.root);
+        ps.bladeMat.dispose();
+        ps.arcMat.dispose();
+        this.phantomSlashes.splice(i, 1);
+        continue;
+      }
+      const t = ps.life / ps.maxLife;
+      const eased = 1 - Math.pow(1 - t, 3);
+      ps.bladePivot.rotation.y = (-1.45 + 2.9 * eased) * ps.direction;
+      ps.bladeMat.opacity = 0.88 * (1 - t);
+      ps.arcMat.opacity = 0.62 * (1 - t * t);
     }
 
     for (let i = this.ripples.length - 1; i >= 0; i--) {

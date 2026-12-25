@@ -1,4 +1,4 @@
-import { CLASH, EQUIPMENT, getStartingEquipment, PLAYER } from '../config.js';
+import { CLASH, EQUIPMENT, getEquipmentSkill, getStartingEquipment, PLAYER } from '../config.js';
 import { Entity, lerpAngle } from './Entity.js';
 import { createPlayerModel } from '../models/playerModel.js';
 
@@ -22,6 +22,7 @@ export class Player extends Entity {
     this.swingHitChecked = false;
     this.swingClashed = false;
     this.queuedDoubleSwing = false;
+    this.phantomSlashQueue = [];
     this.swingDirection = 1; // +1 = left-to-right, -1 = right-to-left (randomized per attack)
     this.restSide = 1; // Side the sword rests crossed sideways after a swing
     this.recoilTimer = 0;
@@ -53,6 +54,7 @@ export class Player extends Entity {
 
     this.onSwingStart = null;
     this.onSwingHitFrame = null;
+    this.onPhantomSlash = null;
     this.onDashStart = null;
     this.onDashGhost = null;
     this.onEnergyEmpty = null;
@@ -80,6 +82,7 @@ export class Player extends Entity {
     this.swingHitChecked = false;
     this.swingClashed = false;
     this.queuedDoubleSwing = false;
+    this.phantomSlashQueue = [];
     this.recoilTimer = 0;
     this.restSide = 1;
     this.dashTimer = 0;
@@ -104,6 +107,14 @@ export class Player extends Entity {
     this.syncTransform();
   }
 
+  getSwordSkill() {
+    return getEquipmentSkill(this.equipment?.sword?.skill);
+  }
+
+  getArmorSkill() {
+    return getEquipmentSkill(this.equipment?.armor?.skill);
+  }
+
   getAttackDamage() {
     return this.equipment?.sword?.atk ?? PLAYER.attackDamage;
   }
@@ -120,15 +131,59 @@ export class Player extends Entity {
 
   equipItem(item) {
     if (!item) return;
-    if (item.type === 'sword') {
-      this.equipment.sword = { ...item };
-    } else if (item.type === 'armor') {
-      this.equipment.armor = { ...item };
+    const copy = {
+      ...item,
+      skill: item.skill ? getEquipmentSkill(item.skill) : null,
+    };
+    if (copy.type === 'sword') {
+      this.equipment.sword = copy;
+    } else if (copy.type === 'armor') {
+      this.equipment.armor = copy;
     }
   }
 
   getAttackSpeedMultiplier() {
-    return 1 + 0.2 * this.boons.atkSpeed;
+    const skillBonus = this.getSwordSkill()?.atkSpeedBonus || 0;
+    return 1 + 0.2 * this.boons.atkSpeed + skillBonus;
+  }
+
+  getMoveSpeed() {
+    const skillBonus = this.getArmorSkill()?.moveSpeedBonus || 0;
+    return PLAYER.moveSpeed * (1 + skillBonus);
+  }
+
+  getDashSpeedMultiplier() {
+    return this.getArmorSkill()?.dashDistanceMult || 1;
+  }
+
+  getDashEnergyCost() {
+    const costMult = this.getArmorSkill()?.dashCostMult || 1;
+    return PLAYER.dashEnergyCost * costMult;
+  }
+
+  getKnockbackSkillBonus() {
+    return this.getSwordSkill()?.knockbackBonus || 0;
+  }
+
+  getInstantStunChance() {
+    return this.getSwordSkill()?.instantStunChance || 0;
+  }
+
+  getInstantKillChance() {
+    return this.getSwordSkill()?.instantKillChance || 0;
+  }
+
+  getBlockChance() {
+    return this.getArmorSkill()?.blockChance || 0;
+  }
+
+  getHealOnHitSkill() {
+    const skill = this.getArmorSkill();
+    if (!skill?.healOnHitChance) return null;
+    return {
+      chance: skill.healOnHitChance,
+      fraction: skill.healOnHitFraction || 0.1,
+    };
   }
 
   isDashing() {
@@ -156,7 +211,8 @@ export class Player extends Entity {
 
   triggerDash(dirX, dirZ) {
     if (!this.alive || this.dashTimer > 0.04) return false;
-    if (this.energy < PLAYER.dashEnergyCost) {
+    const dashCost = this.getDashEnergyCost();
+    if (this.energy < dashCost) {
       this.onEnergyEmpty?.();
       return false;
     }
@@ -172,7 +228,7 @@ export class Player extends Entity {
       dz /= len;
     }
 
-    this.energy = Math.max(0, this.energy - PLAYER.dashEnergyCost);
+    this.energy = Math.max(0, this.energy - dashCost);
     this.energyRegenDelayTimer = PLAYER.energyRegenDelay;
     this.dashDirX = dx;
     this.dashDirZ = dz;
@@ -218,10 +274,21 @@ export class Player extends Entity {
     }
 
     if (!this.alive) {
+      this.phantomSlashQueue.length = 0;
       this._animateDeath(dt);
       this._animateLantern(0, dt);
       this.syncTransform();
       return;
+    }
+
+    // Trigger delayed Rank 5 Sword Phantom follow-up slashes
+    for (let i = this.phantomSlashQueue.length - 1; i >= 0; i--) {
+      const entry = this.phantomSlashQueue[i];
+      entry.timer -= dt;
+      if (entry.timer <= 0) {
+        this.phantomSlashQueue.splice(i, 1);
+        this.onPhantomSlash?.(this, entry.direction, entry.damageMult);
+      }
     }
 
     if (drainLantern && this.lanternTimer > 0) {
@@ -246,8 +313,9 @@ export class Player extends Entity {
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
       const speedCurve = 0.72 + 0.55 * (this.dashTimer / PLAYER.dashDuration);
-      this.vx = this.dashDirX * PLAYER.dashSpeed * speedCurve;
-      this.vz = this.dashDirZ * PLAYER.dashSpeed * speedCurve;
+      const dashSpd = PLAYER.dashSpeed * this.getDashSpeedMultiplier() * speedCurve;
+      this.vx = this.dashDirX * dashSpd;
+      this.vz = this.dashDirZ * dashSpd;
 
       this.ghostSpawnTimer -= dt;
       if (this.ghostSpawnTimer <= 0) {
@@ -258,8 +326,9 @@ export class Player extends Entity {
       this.vx = 0;
       this.vz = 0;
     } else {
-      this.vx = moveVec.x * PLAYER.moveSpeed;
-      this.vz = moveVec.z * PLAYER.moveSpeed;
+      const moveSpd = this.getMoveSpeed();
+      this.vx = moveVec.x * moveSpd;
+      this.vz = moveVec.z * moveSpd;
 
       // Facing: lock toward nearest enemy from extended lockOnRange while moving freely,
       // otherwise face movement direction.
@@ -311,6 +380,15 @@ export class Player extends Entity {
       if (!this.swingHitChecked && !this.swingClashed && progress >= 0.54) {
         this.swingHitChecked = true;
         this.onSwingHitFrame?.(this);
+        // Queue Rank 5 Sword Phantom 2nd slash after the player's attack if not clashed
+        const swordSkill = this.getSwordSkill();
+        if (!this.swingClashed && swordSkill?.phantomSlash) {
+          this.phantomSlashQueue.push({
+            timer: swordSkill.phantomDelay || 0.16,
+            direction: -this.swingDirection,
+            damageMult: swordSkill.phantomDamageMult || 0.75,
+          });
+        }
       }
 
       if (this.swingTimer <= 0 && !this.swingClashed) {

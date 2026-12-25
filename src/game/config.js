@@ -130,16 +130,31 @@ export const EQUIPMENT = {
   startingRank: 2,
   // Defense mitigation constant: finalDmg = round(rawDmg * defMitigationScale / (defMitigationScale + def))
   defMitigationScale: 30,
+  // Each Rank 4 or Rank 5 equipment piece has a 10% chance to roll 1 bonus skill
+  skillChance: 0.1,
   // Rarity tiers 1..5 with color styling, roll weight, and ATK/DEF ranges.
   // Starting equipment (new game) uses the static average of Rank 2 (ATK 20, DEF 10).
+  // Rank 4 and Rank 5 have wide, overlapping stat ranges; higher-tier skills differentiate them.
   rarities: [
     {
       rank: 1,
       label: 'Rank 1',
       color: '#cd8b4a', // Bronze
       weight: 35,
-      swordName: 'Worn Greatsword',
-      armorName: 'Worn Mail',
+      swordNames: [
+        'Worn Greatsword',
+        'Chipped Broadsword',
+        'Rusted Claymore',
+        'Pitted Longsword',
+        'Tarnished Blade',
+      ],
+      armorNames: [
+        'Worn Mail',
+        'Dented Brigandine',
+        'Rusted Hauberk',
+        'Cracked Breastplate',
+        'Battered Cuirass',
+      ],
       atkMin: 12,
       atkMax: 17,
       defMin: 3,
@@ -150,8 +165,20 @@ export const EQUIPMENT = {
       label: 'Rank 2',
       color: '#5ec96a', // Green
       weight: 40,
-      swordName: 'Iron Greatsword',
-      armorName: 'Knight Plate',
+      swordNames: [
+        'Iron Greatsword',
+        "Soldier's Claymore",
+        'Forged Longsword',
+        "Watchman's Blade",
+        'Steel Bastard Sword',
+      ],
+      armorNames: [
+        'Knight Plate',
+        'Iron Cuirass',
+        'Vanguard Mail',
+        'Sentinel Hauberk',
+        'Steel Brigandine',
+      ],
       atkMin: 18,
       atkMax: 22,
       defMin: 8,
@@ -162,8 +189,20 @@ export const EQUIPMENT = {
       label: 'Rank 3',
       color: '#58a8ff', // Blue
       weight: 25,
-      swordName: 'Tempered Greatsword',
-      armorName: 'Tempered Plate',
+      swordNames: [
+        'Tempered Greatsword',
+        'Silvered Claymore',
+        'Frostforged Blade',
+        "Knight's Zweihander",
+        'Gleaming Longsword',
+      ],
+      armorNames: [
+        'Tempered Plate',
+        'Silvered Cuirass',
+        'Frostforged Mail',
+        "Warden's Harness",
+        'Gleaming Hauberk',
+      ],
       atkMin: 23,
       atkMax: 29,
       defMin: 13,
@@ -174,27 +213,209 @@ export const EQUIPMENT = {
       label: 'Rank 4',
       color: '#b975ff', // Purple
       weight: 12,
-      swordName: 'Runed Greatsword',
-      armorName: 'Runed Plate',
-      atkMin: 30,
-      atkMax: 37,
-      defMin: 19,
-      defMax: 25,
+      swordNames: [
+        'Runed Greatsword',
+        'Obsidian Claymore',
+        'Vesper Blade',
+        'Moonlit Zweihander',
+        'Dusksteel Edge',
+      ],
+      armorNames: [
+        'Runed Plate',
+        'Obsidian Cuirass',
+        'Vesper Harness',
+        'Moonlit Mail',
+        'Dusksteel Hauberk',
+      ],
+      atkMin: 28,
+      atkMax: 44,
+      defMin: 17,
+      defMax: 30,
     },
     {
       rank: 5,
       label: 'Rank 5',
       color: '#ff9838', // Orange
       weight: 5,
-      swordName: 'Ashen Greatsword',
-      armorName: 'Ashen Plate',
-      atkMin: 38,
-      atkMax: 46,
-      defMin: 26,
-      defMax: 34,
+      swordNames: [
+        'Ashen Greatsword',
+        'Cinderbone Blade',
+        'Sovereign Claymore',
+        'Eclipse Zweihander',
+        'Oathbreaker Edge',
+      ],
+      armorNames: [
+        'Ashen Plate',
+        'Cinderbone Cuirass',
+        'Sovereign Aegis',
+        'Eclipse Harness',
+        'Oathkeeper Plate',
+      ],
+      atkMin: 34,
+      atkMax: 54,
+      defMin: 22,
+      defMax: 40,
     },
   ],
 };
+
+export const EQUIPMENT_SKILLS = {
+  // Rank 4 Sword skills
+  r4_sword_knockback: {
+    id: 'r4_sword_knockback',
+    rank: 4,
+    slot: 'sword',
+    name: 'Forceful Edge',
+    nameSuffix: 'of Force',
+    desc: '+10% Knockback',
+    knockbackBonus: 0.1,
+  },
+  r4_sword_atk_speed: {
+    id: 'r4_sword_atk_speed',
+    rank: 4,
+    slot: 'sword',
+    name: 'Quickened Steel',
+    nameSuffix: 'of Swiftness',
+    desc: '+10% Attack Speed',
+    atkSpeedBonus: 0.1,
+  },
+  r4_sword_instant_stun: {
+    id: 'r4_sword_instant_stun',
+    rank: 4,
+    slot: 'sword',
+    name: 'Stunning Blow',
+    nameSuffix: 'of Stunning',
+    desc: '10% Chance to Instant Stun',
+    instantStunChance: 0.1,
+  },
+
+  // Rank 4 Armor skills
+  r4_armor_block: {
+    id: 'r4_armor_block',
+    rank: 4,
+    slot: 'armor',
+    name: 'Iron Ward',
+    nameSuffix: 'of Warding',
+    desc: '10% Chance to Block',
+    blockChance: 0.1,
+  },
+  r4_armor_move_speed: {
+    id: 'r4_armor_move_speed',
+    rank: 4,
+    slot: 'armor',
+    name: 'Fleet Stride',
+    nameSuffix: 'of Striding',
+    desc: '+10% Movement Speed',
+    moveSpeedBonus: 0.1,
+  },
+  r4_armor_dash_dist: {
+    id: 'r4_armor_dash_dist',
+    rank: 4,
+    slot: 'armor',
+    name: 'Shadow Step',
+    nameSuffix: 'of Shadowstep',
+    desc: 'Increased Dash Distance',
+    dashDistanceMult: 1.3,
+  },
+
+  // Rank 5 Sword skills
+  r5_sword_knockback: {
+    id: 'r5_sword_knockback',
+    rank: 5,
+    slot: 'sword',
+    name: 'Titan Edge',
+    nameSuffix: 'of the Titan',
+    desc: '+15% Knockback',
+    knockbackBonus: 0.15,
+  },
+  r5_sword_atk_speed: {
+    id: 'r5_sword_atk_speed',
+    rank: 5,
+    slot: 'sword',
+    name: 'Tempest Steel',
+    nameSuffix: 'of the Tempest',
+    desc: '+20% Attack Speed',
+    atkSpeedBonus: 0.2,
+  },
+  r5_sword_instant_kill: {
+    id: 'r5_sword_instant_kill',
+    rank: 5,
+    slot: 'sword',
+    name: 'Reaper Edge',
+    nameSuffix: 'of Execution',
+    desc: '10% Chance to Instant Kill',
+    instantKillChance: 0.1,
+  },
+  r5_sword_phantom: {
+    id: 'r5_sword_phantom',
+    rank: 5,
+    slot: 'sword',
+    name: 'Sword Phantom',
+    nameSuffix: 'of the Phantom',
+    desc: 'Phantom blade deals a 2nd slash after attack',
+    phantomSlash: true,
+    phantomDamageMult: 0.75,
+    phantomDelay: 0.16,
+  },
+
+  // Rank 5 Armor skills
+  r5_armor_block: {
+    id: 'r5_armor_block',
+    rank: 5,
+    slot: 'armor',
+    name: 'Aegis Ward',
+    nameSuffix: 'of the Bastion',
+    desc: '15% Chance to Block',
+    blockChance: 0.15,
+  },
+  r5_armor_heal_on_hit: {
+    id: 'r5_armor_heal_on_hit',
+    rank: 5,
+    slot: 'armor',
+    name: 'Sanguine Plate',
+    nameSuffix: 'of Renewal',
+    desc: '15% Chance to Heal 10% after being attacked',
+    healOnHitChance: 0.15,
+    healOnHitFraction: 0.1,
+  },
+  r5_armor_move_speed: {
+    id: 'r5_armor_move_speed',
+    rank: 5,
+    slot: 'armor',
+    name: 'Gale Stride',
+    nameSuffix: 'of the Gale',
+    desc: '+20% Movement Speed',
+    moveSpeedBonus: 0.2,
+  },
+  r5_armor_dash_mastery: {
+    id: 'r5_armor_dash_mastery',
+    rank: 5,
+    slot: 'armor',
+    name: 'Mist Walker',
+    nameSuffix: 'of the Mistwalker',
+    desc: 'Longer Dash & Lower Stamina Cost',
+    dashDistanceMult: 1.35,
+    dashCostMult: 0.7,
+  },
+};
+
+export function getEquipmentSkill(skillOrId) {
+  if (!skillOrId) return null;
+  const id = typeof skillOrId === 'string' ? skillOrId : skillOrId.id;
+  return id && EQUIPMENT_SKILLS[id] ? { ...EQUIPMENT_SKILLS[id] } : null;
+}
+
+export function getSkillPool(rank, slot) {
+  return Object.values(EQUIPMENT_SKILLS).filter((s) => s.rank === rank && s.slot === slot);
+}
+
+export function rollEquipmentSkill(rank, slot) {
+  const pool = getSkillPool(rank, slot);
+  if (pool.length === 0) return null;
+  if (Math.random() >= EQUIPMENT.skillChance) return null;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  return { ...chosen };
+}
 
 export const CHEST = {
   startLevel: 10,
@@ -209,20 +430,35 @@ export function getRarityInfo(rank) {
   return EQUIPMENT.rarities.find((r) => r.rank === rank) || EQUIPMENT.rarities[1];
 }
 
+export function getDefaultEquipmentName(type, rank, skill = null) {
+  const rarity = getRarityInfo(rank);
+  const base = type === 'sword' ? rarity.swordNames[0] : rarity.armorNames[0];
+  return skill?.nameSuffix ? `${base} ${skill.nameSuffix}` : base;
+}
+
+export function rollEquipmentName(type, rank, skill = null) {
+  const rarity = getRarityInfo(rank);
+  const pool = type === 'sword' ? rarity.swordNames : rarity.armorNames;
+  const base = pool[Math.floor(Math.random() * pool.length)];
+  return skill?.nameSuffix ? `${base} ${skill.nameSuffix}` : base;
+}
+
 export function getStartingEquipment() {
   const r2 = getRarityInfo(EQUIPMENT.startingRank);
   return {
     sword: {
       type: 'sword',
       rank: r2.rank,
-      name: r2.swordName,
+      name: r2.swordNames[0],
       atk: Math.round((r2.atkMin + r2.atkMax) / 2),
+      skill: null,
     },
     armor: {
       type: 'armor',
       rank: r2.rank,
-      name: r2.armorName,
+      name: r2.armorNames[0],
       def: Math.round((r2.defMin + r2.defMax) / 2),
+      skill: null,
     },
   };
 }
@@ -232,6 +468,30 @@ export function getMaxChestRankForLevel(level) {
     return CHEST.maxRankFromLevel10;
   }
   return EQUIPMENT.startingRank;
+}
+
+export function rollEquipmentForRank(type, rank) {
+  const rarity = getRarityInfo(rank);
+  const skill = rollEquipmentSkill(rarity.rank, type);
+  const name = rollEquipmentName(type, rarity.rank, skill);
+  if (type === 'sword') {
+    const atk = rarity.atkMin + Math.floor(Math.random() * (rarity.atkMax - rarity.atkMin + 1));
+    return {
+      type: 'sword',
+      rank: rarity.rank,
+      name,
+      atk,
+      skill,
+    };
+  }
+  const def = rarity.defMin + Math.floor(Math.random() * (rarity.defMax - rarity.defMin + 1));
+  return {
+    type: 'armor',
+    rank: rarity.rank,
+    name,
+    def,
+    skill,
+  };
 }
 
 export function rollChestLoot(level) {
@@ -253,23 +513,7 @@ export function rollChestLoot(level) {
     }
   }
 
-  if (roll < 2 / 3) {
-    const atk = rarity.atkMin + Math.floor(Math.random() * (rarity.atkMax - rarity.atkMin + 1));
-    return {
-      type: 'sword',
-      rank: rarity.rank,
-      name: rarity.swordName,
-      atk,
-    };
-  }
-
-  const def = rarity.defMin + Math.floor(Math.random() * (rarity.defMax - rarity.defMin + 1));
-  return {
-    type: 'armor',
-    rank: rarity.rank,
-    name: rarity.armorName,
-    def,
-  };
+  return rollEquipmentForRank(roll < 2 / 3 ? 'sword' : 'armor', rarity.rank);
 }
 
 export const INPUT = {

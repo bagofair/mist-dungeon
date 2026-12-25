@@ -34,12 +34,18 @@ export function checkSwordClash(player, enemy) {
   );
 }
 
-export function resolvePlayerSwordSwing(player, enemies, hooks) {
+export function resolvePlayerSwordSwing(player, enemies, hooks, options = {}) {
+  const damageMultiplier = options.damageMultiplier ?? 1;
+  const isPhantom = Boolean(options.isPhantom);
+  const skillKbBonus = player.getKnockbackSkillBonus ? player.getKnockbackSkillBonus() : 0;
+  const instantStunChance = player.getInstantStunChance ? player.getInstantStunChance() : 0;
+  const instantKillChance = player.getInstantKillChance ? player.getInstantKillChance() : 0;
+
   for (const enemy of enemies) {
-    if (!enemy.alive || player.swingClashed) continue;
+    if (!enemy.alive || (!isPhantom && player.swingClashed)) continue;
     if (!checkMeleeArcHit(player, enemy, PLAYER.attackRange, PLAYER.swingArcHalfRad)) continue;
 
-    if (enemy.tryDeflect?.(player.x, player.z)) {
+    if (!isPhantom && enemy.tryDeflect?.(player.x, player.z)) {
       player.triggerClashRecoil(enemy.x, enemy.z, GOBLIN.armoredDeflectRecoilPlayer);
       enemy.applyKnockback(
         enemy.x - player.x,
@@ -51,19 +57,39 @@ export function resolvePlayerSwordSwing(player, enemies, hooks) {
     }
 
     const isCrit = Math.random() < PLAYER.critChance;
-    const baseAtk = player.getAttackDamage ? player.getAttackDamage() : PLAYER.attackDamage;
-    const dmg = Math.round(
-      baseAtk * (isCrit ? PLAYER.critMultiplier : 1) * (0.94 + Math.random() * 0.12)
+    const baseAtk = (player.getAttackDamage ? player.getAttackDamage() : PLAYER.attackDamage) * damageMultiplier;
+    let dmg = Math.max(
+      1,
+      Math.round(baseAtk * (isCrit ? PLAYER.critMultiplier : 1) * (0.94 + Math.random() * 0.12))
     );
 
-    const extraKnockback =
-      player.boons?.knockback > 0 && Math.random() < 0.15 * player.boons.knockback;
-    const kbForce =
-      PLAYER.knockbackForce * (isCrit ? 1.25 : 1) * (extraKnockback ? 2.4 : 1);
+    const isInstantKill =
+      !isPhantom && instantKillChance > 0 && Math.random() < instantKillChance;
+    if (isInstantKill) {
+      dmg = Math.max(dmg, Math.ceil(enemy.hp));
+    }
 
-    const killed = enemy.damage(dmg, isCrit);
+    const kbChance = 0.15 * (player.boons?.knockback || 0) + skillKbBonus;
+    const extraKnockback = kbChance > 0 && Math.random() < kbChance;
+    const kbForce =
+      PLAYER.knockbackForce *
+      (1 + skillKbBonus) *
+      (isCrit ? 1.25 : 1) *
+      (extraKnockback ? 2.4 : 1);
+
+    const killed = enemy.damage(dmg, isCrit || isInstantKill);
     enemy.applyKnockback(enemy.x - player.x, enemy.z - player.z, kbForce);
-    hooks.onEnemyHit?.(enemy, dmg, isCrit, killed, extraKnockback);
+
+    let stunned = false;
+    if (!killed && enemy.alive && instantStunChance > 0 && Math.random() < instantStunChance) {
+      stunned = Boolean(enemy.applyStun?.(GOBLIN.clashStunDuration));
+    }
+
+    hooks.onEnemyHit?.(enemy, dmg, isCrit, killed, extraKnockback, {
+      isInstantKill,
+      stunned,
+      isPhantom,
+    });
   }
 }
 
@@ -75,8 +101,27 @@ export function resolveGoblinAttack(goblin, player, hooks) {
     return;
   }
 
+  // Rank 4 / Rank 5 Armor skill: chance to block incoming attack
+  const blockChance = player.getBlockChance ? player.getBlockChance() : 0;
+  if (blockChance > 0 && Math.random() < blockChance) {
+    goblin.applyKnockback(goblin.x - player.x, goblin.z - player.z, CLASH.recoilGoblin * 0.55);
+    hooks.onPlayerBlocked?.(player, goblin);
+    return;
+  }
+
   const dmg = player.mitigateDamage ? player.mitigateDamage(GOBLIN.attackDamage) : GOBLIN.attackDamage;
   const killed = player.damage(dmg);
   player.applyKnockback(player.x - goblin.x, player.z - goblin.z, GOBLIN.knockbackForce);
   hooks.onPlayerHit?.(player, dmg, killed);
+
+  // Rank 5 Armor skill: 15% chance to heal 10% after being attacked
+  if (!killed && player.alive) {
+    const healSkill = player.getHealOnHitSkill ? player.getHealOnHitSkill() : null;
+    if (healSkill && Math.random() < healSkill.chance) {
+      const before = player.hp;
+      player.hp = Math.min(player.maxHp, player.hp + player.maxHp * healSkill.fraction);
+      const actualHeal = Math.round(player.hp - before);
+      hooks.onPlayerHeal?.(player, actualHeal);
+    }
+  }
 }
