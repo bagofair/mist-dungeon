@@ -10,7 +10,6 @@ const dom = {
   energyFrame: document.getElementById('energy-frame'),
   energyGhost: document.getElementById('player-energy-ghost'),
   energyFill: document.getElementById('player-energy-fill'),
-  btnRespawn: document.getElementById('btn-respawn'),
   btnMute: document.getElementById('btn-mute'),
   toastEl: document.getElementById('goblin-status-toast'),
   dialogueBox: document.getElementById('dialogue-box'),

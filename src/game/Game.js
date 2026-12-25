@@ -301,7 +301,7 @@ export class Game {
       ul.className = 'diary-entry-list';
       for (const line of entry.bullets) {
         const li = document.createElement('li');
-        li.textContent = `- ${line}`;
+        li.textContent = line;
         ul.appendChild(li);
       }
       wrap.append(title, ul);
@@ -334,7 +334,6 @@ export class Game {
     this.controls.setEnabled(false);
 
     this._addDiaryEntry(learnedText);
-    const isFirstFire = this.diaryEntries.length === 1;
 
     const applyAndFadeIn = () => {
       if (healFraction > 0) {
@@ -353,11 +352,7 @@ export class Game {
         this.dom.introFade.classList.add('fade-out');
       }
       window.setTimeout(() => {
-        if (isFirstFire) {
-          this._openDiaryMenu();
-        } else {
-          this.controls.setEnabled(true);
-        }
+        this._openDiaryMenu();
       }, 650);
     };
 
@@ -719,11 +714,6 @@ export class Game {
   }
 
   _bindHudButtons() {
-    this.dom.btnRespawn.addEventListener('click', () => {
-      this.audio.unlock();
-      this.resetRun();
-    });
-
     this.dom.btnMute.addEventListener('click', () => {
       const muted = this.audio.toggleMute();
       this.dom.btnMute.classList.toggle('muted', muted);
