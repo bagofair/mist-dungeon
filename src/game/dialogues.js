@@ -26,6 +26,22 @@ export const DIALOGUES = {
     'I guess i can rest here for a while',
   ],
 
+  // Plays once when approaching the second bonfire before resting
+  secondBonfire: [
+    'there seems to be more goblins now',
+    '... ugh, my head...',
+    "... I remember why I'm here",
+    'We are a mercenary group tasked to explore the ruined castle that suddenly appear on Wylom forest',
+    'So this must be the forest',
+    'It means I am already close to the castle ruins',
+  ],
+
+  // Plays once after resting at the second bonfire
+  secondBonfireAfterRest: [
+    "How long I've been here?",
+    'Why is it always night time...',
+  ],
+
   // Plays once after defeating the level 1 goblin encounter
   firstClear: [
     'where are the goblins came from?',

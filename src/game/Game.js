@@ -39,6 +39,9 @@ export class Game {
     this.activeBonfire = null;
     this.pendingBonfire = null;
     this.seenFirstBonfire = false;
+    this.seenSecondBonfire = false;
+    this.seenSecondBonfireAfterRest = false;
+    this._pendingAfterRestDialogue = null;
     this.seenIntro = false;
     this.hasDiedOnce = false;
     this.bonfireCheckpoint = null;
@@ -118,6 +121,8 @@ export class Game {
     this.seenIntro = prefs.seenIntro;
     this.seenFirstClear = prefs.seenFirstClear;
     this.seenFirstBonfire = prefs.seenFirstBonfire;
+    this.seenSecondBonfire = prefs.seenSecondBonfire;
+    this.seenSecondBonfireAfterRest = prefs.seenSecondBonfireAfterRest;
     this.seenFirstRevive = prefs.seenFirstRevive;
     if (prefs.muted) {
       this.audio.muted = true;
@@ -187,6 +192,8 @@ export class Game {
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
       seenFirstBonfire: this.seenFirstBonfire,
+      seenSecondBonfire: this.seenSecondBonfire,
+      seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
       seenFirstRevive: this.seenFirstRevive,
     });
   }
@@ -202,6 +209,8 @@ export class Game {
       boons: { ...this.player.boons },
       diaryEntries: this.diaryEntries,
       seenFirstBonfire: this.seenFirstBonfire,
+      seenSecondBonfire: this.seenSecondBonfire,
+      seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
       seenFirstRevive: this.seenFirstRevive,
@@ -238,6 +247,9 @@ export class Game {
     }
 
     this.seenFirstBonfire = this.seenFirstBonfire || Boolean(saved.seenFirstBonfire);
+    this.seenSecondBonfire = this.seenSecondBonfire || Boolean(saved.seenSecondBonfire);
+    this.seenSecondBonfireAfterRest =
+      this.seenSecondBonfireAfterRest || Boolean(saved.seenSecondBonfireAfterRest);
     this.seenIntro = this.seenIntro || Boolean(saved.seenIntro);
     this.seenFirstClear = this.seenFirstClear || Boolean(saved.seenFirstClear);
     this.seenFirstRevive = this.seenFirstRevive || Boolean(saved.seenFirstRevive);
@@ -377,19 +389,41 @@ export class Game {
 
   _addDiaryEntry(learnedText) {
     const idx = this.diaryEntries.length + 1;
-    const summary =
-      idx === 1
-        ? 'encounter a few goblins and found a purifying blue fire.'
-        : 'reached another purifying blue fire.';
+    let bullets;
+    if (idx === 1) {
+      bullets = [
+        'Encounter few goblins and find a purifying blue fire',
+        "The fire power makes me remember something I forgot, I'm not supposed to be alone! where are all my guild mates?",
+        `Learn ${learnedText}`,
+      ];
+    } else if (idx === 2) {
+      bullets = [
+        "I remember that we are on our way to the ruined castle! but I still can't find my guild mates",
+        `learn ${learnedText}`,
+      ];
+    } else {
+      bullets = [
+        'reached another purifying blue fire.',
+        `learn ${learnedText}`,
+      ];
+    }
     this.diaryEntries.push({
       title: `${this._ordinal(idx)} fire:`,
-      bullets: [summary, `learn ${learnedText}`],
+      bullets,
     });
   }
 
   _openDiaryMenu() {
     if (!this.dom.diaryMenu || !this.dom.diaryEntries) {
-      this.controls.setEnabled(true);
+      const afterScene = this._pendingAfterRestDialogue;
+      this._pendingAfterRestDialogue = null;
+      if (afterScene) {
+        this._playDialogue(afterScene, () => {
+          this.controls.setEnabled(true);
+        });
+      } else {
+        this.controls.setEnabled(true);
+      }
       return;
     }
     this.controls.setEnabled(false);
@@ -414,8 +448,20 @@ export class Game {
   }
 
   _closeDiaryMenu() {
+    const resumeOrDialogue = () => {
+      const afterScene = this._pendingAfterRestDialogue;
+      this._pendingAfterRestDialogue = null;
+      if (afterScene) {
+        this._playDialogue(afterScene, () => {
+          this.controls.setEnabled(true);
+        });
+      } else {
+        this.controls.setEnabled(true);
+      }
+    };
+
     if (!this.dom.diaryMenu) {
-      this.controls.setEnabled(true);
+      resumeOrDialogue();
       return;
     }
     if (this.dom.btnDiary) {
@@ -425,7 +471,7 @@ export class Game {
     window.setTimeout(() => {
       this.dom.diaryMenu.classList.add('hidden');
       this.dom.diaryMenu.classList.remove('dismissing');
-      this.controls.setEnabled(true);
+      resumeOrDialogue();
     }, 420);
   }
 
@@ -437,6 +483,12 @@ export class Game {
     this.controls.setEnabled(false);
 
     this._addDiaryEntry(learnedText);
+
+    if (this.diaryEntries.length === 2 && !this.seenSecondBonfireAfterRest) {
+      this.seenSecondBonfireAfterRest = true;
+      this._savePrefs();
+      this._pendingAfterRestDialogue = 'secondBonfireAfterRest';
+    }
 
     const applyAndFadeIn = () => {
       if (healFraction > 0) {
@@ -456,6 +508,8 @@ export class Game {
           bullets: [...e.bullets],
         })),
         seenFirstBonfire: this.seenFirstBonfire,
+        seenSecondBonfire: this.seenSecondBonfire,
+        seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
         seenIntro: this.seenIntro,
       };
       this.showToast(toastMsg, 2.2);
@@ -762,6 +816,10 @@ export class Game {
           this.seenFirstBonfire = true;
           this._savePrefs();
           this._playDialogue('firstBonfire', () => this._openBonfireMenu());
+        } else if (!this.seenSecondBonfire) {
+          this.seenSecondBonfire = true;
+          this._savePrefs();
+          this._playDialogue('secondBonfire', () => this._openBonfireMenu());
         } else {
           this._openBonfireMenu();
         }
@@ -992,6 +1050,7 @@ export class Game {
     this.forwardLimitZ = -Infinity;
     this.bonfireCheckpoint = null;
     this.pendingBonfire = null;
+    this._pendingAfterRestDialogue = null;
     this.diaryEntries = [];
 
     if (this.dom.bonfireMenu) this.dom.bonfireMenu.classList.add('hidden');
@@ -1053,6 +1112,8 @@ export class Game {
       this.seenIntro = false;
       this.seenFirstClear = false;
       this.seenFirstBonfire = false;
+      this.seenSecondBonfire = false;
+      this.seenSecondBonfireAfterRest = false;
       this.seenFirstRevive = false;
       this._savePrefs();
       this.resetRun({ silentToast: true });
