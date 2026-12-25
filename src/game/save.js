@@ -1,0 +1,62 @@
+const SAVE_KEY = 'mist_dungeon_save_v1';
+const PREFS_KEY = 'mist_dungeon_prefs_v1';
+const SAVE_VERSION = 1;
+
+export function loadSave() {
+  try {
+    const raw = window.localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || data.version !== SAVE_VERSION) return null;
+    if (typeof data.level !== 'number' || data.level < 1) return null;
+    if (typeof data.hp !== 'number' || data.hp <= 0) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSave(data) {
+  try {
+    window.localStorage.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        ...data,
+        version: SAVE_VERSION,
+        savedAt: Date.now(),
+      })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearSave() {
+  try {
+    window.localStorage.removeItem(SAVE_KEY);
+  } catch {
+    // Ignore storage errors (e.g. private browsing restrictions)
+  }
+}
+
+export function loadPrefs() {
+  try {
+    const raw = window.localStorage.getItem(PREFS_KEY);
+    if (!raw) return { muted: false };
+    const parsed = JSON.parse(raw);
+    return {
+      muted: Boolean(parsed?.muted),
+    };
+  } catch {
+    return { muted: false };
+  }
+}
+
+export function writePrefs(prefs) {
+  try {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage errors
+  }
+}

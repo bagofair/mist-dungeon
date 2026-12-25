@@ -10,6 +10,7 @@ import { BottomControls } from './input/BottomControls.js';
 import { Effects } from './systems/Effects.js';
 import { resolveEntityPair, resolveWorldBounds } from './systems/Collision.js';
 import { checkSwordClash, resolveGoblinAttack, resolvePlayerSwordSwing } from './systems/Combat.js';
+import { clearSave, loadPrefs, loadSave, writePrefs, writeSave } from './save.js';
 
 const BOON_POOL = [
   { id: 'atkSpeed', name: 'Swift Blade', max: 10, desc: 'Increase attack speed by 20%' },
@@ -37,6 +38,7 @@ export class Game {
     this.activeBonfire = null;
     this.pendingBonfire = null;
     this.seenFirstBonfire = false;
+    this.seenIntro = false;
     this.diaryEntries = [];
 
     // Vertical level progression
@@ -104,7 +106,16 @@ export class Game {
     });
 
     this._bindHudButtons();
+    this._bindPersistence();
     window.addEventListener('resize', () => this.handleResize());
+
+    const prefs = loadPrefs();
+    if (prefs.muted) {
+      this.audio.muted = true;
+      this.dom.btnMute?.classList.add('muted');
+    }
+
+    const resumed = this._restoreProgress();
 
     this._updateHud();
     this.controls.setEnabled(false);
@@ -114,22 +125,89 @@ export class Game {
     this.clock.start();
     this._loop();
 
-    // Start from black screen, fade in over 1.1s, then open the intro dialogue
+    // Start from black screen, fade in over 1.1s, then open the intro dialogue (unless resuming)
     window.setTimeout(() => {
       if (this.dom.introFade) {
         this.dom.introFade.classList.add('fade-out');
       }
-      window.setTimeout(() => {
-        this._playDialogue(
-          [
-            'where am i...?',
-            'i remember leading an army for dungeon expedition',
-            'i must regroup',
-          ],
-          () => this.controls.setEnabled(true)
-        );
-      }, 700);
+      if (resumed && this.seenIntro) {
+        window.setTimeout(() => {
+          this.controls.setEnabled(true);
+          if (this.level > 1) {
+            this.showToast(`Resumed · Level ${this.level}`, 1.8);
+          }
+        }, 500);
+      } else {
+        window.setTimeout(() => {
+          this._playDialogue(
+            [
+              'where am i...?',
+              'i remember leading an army for dungeon expedition',
+              'i must regroup',
+            ],
+            () => {
+              this.seenIntro = true;
+              this._saveProgress();
+              this.controls.setEnabled(true);
+            }
+          );
+        }, 700);
+      }
     }, 100);
+  }
+
+  _saveProgress() {
+    if (!this.player || !this.player.alive) {
+      clearSave();
+      return;
+    }
+    writeSave({
+      level: this.level,
+      hp: Math.round(this.player.hp),
+      boons: { ...this.player.boons },
+      diaryEntries: this.diaryEntries,
+      seenFirstBonfire: this.seenFirstBonfire,
+      seenIntro: this.seenIntro,
+    });
+  }
+
+  _restoreProgress() {
+    const saved = loadSave();
+    if (!saved) return false;
+
+    this.level = Math.max(1, Math.floor(saved.level));
+    this.player.hp = Math.max(1, Math.min(this.player.maxHp, saved.hp));
+
+    if (saved.boons && typeof saved.boons === 'object') {
+      for (const boon of BOON_POOL) {
+        const val = Number(saved.boons[boon.id]);
+        if (Number.isFinite(val) && val >= 0) {
+          this.player.boons[boon.id] = Math.min(boon.max, Math.floor(val));
+        }
+      }
+    }
+
+    if (Array.isArray(saved.diaryEntries)) {
+      this.diaryEntries = saved.diaryEntries.filter(
+        (e) => e && typeof e.title === 'string' && Array.isArray(e.bullets)
+      );
+      if (this.diaryEntries.length > 0 && this.dom.btnDiary) {
+        this.dom.btnDiary.classList.remove('hidden');
+      }
+    }
+
+    this.seenFirstBonfire = Boolean(saved.seenFirstBonfire);
+    this.seenIntro = Boolean(saved.seenIntro);
+    return true;
+  }
+
+  _bindPersistence() {
+    window.addEventListener('pagehide', () => this._saveProgress());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        this._saveProgress();
+      }
+    });
   }
 
   _playDialogue(lines, onDone) {
@@ -269,6 +347,7 @@ export class Game {
       this.levelTriggerZ = Math.min(this.progressZ, b ? b.z : this.progressZ) - WORLD.levelGap;
       this.showToast(toastMsg, 2.2);
       this._updateHud();
+      this._saveProgress();
 
       if (this.dom.introFade) {
         this.dom.introFade.classList.add('fade-out');
@@ -458,7 +537,10 @@ export class Game {
           this.effects.spawnFloatingText(this.camera, rect, player.x, 1.85, player.z, `-${dmg}`, 'player');
 
           if (killed) {
+            clearSave();
             this.showToast('You Fell — Reset to Retry', 4.5);
+          } else {
+            this._saveProgress();
           }
         },
       });
@@ -556,6 +638,7 @@ export class Game {
         this.levelTriggerZ = this.progressZ - WORLD.levelGap;
         this.activeBonfire = null;
         this._updateHud();
+        this._saveProgress();
       }
     }
 
@@ -580,6 +663,7 @@ export class Game {
       this.forwardLimitZ = -Infinity;
       this.levelTriggerZ = this.progressZ - WORLD.levelGap;
       this._updateHud();
+      this._saveProgress();
 
       if (clearedLevel === 1) {
         this._playDialogue(['where are the goblins came from?'], () => {
@@ -625,6 +709,7 @@ export class Game {
 
     this.showToast('Into the Mist', 1.35);
     this._updateHud();
+    clearSave();
   }
 
   showToast(text, duration = 1.6) {
@@ -642,6 +727,7 @@ export class Game {
     this.dom.btnMute.addEventListener('click', () => {
       const muted = this.audio.toggleMute();
       this.dom.btnMute.classList.toggle('muted', muted);
+      writePrefs({ muted });
     });
 
     this.dom.btnDiary?.addEventListener('click', () => {
