@@ -227,6 +227,9 @@ export class Player extends Entity {
         this.ghostSpawnTimer = 0.042;
         this.onDashGhost?.(this.x, this.z, this.facing);
       }
+    } else if (this.recoilTimer > 0) {
+      this.vx = 0;
+      this.vz = 0;
     } else {
       this.vx = moveVec.x * PLAYER.moveSpeed;
       this.vz = moveVec.z * PLAYER.moveSpeed;
