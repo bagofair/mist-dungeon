@@ -276,4 +276,24 @@ export class GothicAudio {
     src.connect(filter).connect(gain).connect(this.ctx.destination);
     src.start(now);
   }
+
+  playDialogueBlip(isVoice = false) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    osc.type = isVoice ? 'sine' : 'triangle';
+    const baseFreq = isVoice ? 260 + Math.random() * 40 : 420 + Math.random() * 70;
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.78, now + 0.032);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(isVoice ? 0.055 : 0.045, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
 }

@@ -43,14 +43,34 @@ export function clearSave() {
 export function loadPrefs() {
   try {
     const raw = window.localStorage.getItem(PREFS_KEY);
-    if (!raw) return { muted: false, hasDiedOnce: false };
+    if (!raw) {
+      return {
+        muted: false,
+        hasDiedOnce: false,
+        seenIntro: false,
+        seenFirstClear: false,
+        seenFirstBonfire: false,
+        seenFirstRevive: false,
+      };
+    }
     const parsed = JSON.parse(raw);
     return {
       muted: Boolean(parsed?.muted),
       hasDiedOnce: Boolean(parsed?.hasDiedOnce),
+      seenIntro: Boolean(parsed?.seenIntro),
+      seenFirstClear: Boolean(parsed?.seenFirstClear),
+      seenFirstBonfire: Boolean(parsed?.seenFirstBonfire),
+      seenFirstRevive: Boolean(parsed?.seenFirstRevive),
     };
   } catch {
-    return { muted: false, hasDiedOnce: false };
+    return {
+      muted: false,
+      hasDiedOnce: false,
+      seenIntro: false,
+      seenFirstClear: false,
+      seenFirstBonfire: false,
+      seenFirstRevive: false,
+    };
   }
 }
 

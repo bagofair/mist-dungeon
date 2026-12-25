@@ -114,6 +114,10 @@ export class Game {
 
     const prefs = loadPrefs();
     this.hasDiedOnce = prefs.hasDiedOnce;
+    this.seenIntro = prefs.seenIntro;
+    this.seenFirstClear = prefs.seenFirstClear;
+    this.seenFirstBonfire = prefs.seenFirstBonfire;
+    this.seenFirstRevive = prefs.seenFirstRevive;
     if (prefs.muted) {
       this.audio.muted = true;
       this.dom.btnMute?.classList.add('muted');
@@ -129,15 +133,15 @@ export class Game {
     this.clock.start();
     this._loop();
 
-    // Start from black screen, fade in over 1.1s, then open the intro dialogue (unless resuming)
+    // Start from black screen, fade in over 1.1s, then open the intro dialogue (unless already seen)
     window.setTimeout(() => {
       if (this.dom.introFade) {
         this.dom.introFade.classList.add('fade-out');
       }
-      if (resumed && this.seenIntro) {
+      if (this.seenIntro) {
         window.setTimeout(() => {
           this.controls.setEnabled(true);
-          if (this.level > 1) {
+          if (resumed && this.level > 1) {
             this.showToast(`Resumed · Level ${this.level}`, 1.8);
           }
         }, 500);
@@ -151,6 +155,7 @@ export class Game {
             ],
             () => {
               this.seenIntro = true;
+              this._savePrefs();
               this._saveProgress();
               this.controls.setEnabled(true);
             }
@@ -164,6 +169,10 @@ export class Game {
     writePrefs({
       muted: this.audio.muted,
       hasDiedOnce: this.hasDiedOnce,
+      seenIntro: this.seenIntro,
+      seenFirstClear: this.seenFirstClear,
+      seenFirstBonfire: this.seenFirstBonfire,
+      seenFirstRevive: this.seenFirstRevive,
     });
   }
 
@@ -179,6 +188,8 @@ export class Game {
       diaryEntries: this.diaryEntries,
       seenFirstBonfire: this.seenFirstBonfire,
       seenIntro: this.seenIntro,
+      seenFirstClear: this.seenFirstClear,
+      seenFirstRevive: this.seenFirstRevive,
       bonfireCheckpoint: this.bonfireCheckpoint,
     });
   }
@@ -211,8 +222,10 @@ export class Game {
       }
     }
 
-    this.seenFirstBonfire = Boolean(saved.seenFirstBonfire);
-    this.seenIntro = Boolean(saved.seenIntro);
+    this.seenFirstBonfire = this.seenFirstBonfire || Boolean(saved.seenFirstBonfire);
+    this.seenIntro = this.seenIntro || Boolean(saved.seenIntro);
+    this.seenFirstClear = this.seenFirstClear || Boolean(saved.seenFirstClear);
+    this.seenFirstRevive = this.seenFirstRevive || Boolean(saved.seenFirstRevive);
     if (saved.bonfireCheckpoint && typeof saved.bonfireCheckpoint === 'object') {
       this.bonfireCheckpoint = saved.bonfireCheckpoint;
     }
@@ -623,7 +636,6 @@ export class Game {
 
     this.levelState = 'rest';
     this.forwardLimitZ = -Infinity;
-    this.showToast('Bonfire Ahead', 2.0);
   }
 
   _updateLevelFlow() {
@@ -649,6 +661,7 @@ export class Game {
 
         if (!this.seenFirstBonfire) {
           this.seenFirstBonfire = true;
+          this._savePrefs();
           this._playDialogue(
             [
               'what is this fire? its...',
@@ -694,7 +707,10 @@ export class Game {
       this._updateHud();
       this._saveProgress();
 
-      if (clearedLevel === 1) {
+      if (clearedLevel === 1 && !this.seenFirstClear) {
+        this.seenFirstClear = true;
+        this._savePrefs();
+        this._saveProgress();
         this._playDialogue(['where are the goblins came from?'], () => {
           this.controls.setEnabled(true);
         });
@@ -741,7 +757,9 @@ export class Game {
   }
 
   reviveAtBonfire() {
+    const isFirstRevive = !this.seenFirstRevive;
     this.hasDiedOnce = true;
+    this.seenFirstRevive = true;
     this._savePrefs();
 
     const doRevive = () => {
@@ -776,14 +794,11 @@ export class Game {
           title: e.title,
           bullets: [...e.bullets],
         }));
-        this.seenFirstBonfire = cp.seenFirstBonfire;
-        this.seenIntro = cp.seenIntro;
         if (this.diaryEntries.length > 0) {
           this.dom.btnDiary?.classList.remove('hidden');
         }
       } else {
         this.diaryEntries = [];
-        this.seenFirstBonfire = false;
         this.dom.btnDiary?.classList.add('hidden');
       }
 
@@ -791,17 +806,35 @@ export class Game {
       this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
       this.world.reset(Date.now() & 0xffffffff);
 
-      this.showToast(cp ? `Returned to Bonfire · Level ${this.level}` : 'Returned to the Mist', 1.8);
+      // Show the lit bonfire physically next to the player when revived at a bonfire checkpoint
+      if (cp) {
+        const bx = 1.6;
+        const bz = 1.2;
+        this.world.clearArea(bx, bz, 2.2);
+        const bonfire = new Bonfire(this.textures, bx, bz);
+        bonfire.ignite();
+        this.scene.add(bonfire.group);
+        this.bonfires.push(bonfire);
+      }
+
       this._updateHud();
       this._saveProgress();
 
+      const finishRevive = () => {
+        if (isFirstRevive) {
+          this._playDialogue(["huh? i'm back?"], () => {
+            this.controls.setEnabled(true);
+          });
+        } else {
+          this.controls.setEnabled(true);
+        }
+      };
+
       if (this.dom.introFade) {
         this.dom.introFade.classList.add('fade-out');
-        window.setTimeout(() => {
-          this.controls.setEnabled(true);
-        }, 550);
+        window.setTimeout(finishRevive, 550);
       } else {
-        this.controls.setEnabled(true);
+        finishRevive();
       }
     };
 
@@ -829,12 +862,17 @@ export class Game {
   }
 
   resetRun() {
+    if (this._dialogueTimer) {
+      window.clearInterval(this._dialogueTimer);
+      this._dialogueTimer = null;
+    }
+    this._onDialogueTap = null;
+
     this.level = 1;
     this.levelState = 'travel';
     this.progressZ = 0;
     this.levelTriggerZ = WORLD.firstTriggerZ;
     this.forwardLimitZ = -Infinity;
-    this.seenFirstBonfire = false;
     this.bonfireCheckpoint = null;
     this.pendingBonfire = null;
     this.diaryEntries = [];
