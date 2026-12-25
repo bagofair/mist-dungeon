@@ -9,6 +9,7 @@ const SFX_PATHS = {
   goblinLaugh: `${BASE}audio/goblin_laugh.mp3${VERSION_QS}`,
   goblinDeath1: `${BASE}audio/goblin_death_1.mp3${VERSION_QS}`,
   goblinDeath2: `${BASE}audio/goblin_death_2.mp3${VERSION_QS}`,
+  ouch: `${BASE}audio/ouch.mp3${VERSION_QS}`,
 };
 
 // Web Audio SFX player with MP3 asset support and procedural gothic synth fallback.
@@ -207,7 +208,8 @@ export class GothicAudio {
   playGoblinDeath() {
     if (this.muted || !this.ctx) return;
     const key = Math.random() < 0.5 ? 'goblinDeath1' : 'goblinDeath2';
-    if (this._playBuffer(key, 0.7)) return;
+    const pitch = 0.88 + Math.random() * 0.24;
+    if (this._playBuffer(key, 0.7, pitch)) return;
 
     const now = this.ctx.currentTime;
 
@@ -290,6 +292,12 @@ export class GothicAudio {
 
   playPlayerHurt() {
     if (this.muted || !this.ctx) return;
+    const hitPitch = 0.88 + Math.random() * 0.24;
+    const ouchPitch = 0.88 + Math.random() * 0.24;
+    const playedHit = this._playBuffer('hit', 0.65, hitPitch);
+    const playedOuch = this._playBuffer('ouch', 0.75, ouchPitch);
+    if (playedHit || playedOuch) return;
+
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
