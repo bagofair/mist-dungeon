@@ -353,7 +353,7 @@ export class GothicAudio {
 
   playWalkStep() {
     if (this.muted || !this.ctx) return;
-    const pitch = 0.58 + Math.random() * 0.28;
+    const pitch = 0.42 + Math.random() * 0.22;
     if (this._playBuffer('walk', 0.32, pitch)) return;
 
     const now = this.ctx.currentTime;
