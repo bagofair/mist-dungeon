@@ -31,6 +31,32 @@ const SKYRIM_ICON_PATHS = {
     { d: 'M19.5 3.5L12.5 10.5l1.6 1.6 6.9-7-1.5-1.6zM12 11l-7.5 7.5 1.5 1.5 7.5-7.5L12 11z', fill: true },
     { d: 'M4.5 6.5c3.5-2.2 7.8-2.4 11.2-.5M8.5 18.5c3.5 1.8 7.6 1.3 10.8-1.3', stroke: true, width: '1.5' },
   ],
+  // Boon: Swift Blade (slender fast blade + speed streaks)
+  boon_atkSpeed: [
+    { d: 'M20 4l-4.5 1.2-7.8 7.8 2.8 2.8 7.8-7.8L20 4zM7.2 14.5l-3.7 3.7 2.3 2.3 3.7-3.7-2.3-2.3z', fill: true },
+    { d: 'M4 8.5h4.5M3 12h3.5M12 20h4.5', stroke: true, width: '1.5' },
+  ],
+  // Boon: Heavy Blow (warhammer + impact shockwave)
+  boon_knockback: [
+    { d: 'M6 4h9v5H6V4zm3.5 5h2v11.5h-2V9z', fill: true },
+    { d: 'M17.5 4.5c1.8 1.5 1.8 4 0 5.5M20 3c2.4 2.2 2.4 6.3 0 8.5', stroke: true, width: '1.5' },
+  ],
+  // Boon: Swift Riposte (shield + counter thrust)
+  boon_counter: [
+    { d: 'M9 4.5L3.5 6.8v4.5c0 3.7 2.3 6.8 5.5 7.9 3.2-1.1 5.5-4.2 5.5-7.9V6.8L9 4.5z', fill: true },
+    { d: 'M20.5 4.5l-7.2 7.2 1.8 1.8 5.4-9z', fill: true },
+    { d: 'M12.5 14l3.5 3.5', stroke: true, width: '1.8' },
+  ],
+  // Boon: Twin Cleave (crossed twin blades)
+  boon_doubleSwing: [
+    { d: 'M4.5 4l3.5 1.2 11.5 11.5-2 2L6 7.2 4.5 4zm15 0L16 5.2 4.5 16.7l2 2L18 7.2 19.5 4z', fill: true },
+    { d: 'M6 19.5l2.5-2.5M18 19.5l-2.5-2.5', stroke: true, width: '1.8' },
+  ],
+  // Boon: Phantom Dash (forward lunging spectral blade + dash trails)
+  boon_dashAttack: [
+    { d: 'M21 12l-7.5-5.5v3.2H7.5v4.6h6v3.2L21 12z', fill: true },
+    { d: 'M3 8.5h4.5M2 12h3.5M3 15.5h4.5', stroke: true, width: '1.6' },
+  ],
 };
 
 export function createSkyrimIcon(kind, className = 'skyrim-icon') {
@@ -130,14 +156,32 @@ export class MenuController {
       const curLv = player.boons[boon.id] || 0;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'menu-btn';
-      btn.innerHTML = `
-        <span class="menu-btn-head">
-          <span class="menu-btn-title">${boon.name}</span>
-          <span class="menu-btn-lv">Lv. ${curLv + 1} / ${boon.max}</span>
-        </span>
-        <span class="menu-btn-desc">${boon.desc}</span>
-      `;
+      btn.className = 'menu-btn boon-btn';
+
+      const iconBox = document.createElement('span');
+      iconBox.className = 'boon-icon-box';
+      iconBox.appendChild(createSkyrimIcon(`boon_${boon.id}`, 'boon-icon'));
+
+      const body = document.createElement('span');
+      body.className = 'boon-btn-body';
+
+      const head = document.createElement('span');
+      head.className = 'menu-btn-head';
+      const title = document.createElement('span');
+      title.className = 'menu-btn-title';
+      title.textContent = boon.name;
+      const lv = document.createElement('span');
+      lv.className = 'menu-btn-lv';
+      lv.textContent = `Lv. ${curLv + 1} / ${boon.max}`;
+      head.append(title, lv);
+
+      const desc = document.createElement('span');
+      desc.className = 'menu-btn-desc';
+      desc.textContent = boon.desc;
+
+      body.append(head, desc);
+      btn.append(iconBox, body);
+
       btn.addEventListener('click', () => {
         audio.unlock();
         audio.playBonfire();
@@ -320,6 +364,13 @@ export class MenuController {
         const row = document.createElement('div');
         row.className = 'status-skill-row';
 
+        const iconBox = document.createElement('div');
+        iconBox.className = 'status-skill-icon-box';
+        iconBox.appendChild(createSkyrimIcon(`boon_${boon.id}`, 'status-skill-icon'));
+
+        const info = document.createElement('div');
+        info.className = 'status-skill-info';
+
         const head = document.createElement('div');
         head.className = 'status-skill-head';
         const title = document.createElement('span');
@@ -334,7 +385,8 @@ export class MenuController {
         desc.className = 'status-skill-desc';
         desc.textContent = boon.desc;
 
-        row.append(head, desc);
+        info.append(head, desc);
+        row.append(iconBox, info);
         skillsList.appendChild(row);
       }
       body.appendChild(skillsList);
