@@ -163,7 +163,8 @@ export class Game {
     if (resumed) {
       this.dom.btnContinue?.classList.remove('hidden');
       if (this.dom.continueDesc) {
-        this.dom.continueDesc.textContent = `Level ${this.level}`;
+        this.dom.continueDesc.textContent =
+          this.fireCount > 0 ? `${formatOrdinal(this.fireCount)} fire` : 'Level 1';
       }
     } else {
       this.dom.btnContinue?.classList.add('hidden');
@@ -180,7 +181,9 @@ export class Game {
     if (isContinue || this.seenIntro) {
       window.setTimeout(() => {
         this.controls.setEnabled(true);
-        if (isContinue && this.level > 1) {
+        if (isContinue && this.fireCount > 0) {
+          this.showToast(`Resumed · ${formatOrdinal(this.fireCount)} fire`, 1.8);
+        } else if (isContinue && this.level > 1) {
           this.showToast(`Resumed · Level ${this.level}`, 1.8);
         } else if (!isContinue) {
           this.showToast('Into the Mist', 1.35);
@@ -217,6 +220,7 @@ export class Game {
     if (!this.player || !this.player.alive) return;
     writeSave({
       level: this.level,
+      fireCount: this.fireCount,
       hp: Math.round(this.player.hp),
       lanternTimer: this.player.lanternTimer,
       boons: { ...this.player.boons },
@@ -238,8 +242,6 @@ export class Game {
     const saved = loadSave();
     if (!saved) return false;
 
-    this.level = Math.max(1, Math.floor(saved.level));
-    this.player.hp = Math.max(1, Math.min(this.player.maxHp, saved.hp));
     if (typeof saved.lanternTimer === 'number' && Number.isFinite(saved.lanternTimer)) {
       this.player.lanternTimer = Math.max(0, Math.min(PLAYER.lanternDuration, saved.lanternTimer));
     }
@@ -263,6 +265,17 @@ export class Game {
         this.dom.btnDiary?.classList.remove('hidden');
       }
     }
+
+    const savedFireCount =
+      typeof saved.fireCount === 'number' && Number.isFinite(saved.fireCount)
+        ? Math.max(0, Math.floor(saved.fireCount))
+        : this.diaryEntries.length;
+    this.fireCount = savedFireCount;
+    this.level = this.fireCount > 0 ? this.fireCount * WORLD.bonfireEvery : 1;
+    this.player.hp =
+      this.fireCount > 0
+        ? this.player.maxHp
+        : Math.max(1, Math.min(this.player.maxHp, saved.hp));
 
     this.seenFirstBonfire = this.seenFirstBonfire || Boolean(saved.seenFirstBonfire);
     this.seenSecondBonfire = this.seenSecondBonfire || Boolean(saved.seenSecondBonfire);
@@ -897,6 +910,7 @@ export class Game {
     this.dialogue.cancel();
 
     this.level = 1;
+    this.fireCount = 0;
     this.levelState = 'travel';
     this.progressZ = 0;
     this.levelTriggerZ = WORLD.firstTriggerZ;
