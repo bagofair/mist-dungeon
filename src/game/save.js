@@ -46,6 +46,7 @@ export function loadPrefs() {
     if (!raw) {
       return {
         muted: false,
+        immersiveMode: false,
         hasDiedOnce: false,
         seenIntro: false,
         seenFirstClear: false,
@@ -60,6 +61,7 @@ export function loadPrefs() {
     const parsed = JSON.parse(raw);
     return {
       muted: Boolean(parsed?.muted),
+      immersiveMode: Boolean(parsed?.immersiveMode),
       hasDiedOnce: Boolean(parsed?.hasDiedOnce),
       seenIntro: Boolean(parsed?.seenIntro),
       seenFirstClear: Boolean(parsed?.seenFirstClear),
@@ -73,6 +75,7 @@ export function loadPrefs() {
   } catch {
     return {
       muted: false,
+      immersiveMode: false,
       hasDiedOnce: false,
       seenIntro: false,
       seenFirstClear: false,

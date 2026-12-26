@@ -59,6 +59,9 @@ export class Game {
     this.controls = null;
     this.textures = null;
     this._puddleState = new Map();
+    this.immersiveMode = false;
+    this._enemyHpBars = new Map();
+    this._hpProjVec = new THREE.Vector3();
 
     // Camera target smoothing
     this.camTarget = new THREE.Vector3(0, 0.8, CAMERA.lookAheadZ);
@@ -144,6 +147,10 @@ export class Game {
     this.seenThirdBonfire = prefs.seenThirdBonfire;
     this.seenThirdBonfireAfterRest = prefs.seenThirdBonfireAfterRest;
     this.seenFirstRevive = prefs.seenFirstRevive;
+    this.immersiveMode = Boolean(prefs.immersiveMode);
+    if (this.dom.chkImmersive) {
+      this.dom.chkImmersive.checked = this.immersiveMode;
+    }
     if (prefs.muted) {
       this.audio.muted = true;
       this.dom.btnMute?.classList.add('muted');
@@ -204,6 +211,7 @@ export class Game {
   _savePrefs() {
     writePrefs({
       muted: this.audio.muted,
+      immersiveMode: this.immersiveMode,
       hasDiedOnce: this.hasDiedOnce,
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
@@ -989,6 +997,18 @@ export class Game {
       this._savePrefs();
     });
 
+    if (this.dom.chkImmersive) {
+      const toggleLabel = this.dom.chkImmersive.closest('label');
+      toggleLabel?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      this.dom.chkImmersive.addEventListener('change', () => {
+        this.immersiveMode = this.dom.chkImmersive.checked;
+        this._savePrefs();
+        this._updateEnemyHpBars();
+      });
+    }
+
     this.dom.btnRevive?.addEventListener('click', () => {
       this.audio.unlock();
       this.reviveAtBonfire();
@@ -1123,6 +1143,7 @@ export class Game {
       this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player, lanternFrac);
       this.levelDirector.updateVisuals(rawDt * 0.4, this.elapsed);
       this._updateCamera(rawDt * 0.4);
+      this._updateEnemyHpBars();
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -1133,6 +1154,7 @@ export class Game {
       this.levelDirector.updateVisuals(rawDt, this.elapsed);
       this.effects.update(rawDt);
       this._updateCamera(rawDt);
+      this._updateEnemyHpBars();
       this.menu.updateHud(this.player);
       this.renderer.render(this.scene, this.camera);
       return;
@@ -1211,9 +1233,57 @@ export class Game {
 
     this.effects.update(rawDt);
     this._updateCamera(rawDt);
+    this._updateEnemyHpBars();
     this.menu.updateHud(this.player);
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _updateEnemyHpBars() {
+    if (!this.dom.fxLayer || !this.camera) return;
+
+    const activeEnemies = new Set();
+    if (!this.immersiveMode) {
+      const rect = this.dom.frame.getBoundingClientRect();
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        const headY = enemy.kind === 'troll' ? 2.45 : enemy.armored ? 1.65 : 1.5;
+        this._hpProjVec.set(enemy.x, headY, enemy.z).project(this.camera);
+        if (this._hpProjVec.z > 1) continue;
+
+        const px = (this._hpProjVec.x * 0.5 + 0.5) * rect.width;
+        const py = (-this._hpProjVec.y * 0.5 + 0.5) * rect.height;
+        if (px < -40 || px > rect.width + 40 || py < -30 || py > rect.height + 30) {
+          continue;
+        }
+
+        activeEnemies.add(enemy);
+        let entry = this._enemyHpBars.get(enemy);
+        if (!entry) {
+          const wrap = document.createElement('div');
+          wrap.className = 'enemy-hp-bar';
+          const fill = document.createElement('div');
+          fill.className = 'enemy-hp-fill';
+          wrap.appendChild(fill);
+          this.dom.fxLayer.appendChild(wrap);
+          entry = { wrap, fill };
+          this._enemyHpBars.set(enemy, entry);
+        }
+
+        entry.wrap.classList.toggle('is-troll', enemy.kind === 'troll');
+        entry.wrap.style.left = `${px.toFixed(1)}px`;
+        entry.wrap.style.top = `${py.toFixed(1)}px`;
+        const pct = Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100));
+        entry.fill.style.width = `${pct.toFixed(1)}%`;
+      }
+    }
+
+    for (const [enemy, entry] of this._enemyHpBars.entries()) {
+      if (!activeEnemies.has(enemy)) {
+        entry.wrap.remove();
+        this._enemyHpBars.delete(enemy);
+      }
+    }
   }
 
   _clearArrows() {

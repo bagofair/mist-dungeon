@@ -130,7 +130,7 @@ export class Goblin extends Entity {
     this.model.weaponPivot.rotation.set(0, 0, 0);
     this.model.eyeMat.color.setHex(isCrimson ? 0xff4524 : isArcher ? 0xd9ff42 : 0xffa62b);
     this.model.hpFill.scale.x = 1;
-    this.model.hpBarGroup.visible = true;
+    this.model.hpBarGroup.visible = false;
     this.model.root.visible = true;
     this.syncTransform();
   }

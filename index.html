@@ -52,11 +52,15 @@
           </div>
 
           <div class="hud-actions">
-            <button id="btn-status" class="gothic-btn" type="button" title="Open Status">
-              Status
+            <button id="btn-status" class="gothic-btn icon-btn" type="button" title="Open Status" aria-label="Open Status">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <path d="M12 2.5L6.5 5.8v5.4c0 4.2 2.3 7.8 5.5 9.8 3.2-2 5.5-5.6 5.5-9.8V5.8L12 2.5zm0 3.2a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2zm0 6.6c2.1 0 3.8 1.2 4.3 2.9-.9 1.6-2.5 2.9-4.3 3.8-1.8-.9-3.4-2.2-4.3-3.8.5-1.7 2.2-2.9 4.3-2.9z"/>
+              </svg>
             </button>
-            <button id="btn-diary" class="gothic-btn hidden" type="button" title="Open Diary">
-              Diary
+            <button id="btn-diary" class="gothic-btn icon-btn hidden" type="button" title="Open Diary" aria-label="Open Diary">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <path d="M3.5 4.5C6.4 4.5 9.5 5.4 11.5 7v12.2c-2-1.4-5.1-2.2-8-2.2V4.5zm17 0c-2.9 0-6 .9-8 2.5v12.2c2-1.4 5.1-2.2 8-2.2V4.5z"/>
+              </svg>
             </button>
             <button id="btn-mute" class="gothic-btn icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -170,7 +174,12 @@
           <div id="swipe-streak" class="swipe-streak hidden" aria-hidden="true"></div>
         </section>
 
-        <div id="version-badge" class="version-badge" aria-hidden="true"></div>
+        <!-- Immersive mode toggle (hides enemy health bars) -->
+        <label id="immersive-toggle" class="immersive-toggle" title="Immersive Mode: Hide enemy health bars">
+          <input id="chk-immersive" type="checkbox" />
+          <span class="immersive-box" aria-hidden="true"></span>
+          <span class="immersive-label">Immersive</span>
+        </label>
 
         <!-- Gothic Title Screen -->
         <div id="title-screen" class="title-screen" role="dialog" aria-label="Mist Dungeon Title Screen">

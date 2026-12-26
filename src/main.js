@@ -1,11 +1,6 @@
 import './style.css';
 import { Game } from './game/Game.js';
 
-const versionBadge = document.getElementById('version-badge');
-if (versionBadge) {
-  versionBadge.textContent = `v${__APP_VERSION__}`;
-}
-
 const dom = {
   frame: document.getElementById('game-frame'),
   canvas: document.getElementById('game-canvas'),
@@ -16,6 +11,7 @@ const dom = {
   energyGhost: document.getElementById('player-energy-ghost'),
   energyFill: document.getElementById('player-energy-fill'),
   btnMute: document.getElementById('btn-mute'),
+  chkImmersive: document.getElementById('chk-immersive'),
   toastEl: document.getElementById('goblin-status-toast'),
   dialogueBox: document.getElementById('dialogue-box'),
   dialogueText: document.getElementById('dialogue-text'),
