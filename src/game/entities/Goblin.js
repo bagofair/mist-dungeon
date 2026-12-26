@@ -287,10 +287,13 @@ export class Goblin extends Entity {
 
         const aggroDist =
           this.variant === 'archer' ? GOBLIN.archerAggroRadius : GOBLIN.aggroRadius;
+        const playerPassedArcher =
+          this.variant === 'archer' && player.z < this.z + 1.0;
         if (
           player.alive &&
-          dist <= aggroDist &&
-          hasLineOfSight(this.x, this.z, player.x, player.z, obstacles)
+          (playerPassedArcher ||
+            (dist <= aggroDist &&
+              hasLineOfSight(this.x, this.z, player.x, player.z, obstacles)))
         ) {
           this.aggroed = true;
           this.state = GoblinState.CHASE;
@@ -310,14 +313,48 @@ export class Goblin extends Entity {
         );
         this.facing = lerpAngle(this.facing, angleToPlayer, 11 * dt);
 
-        if (!this.hunting && dist > GOBLIN.leashRadius + (this.variant === 'archer' ? 3.0 : 0)) {
+        if (
+          this.variant !== 'archer' &&
+          !this.hunting &&
+          dist > GOBLIN.leashRadius
+        ) {
           this.aggroed = false;
           this.state = GoblinState.IDLE;
           break;
         }
 
-        // Goblin Archer: stationary ranged AI; chooses shoot, walk sideways, or walk away after randomized delay
+        // Goblin Archer: always prioritize holding a shooting position at the top of the screen (north / -Z)
         if (this.variant === 'archer') {
+          const topOffset = player.z - this.z; // > 0 means archer is above (north of) player
+          const isBelowPlayer = topOffset < GOBLIN.archerMinTopOffset;
+          const isTooFar = dist > GOBLIN.archerMaxRange;
+
+          if (isBelowPlayer || isTooFar) {
+            let targetX = player.x;
+            const targetZ = player.z - GOBLIN.archerPreferredOffset;
+
+            // If overtaking the player from directly below, steer laterally so we flank cleanly around them
+            if (topOffset < 1.5 && Math.abs(dx) < 1.8) {
+              const flankSign = this.x < player.x ? -1 : this.x > player.x ? 1 : player.x >= 0 ? -1 : 1;
+              targetX = player.x + flankSign * 2.4;
+            }
+
+            const toX = targetX - this.x;
+            const toZ = targetZ - this.z;
+            const toLen = Math.hypot(toX, toZ);
+            if (toLen > 0.001) {
+              const moveX = toX / toLen;
+              const moveZ = toZ / toLen;
+              this.vx = moveX * GOBLIN.archerChaseSpeed;
+              this.vz = moveZ * GOBLIN.archerChaseSpeed;
+              this.facing = lerpAngle(this.facing, Math.atan2(moveX, moveZ), 11 * dt);
+              this._animateRun(1.0);
+            } else {
+              this._animateIdle();
+            }
+            break;
+          }
+
           if (this.attackDelayTimer <= 0) {
             const hasLos = hasLineOfSight(this.x, this.z, player.x, player.z, obstacles);
             const roll = Math.random();
@@ -328,18 +365,22 @@ export class Goblin extends Entity {
               this.state = GoblinState.ARCHER_STEP;
               this.stateTimer = randomArcherStepDuration();
             };
-            const pickAway = () => {
-              this.stepDirX = -dirX;
-              this.stepDirZ = -dirZ;
+            const pickAwayNorth = () => {
+              // Retreat away from player while keeping north (-Z) bias so we stay at the top of the screen
+              const backX = -dirX * 0.45;
+              const backZ = Math.min(-0.6, -dirZ);
+              const backLen = Math.hypot(backX, backZ) || 1;
+              this.stepDirX = backX / backLen;
+              this.stepDirZ = backZ / backLen;
               this.state = GoblinState.ARCHER_STEP;
               this.stateTimer = randomArcherStepDuration();
             };
 
             if (!hasLos) {
               if (roll < 0.75) pickSideways();
-              else pickAway();
+              else pickAwayNorth();
             } else if (dist < GOBLIN.archerMinRange) {
-              if (roll < 0.45) pickAway();
+              if (roll < 0.5) pickAwayNorth();
               else if (roll < 0.75) pickSideways();
               else {
                 this.state = GoblinState.ARCHER_WINDUP;
@@ -347,14 +388,12 @@ export class Goblin extends Entity {
                 this.facing = angleToPlayer;
               }
             } else {
-              if (roll < 0.55) {
+              if (roll < 0.75) {
                 this.state = GoblinState.ARCHER_WINDUP;
                 this.stateTimer = GOBLIN.archerWindupDuration;
                 this.facing = angleToPlayer;
-              } else if (roll < 0.85) {
-                pickSideways();
               } else {
-                pickAway();
+                pickSideways();
               }
             }
           } else {
@@ -640,6 +679,11 @@ export class Goblin extends Entity {
 
       case GoblinState.ARCHER_STEP: {
         this.stateTimer -= dt;
+        const topOffset = player.z - this.z;
+        if (topOffset < GOBLIN.archerMinTopOffset || dist > GOBLIN.archerMaxRange) {
+          this.state = GoblinState.CHASE;
+          break;
+        }
         this.facing = lerpAngle(this.facing, angleToPlayer, 9 * dt);
         this.vx = this.stepDirX * GOBLIN.archerMoveSpeed;
         this.vz = this.stepDirZ * GOBLIN.archerMoveSpeed;
