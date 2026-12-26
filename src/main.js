@@ -1,6 +1,11 @@
 import './style.css';
 import { Game } from './game/Game.js';
 
+const versionBadge = document.getElementById('version-badge');
+if (versionBadge) {
+  versionBadge.textContent = `v${__APP_VERSION__}`;
+}
+
 const dom = {
   frame: document.getElementById('game-frame'),
   canvas: document.getElementById('game-canvas'),
