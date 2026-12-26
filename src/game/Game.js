@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA, CHEST, CLASH, GOBLIN, PLAYER, WORLD } from './config.js';
+import { CAMERA, CHEST, CLASH, FORK, GOBLIN, PLAYER, WEATHER, WORLD } from './config.js';
 import { loadGothicTextures } from './textures.js';
 import { GothicAudio } from './audio.js';
 import { ForestWorld } from './world/ForestWorld.js';
@@ -186,6 +186,11 @@ export class Game {
   _startGameFlow(isContinue) {
     this.dom.titleScreen?.classList.add('dismissed');
 
+    if (isContinue) {
+      this.player.refreshLantern();
+      this._saveProgress();
+    }
+
     if (isContinue || this.seenIntro) {
       window.setTimeout(() => {
         this.controls.setEnabled(true);
@@ -232,6 +237,7 @@ export class Game {
       fireCount: this.fireCount,
       hp: Math.round(this.player.hp),
       lanternTimer: this.player.lanternTimer,
+      rainLevelsRemaining: this.rainLevelsRemaining || 0,
       boons: { ...this.player.boons },
       equipment: cloneEquipment(this.player.equipment),
       diaryEntries: this.diaryEntries,
@@ -253,6 +259,11 @@ export class Game {
 
     if (typeof saved.lanternTimer === 'number' && Number.isFinite(saved.lanternTimer)) {
       this.player.lanternTimer = Math.max(0, Math.min(PLAYER.lanternDuration, saved.lanternTimer));
+    }
+
+    if (typeof saved.rainLevelsRemaining === 'number' && Number.isFinite(saved.rainLevelsRemaining)) {
+      this.rainLevelsRemaining = Math.max(0, Math.floor(saved.rainLevelsRemaining));
+      this.world.setRaining(this.rainLevelsRemaining > 0);
     }
 
     if (saved.boons && typeof saved.boons === 'object') {
@@ -710,6 +721,15 @@ export class Game {
           this.audio.playChestOpen();
           this.effects.spawnBurst(chest.x, 0.55, chest.z, 0xffcf70, 14, 4.0, 3.0);
 
+          if (chest.isForkChest && this.levelState === 'fork') {
+            this.level += 1;
+            this.levelState = 'travel';
+            this.forwardLimitZ = -Infinity;
+            this.levelTriggerZ = Math.min(this.progressZ, chest.z) - WORLD.levelGap;
+            this.menu.updateHud(this.player);
+            this._saveProgress();
+          }
+
           const loot = chest.loot;
           if (!loot) break;
 
@@ -744,10 +764,81 @@ export class Game {
     this.levelDirector.pruneBehind(this.progressZ);
   }
 
+  _syncAtmosphere() {
+    if (!this.world || !this.scene?.fog) return;
+    this.scene.fog.color.copy(this.world.fogColor);
+    this.scene.fog.density = this.world.fogDensity;
+    this.scene.background?.copy(this.world.fogColor);
+  }
+
+  _updateLanternRefills(dt) {
+    if (this._lanternRefillToastCooldown > 0) {
+      this._lanternRefillToastCooldown = Math.max(0, this._lanternRefillToastCooldown - dt);
+    }
+    if (!this.player.alive) return;
+
+    const currentFrac = this.player.getLanternFraction();
+    if (currentFrac >= 0.98) return;
+
+    const radius = PLAYER.lanternRefillRadius;
+    let nearFire = false;
+    let sourceX = this.player.x;
+    let sourceZ = this.player.z;
+
+    for (const cb of this.levelDirector.campBonfires) {
+      if (Math.hypot(this.player.x - cb.x, this.player.z - cb.z) <= radius + cb.radius * 0.5) {
+        nearFire = true;
+        sourceX = cb.x;
+        sourceZ = cb.z;
+        break;
+      }
+    }
+
+    if (!nearFire) {
+      for (const chest of this.levelDirector.chests) {
+        if (chest.variety !== 'lantern_pole') continue;
+        if (Math.hypot(this.player.x - chest.x, this.player.z - chest.z) <= radius) {
+          nearFire = true;
+          sourceX = chest.x;
+          sourceZ = chest.z;
+          break;
+        }
+      }
+    }
+
+    if (!nearFire) return;
+
+    const wasLow = currentFrac < 0.85;
+    this.player.refreshLantern();
+
+    if (wasLow && !(this._lanternRefillToastCooldown > 0)) {
+      this._lanternRefillToastCooldown = 3.0;
+      this.effects.spawnBurst(this.player.x, 0.95, this.player.z, 0xffcb6b, 10, 3.0, 2.2);
+      this.effects.spawnBurst(sourceX, 0.9, sourceZ, 0xffa84a, 6, 2.2, 2.0);
+      this.showToast('Lantern refilled', 1.5);
+      this._saveProgress();
+    }
+  }
+
+  _rollRainForLevel() {
+    const wasRaining = this.rainLevelsRemaining > 0;
+    if (this.rainLevelsRemaining > 0) {
+      this.rainLevelsRemaining -= 1;
+    }
+    if (this.rainLevelsRemaining === 0 && Math.random() < WEATHER.rainChance) {
+      this.rainLevelsRemaining = WEATHER.rainMinLevels;
+      if (!wasRaining) {
+        this.showToast('Rain begins to fall', 1.6);
+      }
+    }
+    this.world.setRaining(this.rainLevelsRemaining > 0);
+  }
+
   _updateLevelFlow() {
     if (!this.player.alive) return;
 
     if (this.levelState === 'travel' && this.player.z <= this.levelTriggerZ) {
+      this._rollRainForLevel();
       if (this.level % WORLD.bonfireEvery === 0) {
         const fireNumber = Math.round(this.level / WORLD.bonfireEvery);
         const hasWoundedMan =
@@ -756,6 +847,10 @@ export class Game {
         this.levelState = 'rest';
         this.forwardLimitZ = -Infinity;
         this.levelDirector.maybeSpawnChest(this.level, this.player.z, this.player.z - WORLD.bonfireAhead);
+      } else if (this.level >= FORK.startLevel && Math.random() < FORK.spawnChance) {
+        this.levelDirector.spawnForkEvent(this.level, this.player.z);
+        this.levelState = 'fork';
+        this.forwardLimitZ = -Infinity;
       } else {
         const enemyCount = this.levelDirector.spawnEncounter(this.level, this.player.z);
         this.levelState = 'combat';
@@ -818,7 +913,10 @@ export class Game {
       stainScale: 0.95,
     });
 
-    if (!this.enemies.some((e) => e.alive)) {
+    if (
+      (this.levelState === 'combat' || this.levelState === 'fork') &&
+      !this.enemies.some((e) => e.alive)
+    ) {
       const clearedLevel = this.level;
       this.level += 1;
       this.levelState = 'travel';
@@ -1014,6 +1112,8 @@ export class Game {
 
     this.levelDirector.clearAll();
     this.player.reset();
+    this.rainLevelsRemaining = 0;
+    this.world.setRaining(false);
     this._puddleState.clear();
     this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
     this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
@@ -1209,6 +1309,7 @@ export class Game {
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
       this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player, lanternFrac);
+      this._syncAtmosphere();
       this.levelDirector.updateVisuals(rawDt * 0.4, this.elapsed);
       this._updateCamera(rawDt * 0.4);
       this._updateEnemyHpBars();
@@ -1219,6 +1320,7 @@ export class Game {
     // Pause combat while the player inspects a wooden chest or the Player Status UI
     if (this.pendingChestLoot || this.statusMenuOpen) {
       this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
+      this._syncAtmosphere();
       this.levelDirector.updateVisuals(rawDt, this.elapsed);
       this.effects.update(rawDt);
       this._updateCamera(rawDt);
@@ -1231,6 +1333,7 @@ export class Game {
     const moveVec = this.controls.getMoveVector();
 
     this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
+    this._syncAtmosphere();
     this.levelDirector.updateVisuals(null, this.elapsed);
 
     this.player.update(rawDt, moveVec, this.enemies, this.controls.enabled);
@@ -1281,7 +1384,7 @@ export class Game {
       } else {
         resolveEntityPair(this.player, enemy, 0.28, 0.72, moveVec);
       }
-      resolveWorldBounds(enemy, obstacles, WORLD.halfWidth);
+      resolveWorldBounds(enemy, obstacles, this.levelDirector.getWalkHalfWidthAtZ(enemy.z));
       enemy.syncTransform();
     }
 
@@ -1293,17 +1396,29 @@ export class Game {
     }
 
     const backLimitZ = this.progressZ + WORLD.backSlack;
-    resolveWorldBounds(this.player, obstacles, WORLD.halfWidth, this.forwardLimitZ, backLimitZ);
+    resolveWorldBounds(
+      this.player,
+      obstacles,
+      this.levelDirector.getWalkHalfWidthAtZ(this.player.z),
+      this.forwardLimitZ,
+      backLimitZ
+    );
 
     // Final non-overlap pass after world/obstacle clamping
     if (!canDashThrough) {
       for (const enemy of this.enemies) {
         resolveEntityPair(this.player, enemy, 0.28, 0.72, moveVec);
-        resolveWorldBounds(enemy, obstacles, WORLD.halfWidth);
+        resolveWorldBounds(enemy, obstacles, this.levelDirector.getWalkHalfWidthAtZ(enemy.z));
         enemy.syncTransform();
       }
     }
-    resolveWorldBounds(this.player, obstacles, WORLD.halfWidth, this.forwardLimitZ, backLimitZ);
+    resolveWorldBounds(
+      this.player,
+      obstacles,
+      this.levelDirector.getWalkHalfWidthAtZ(this.player.z),
+      this.forwardLimitZ,
+      backLimitZ
+    );
     this.player.syncTransform();
 
     // Track upward-only progress
@@ -1314,6 +1429,7 @@ export class Game {
     this._updateLevelFlow();
     this._updateArrows(rawDt, obstacles);
     this._updateChests(rawDt);
+    this._updateLanternRefills(rawDt);
     this._updatePuddleRipples(rawDt);
     this._updateFootsteps(rawDt, moveVec);
 
@@ -1517,6 +1633,21 @@ export class Game {
   _updatePuddleRipples(dt) {
     const puddles = this.world.getPuddles();
     if (puddles.length === 0) return;
+
+    // Ambient raindrop ripples on nearby puddles while raining
+    if (this.world.rainIntensity > 0.2 && Math.random() < dt * 7.5 * this.world.rainIntensity) {
+      const p = puddles[Math.floor(Math.random() * puddles.length)];
+      if (Math.hypot(p.x - this.player.x, p.z - this.player.z) < 15) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * p.r * 0.75;
+        this.effects.spawnPuddleRipple(
+          p.x + Math.cos(a) * r,
+          p.z + Math.sin(a) * r,
+          p.r,
+          false
+        );
+      }
+    }
 
     const entities = [this.player, ...this.enemies];
     for (const entity of entities) {

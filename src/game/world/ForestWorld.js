@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD } from '../config.js';
+import { PLAYER, WEATHER, WORLD } from '../config.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -67,17 +67,29 @@ export class ForestWorld {
     this._obstaclesDirty = true;
     this._puddlesCache = [];
     this._puddlesDirty = true;
+    this.fogBaseColor = new THREE.Color(PLAYER.lanternFogBaseColor);
+    this.fogDarkColor = new THREE.Color(PLAYER.lanternFogDarkColor);
+    this.fogColor = this.fogBaseColor.clone();
+    this.fogDensity = PLAYER.lanternFogBaseDensity;
+    this.mistBaseColor = new THREE.Color(0xffffff);
+    this.mistDarkColor = new THREE.Color(0x3b4857);
+
     this.grassUniforms = {
       uTime: { value: 0 },
       uPlayerPos: { value: new THREE.Vector3(0, 0, 0) },
       uLanternStrength: { value: 1.0 },
-      uFogColor: { value: new THREE.Color('#242d34') },
-      uFogDensity: { value: 0.026 },
+      uAmbientScale: { value: 1.0 },
+      uFogColor: { value: this.fogBaseColor.clone() },
+      uFogDensity: { value: PLAYER.lanternFogBaseDensity },
     };
+
+    this.raining = false;
+    this.rainIntensity = 0;
 
     this._initSharedAssets();
     this._initLighting();
     this._initMist();
+    this._initRain();
   }
 
   _initSharedAssets() {
@@ -137,6 +149,7 @@ export class ForestWorld {
       fragmentShader: /* glsl */ `
         uniform vec3 uPlayerPos;
         uniform float uLanternStrength;
+        uniform float uAmbientScale;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
 
@@ -151,7 +164,7 @@ export class ForestWorld {
           vec3 tipB = vec3(0.20, 0.28, 0.13);
           vec3 tipColor = mix(tipA, tipB, vTint);
 
-          vec3 col = mix(rootColor, tipColor, smoothstep(0.0, 0.95, vUv.y));
+          vec3 col = mix(rootColor, tipColor, smoothstep(0.0, 0.95, vUv.y)) * uAmbientScale;
 
           // Subtle warm lantern highlight around the knight
           float distToPlayer = length(vWorldPos.xz - uPlayerPos.xz);
@@ -217,8 +230,8 @@ export class ForestWorld {
   }
 
   _initLighting() {
-    const hemi = new THREE.HemisphereLight(0x9fb5cc, 0x2c2922, 1.35);
-    this.group.add(hemi);
+    this.hemi = new THREE.HemisphereLight(0x9fb5cc, 0x2c2922, 1.35);
+    this.group.add(this.hemi);
 
     this.moonLight = new THREE.DirectionalLight(0xb2c8e3, 1.75);
     this.moonLight.position.set(7, 16, 6);
@@ -244,14 +257,14 @@ export class ForestWorld {
   _initMist() {
     const mistTex = createMistTexture();
     const mistGeo = new THREE.PlaneGeometry(13.5, 7.2);
-    const mistMat = new THREE.MeshBasicMaterial({
+    this.mistMat = new THREE.MeshBasicMaterial({
       map: mistTex,
       transparent: true,
       opacity: 0.27,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const lowMistMat = new THREE.MeshBasicMaterial({
+    this.lowMistMat = new THREE.MeshBasicMaterial({
       map: mistTex,
       transparent: true,
       opacity: 0.21,
@@ -262,7 +275,7 @@ export class ForestWorld {
     this.mistPlanes = [];
     for (let i = 0; i < 22; i++) {
       const isLow = i % 2 === 0;
-      const mesh = new THREE.Mesh(mistGeo, isLow ? lowMistMat : mistMat);
+      const mesh = new THREE.Mesh(mistGeo, isLow ? this.lowMistMat : this.mistMat);
       mesh.rotation.x = -Math.PI * 0.5;
       const scale = isLow ? 0.85 + (i % 3) * 0.18 : 1.05 + (i % 4) * 0.14;
       mesh.scale.set(scale, scale * 0.9, 1);
@@ -278,6 +291,40 @@ export class ForestWorld {
         phase: i * 0.9,
       });
     }
+  }
+
+  _initRain() {
+    const count = WEATHER.rainDropCount;
+    const positions = new Float32Array(count * 6);
+    this._rainDrops = [];
+    for (let i = 0; i < count; i++) {
+      const drop = {
+        rx: (Math.random() - 0.5) * 24,
+        y: Math.random() * 13,
+        rz: (Math.random() - 0.5) * 26,
+        speed: 17 + Math.random() * 7,
+        len: 0.72 + Math.random() * 0.45,
+      };
+      this._rainDrops.push(drop);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.rainMat = new THREE.LineBasicMaterial({
+      color: 0xaec6d8,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.rainLines = new THREE.LineSegments(geo, this.rainMat);
+    this.rainLines.frustumCulled = false;
+    this.rainLines.visible = false;
+    this.group.add(this.rainLines);
+    this._rainPositions = positions;
+  }
+
+  setRaining(active) {
+    this.raining = Boolean(active);
   }
 
   reset(seed = Math.floor(Math.random() * 0xffffffff)) {
@@ -552,6 +599,7 @@ export class ForestWorld {
       disposables,
       obstacles,
       puddles,
+      treeTransforms,
       treeMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
       rockMesh: rockInst,
     };
@@ -596,6 +644,148 @@ export class ForestWorld {
     if (changed) {
       this._obstaclesDirty = true;
     }
+  }
+
+  carveSideWall(zStart, zEnd, newHalfWidth) {
+    const minZ = Math.min(zStart, zEnd);
+    const maxZ = Math.max(zStart, zEnd);
+    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    let changed = false;
+
+    for (const chunk of this.chunks.values()) {
+      const transforms = chunk.treeTransforms;
+      if (!transforms) continue;
+      let touchedMesh = false;
+      for (let i = 0; i < transforms.length; i++) {
+        const t = transforms[i];
+        if (t.z < minZ || t.z > maxZ) continue;
+        if (Math.abs(t.x) < newHalfWidth + 0.45) {
+          for (const inst of chunk.treeMeshes) {
+            inst.setMatrixAt(i, zeroMat);
+          }
+          touchedMesh = true;
+        }
+      }
+      if (touchedMesh) {
+        for (const inst of chunk.treeMeshes) {
+          inst.instanceMatrix.needsUpdate = true;
+        }
+      }
+      for (let i = chunk.obstacles.length - 1; i >= 0; i--) {
+        const obs = chunk.obstacles[i];
+        if (obs.z >= minZ && obs.z <= maxZ && Math.abs(obs.x) < newHalfWidth + 0.45) {
+          chunk.obstacles.splice(i, 1);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      this._obstaclesDirty = true;
+    }
+  }
+
+  buildTreeWall(centerX, zStart, zEnd, extraHalfWidth = 0, taperLength = 3.0) {
+    const minZ = Math.min(zStart, zEnd);
+    const maxZ = Math.max(zStart, zEnd);
+    const length = Math.max(1, maxZ - minZ);
+    const group = new THREE.Group();
+    const obstacles = [];
+    const trees = [];
+
+    const rng = mulberry32((this.seed ^ Math.imul(Math.round(minZ * 10), 0x85ebca6b)) >>> 0);
+    const rows = Math.max(6, Math.ceil(length / 1.15));
+
+    // Central dense double-row pine wall dividing left and right lanes
+    for (let i = 0; i <= rows; i++) {
+      const baseZ = minZ + (i / rows) * length;
+      for (const side of [-1, 1]) {
+        const jitterX = (rng() - 0.5) * 0.24;
+        const x = centerX + side * (0.36 + rng() * 0.16) + jitterX;
+        const z = baseZ + (rng() - 0.5) * 0.28;
+        const scale = 0.88 + rng() * 0.34;
+        const rotY = rng() * Math.PI * 2;
+        const tint = 0.68 + rng() * 0.28;
+        trees.push({ x, z, scale, rotY, tint });
+        obstacles.push({ x, z, radius: 0.44 * scale, kind: 'tree' });
+      }
+    }
+
+    // If widening the fork area, carve the inner side boundary trees and place shifted outer borders
+    const wideMinZ = minZ - (extraHalfWidth > 0 ? taperLength : 0);
+    const wideMaxZ = maxZ + (extraHalfWidth > 0 ? taperLength : 0);
+    if (extraHalfWidth > 0) {
+      const wideHalfW = WORLD.halfWidth + extraHalfWidth;
+      this.carveSideWall(wideMinZ, wideMaxZ, wideHalfW);
+
+      const outerLen = wideMaxZ - wideMinZ;
+      const outerRows = Math.max(10, Math.ceil(outerLen / 1.1));
+      for (let i = 0; i <= outerRows; i++) {
+        const z = wideMinZ + (i / outerRows) * outerLen;
+        let edgeOffset = extraHalfWidth;
+        if (z < minZ) {
+          edgeOffset *= Math.max(0, 1 - (minZ - z) / taperLength);
+        } else if (z > maxZ) {
+          edgeOffset *= Math.max(0, 1 - (z - maxZ) / taperLength);
+        }
+        const edgeX = WORLD.halfWidth + edgeOffset;
+        for (const side of [-1, 1]) {
+          const x = side * (edgeX + 0.45 + rng() * 0.55);
+          const scale = 0.92 + rng() * 0.38;
+          trees.push({ x, z: z + (rng() - 0.5) * 0.25, scale, rotY: rng() * Math.PI * 2, tint: 0.68 + rng() * 0.3 });
+        }
+      }
+    }
+
+    const count = trees.length;
+    const trunkInst = new THREE.InstancedMesh(this.trunkGeo, this.trunkMat, count);
+    const cone1Inst = new THREE.InstancedMesh(this.cone1Geo, this.foliageMat, count);
+    const cone2Inst = new THREE.InstancedMesh(this.cone2Geo, this.foliageMat, count);
+    const cone3Inst = new THREE.InstancedMesh(this.cone3Geo, this.foliageMat, count);
+
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+
+    trees.forEach((t, i) => {
+      dummy.position.set(t.x, 0, t.z);
+      dummy.rotation.set(0, t.rotY, 0);
+      dummy.scale.setScalar(t.scale);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+      cone1Inst.setMatrixAt(i, dummy.matrix);
+      cone2Inst.setMatrixAt(i, dummy.matrix);
+      cone3Inst.setMatrixAt(i, dummy.matrix);
+
+      color.setRGB(t.tint * 0.88, t.tint, t.tint * 0.9);
+      cone1Inst.setColorAt(i, color);
+      cone2Inst.setColorAt(i, color);
+      cone3Inst.setColorAt(i, color);
+    });
+
+    for (const inst of [trunkInst, cone1Inst, cone2Inst, cone3Inst]) {
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      group.add(inst);
+    }
+
+    return {
+      group,
+      obstacles,
+      zStart: maxZ,
+      zEnd: minZ,
+      wideMinZ,
+      wideMaxZ,
+      extraHalfWidth,
+      taperLength,
+      dispose() {
+        trunkInst.dispose();
+        cone1Inst.dispose();
+        cone2Inst.dispose();
+        cone3Inst.dispose();
+      },
+    };
   }
 
   getObstacles() {
@@ -657,11 +847,59 @@ export class ForestWorld {
     this.grassUniforms.uTime.value = time;
 
     const frac = Math.max(0, Math.min(1, lanternFraction));
+    const vis = Math.pow(frac, 0.72);
     const lowSputter = frac > 0 && frac < 0.25 ? 0.14 * Math.sin(time * 27) : 0;
     const flicker = frac > 0 ? 1 + 0.055 * Math.sin(time * 9.5) + lowSputter : 0;
     const strength = Math.max(0, Math.pow(frac, 0.75) * flicker);
 
+    // Smoothly fade rain in/out
+    const targetRain = this.raining ? 1 : 0;
+    this.rainIntensity += (targetRain - this.rainIntensity) * Math.min(1, dt * 1.4);
+
+    // Lower lantern shrinks view distance and darkens surroundings (never pitch black)
+    this.fogColor.copy(this.fogDarkColor).lerp(this.fogBaseColor, vis);
+    this.fogDensity =
+      PLAYER.lanternFogDarkDensity +
+      (PLAYER.lanternFogBaseDensity - PLAYER.lanternFogDarkDensity) * vis +
+      0.004 * this.rainIntensity;
+    this.grassUniforms.uFogColor.value.copy(this.fogColor);
+    this.grassUniforms.uFogDensity.value = this.fogDensity;
+    this.grassUniforms.uAmbientScale.value = 0.28 + 0.72 * vis;
     this.grassUniforms.uLanternStrength.value = strength;
+
+    this.hemi.intensity = 0.34 + 1.01 * vis;
+    this.moonLight.intensity = 0.46 + 1.29 * vis;
+    this.mistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, vis);
+    this.lowMistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, vis);
+
+    if (this.rainLines) {
+      const showRain = this.rainIntensity > 0.01;
+      this.rainLines.visible = showRain;
+      if (showRain) {
+        this.rainMat.opacity = 0.34 * this.rainIntensity;
+        const pos = this._rainPositions;
+        const drops = this._rainDrops;
+        for (let i = 0; i < drops.length; i++) {
+          const d = drops[i];
+          d.y -= d.speed * dt;
+          if (d.y < 0) {
+            d.y = 12 + Math.random() * 2;
+            d.rx = (Math.random() - 0.5) * 24;
+            d.rz = (Math.random() - 0.5) * 26;
+          }
+          const x = focusX + d.rx;
+          const z = focusZ + d.rz;
+          const idx = i * 6;
+          pos[idx] = x;
+          pos[idx + 1] = d.y;
+          pos[idx + 2] = z;
+          pos[idx + 3] = x - 0.14 * d.len;
+          pos[idx + 4] = d.y - d.len;
+          pos[idx + 5] = z + 0.06 * d.len;
+        }
+        this.rainLines.geometry.attributes.position.needsUpdate = true;
+      }
+    }
 
     if (playerPos) {
       this.grassUniforms.uPlayerPos.value.set(playerPos.x, 0, playerPos.z);

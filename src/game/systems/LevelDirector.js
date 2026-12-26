@@ -1,4 +1,4 @@
-import { CHEST, GOBLIN, rollChestLoot, WORLD } from '../config.js';
+import { CHEST, FORK, GOBLIN, rollChestLoot, WORLD } from '../config.js';
 import { Bonfire } from '../world/Bonfire.js';
 import { CampBonfire } from '../world/CampBonfire.js';
 import { Chest } from '../world/Chest.js';
@@ -16,6 +16,7 @@ export class LevelDirector {
     this.bonfires = [];
     this.campBonfires = [];
     this.chests = [];
+    this.forkDividers = [];
     this.activeBonfire = null;
   }
 
@@ -96,6 +97,75 @@ export class LevelDirector {
     }
 
     return enemyCount;
+  }
+
+  _pickGoblinVariant(level) {
+    if (level >= GOBLIN.archerStartLevel && Math.random() < GOBLIN.archerSpawnChance) {
+      return 'archer';
+    }
+    if (level >= GOBLIN.armoredStartLevel && Math.random() < GOBLIN.armoredSpawnChance) {
+      return 'armored';
+    }
+    if (level >= GOBLIN.redStartLevel && Math.random() < GOBLIN.redSpawnChance) {
+      return 'red';
+    }
+    return 'normal';
+  }
+
+  spawnForkEvent(level, playerZ) {
+    const zStart = playerZ - FORK.spawnAhead;
+    const zEnd = zStart - FORK.dividerLength;
+    const midZ = (zStart + zEnd) * 0.5;
+
+    // Randomly pick which side gets the goblin camp vs the safe guaranteed chest
+    const campOnLeft = Math.random() < 0.5;
+    const campX = campOnLeft ? -FORK.laneCenterX : FORK.laneCenterX;
+    const chestX = campOnLeft ? FORK.laneCenterX : -FORK.laneCenterX;
+
+    // Clear both lanes and the fork entrances so procedural trees/rocks never plug either road
+    for (const zSample of [zStart + 0.8, zStart - 1.8, midZ, zEnd + 1.8, zEnd - 0.8]) {
+      this.world.clearArea(campX, zSample, 2.5);
+      this.world.clearArea(chestX, zSample, 2.5);
+    }
+    this.world.clearArea(0, zStart + 1.4, 2.2);
+    this.world.clearArea(0, zEnd - 1.4, 2.2);
+
+    // Dense central tree wall + widened outer forest walls for roomy left and right paths
+    const divider = this.world.buildTreeWall(0, zStart, zEnd, FORK.extraHalfWidth, FORK.taperLength);
+    this.scene.add(divider.group);
+    this.forkDividers.push(divider);
+
+    // Branch 1: Goblin camp with a red campfire and guards
+    const campFire = new CampBonfire(this.textures, campX, midZ);
+    this.scene.add(campFire.group);
+    this.campBonfires.push(campFire);
+
+    for (const g of this.goblinPool) {
+      g.alive = false;
+      g.model.root.visible = false;
+    }
+
+    const enemyCount =
+      FORK.campMinEnemies +
+      Math.floor(Math.random() * (FORK.campMaxEnemies - FORK.campMinEnemies + 1));
+
+    this.enemies = Array.from({ length: enemyCount }, (_, idx) => {
+      const g = this.getOrCreateGoblin(idx);
+      const angle = (idx / enemyCount) * Math.PI * 2 + 0.4;
+      const gx = campX + Math.cos(angle) * 1.45;
+      const gz = midZ + Math.sin(angle) * 1.55;
+      g.reset(gx, gz, this._pickGoblinVariant(level));
+      return g;
+    });
+
+    // Branch 2: Safe guaranteed chest with a glowing lantern pole and zero enemies
+    const loot = rollChestLoot(level);
+    const chest = new Chest(this.textures, chestX, midZ, loot, 'lantern_pole');
+    chest.isForkChest = true;
+    this.scene.add(chest.group);
+    this.chests.push(chest);
+
+    return { campSide: campOnLeft ? 'left' : 'right', enemyCount, chest, divider, zEnd };
   }
 
   spawnBonfire(playerZ, hasWoundedMan) {
@@ -197,12 +267,37 @@ export class LevelDirector {
     }
   }
 
+  getWalkHalfWidthAtZ(z) {
+    let halfW = WORLD.halfWidth;
+    for (const d of this.forkDividers) {
+      if (!d.extraHalfWidth) continue;
+      if (z < d.wideMinZ || z > d.wideMaxZ) continue;
+      let offset = d.extraHalfWidth;
+      if (z < d.zEnd) {
+        offset *= Math.max(0, 1 - (d.zEnd - z) / d.taperLength);
+      } else if (z > d.zStart) {
+        offset *= Math.max(0, 1 - (z - d.zStart) / d.taperLength);
+      }
+      halfW = Math.max(halfW, WORLD.halfWidth + offset);
+    }
+    return halfW;
+  }
+
   getObstacles() {
     const worldObs = this.world.getObstacles();
-    if (this.bonfires.length === 0 && this.campBonfires.length === 0 && this.chests.length === 0) {
+    if (
+      this.bonfires.length === 0 &&
+      this.campBonfires.length === 0 &&
+      this.chests.length === 0 &&
+      this.forkDividers.length === 0
+    ) {
       return worldObs;
     }
-    return [...worldObs, ...this.bonfires, ...this.campBonfires, ...this.chests];
+    const dividerObs = [];
+    for (const d of this.forkDividers) {
+      for (const o of d.obstacles) dividerObs.push(o);
+    }
+    return [...worldObs, ...dividerObs, ...this.bonfires, ...this.campBonfires, ...this.chests];
   }
 
   updateVisuals(dt, elapsed) {
@@ -234,6 +329,14 @@ export class LevelDirector {
         this.campBonfires.splice(i, 1);
       }
     }
+    for (let i = this.forkDividers.length - 1; i >= 0; i--) {
+      const boundZ = this.forkDividers[i].wideMinZ ?? this.forkDividers[i].zEnd;
+      if (boundZ > progressZ + maxDist) {
+        this.scene.remove(this.forkDividers[i].group);
+        this.forkDividers[i].dispose();
+        this.forkDividers.splice(i, 1);
+      }
+    }
   }
 
   clearAll() {
@@ -260,5 +363,11 @@ export class LevelDirector {
       c.dispose();
     }
     this.chests = [];
+
+    for (const d of this.forkDividers) {
+      this.scene.remove(d.group);
+      d.dispose();
+    }
+    this.forkDividers = [];
   }
 }

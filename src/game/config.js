@@ -59,8 +59,13 @@ export const PLAYER = {
   energyRegenDelay: 0.78, // Pause after dash before energy begins restoring
   energyRegenRate: 38, // Energy restored per second
 
-  // Hip lantern light duration (seconds)
+  // Hip lantern light duration (seconds) & fire-source refill radius
   lanternDuration: 60,
+  lanternRefillRadius: 2.6,
+  lanternFogBaseDensity: 0.026,
+  lanternFogDarkDensity: 0.044,
+  lanternFogBaseColor: '#242d34',
+  lanternFogDarkColor: '#0e1319',
 };
 
 export const GOBLIN = {
@@ -550,4 +555,22 @@ export const INPUT = {
   swipeMaxDurationMs: 200,
   swipeInstantWindowMs: 150,
   swipeMinVelocity: 560, // px/sec
+};
+
+export const FORK = {
+  startLevel: 3, // Don't trigger during the opening tutorial levels
+  spawnChance: 0.14, // Low chance to replace a normal encounter with a forked road
+  spawnAhead: 17.5, // South edge of the divider ahead of the player (off-screen)
+  dividerLength: 10.5, // Length of the dense tree wall separating left & right paths
+  extraHalfWidth: 2.2, // Widen trail edges on both sides so forked lanes feel roomy
+  taperLength: 3.0, // Smooth widening ramp before/after the divider
+  laneCenterX: 4.5, // Left lane at -4.5, right lane at +4.5 (widened halfWidth = 8.4)
+  campMinEnemies: 2,
+  campMaxEnemies: 4,
+};
+
+export const WEATHER = {
+  rainChance: 0.15, // 15% chance for rain to start when entering a new level
+  rainMinLevels: 4, // Keep rain active for at least 4 levels once started
+  rainDropCount: 160, // Falling rain streaks around the camera/player
 };
