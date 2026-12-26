@@ -271,11 +271,17 @@ export class Game {
         ? Math.max(0, Math.floor(saved.fireCount))
         : this.diaryEntries.length;
     this.fireCount = savedFireCount;
-    this.level = this.fireCount > 0 ? this.fireCount * WORLD.bonfireEvery : 1;
+    this.level = this.fireCount > 0 ? this.fireCount * WORLD.bonfireEvery + 1 : 1;
+    this.levelState = 'travel';
+    this.levelTriggerZ = WORLD.firstTriggerZ;
     this.player.hp =
       this.fireCount > 0
         ? this.player.maxHp
         : Math.max(1, Math.min(this.player.maxHp, saved.hp));
+
+    if (this.fireCount > 0) {
+      this.levelDirector.spawnReviveBonfire(1.6, 1.2);
+    }
 
     this.seenFirstBonfire = this.seenFirstBonfire || Boolean(saved.seenFirstBonfire);
     this.seenSecondBonfire = this.seenSecondBonfire || Boolean(saved.seenSecondBonfire);
