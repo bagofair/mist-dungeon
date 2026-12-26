@@ -94,6 +94,10 @@ export const GOBLIN = {
   // After level 10 (level 11 onwards), encounters can spawn up to 5 enemies
   largePackStartLevel: 11,
   largePackMaxEnemies: 5,
+  // After level 20 (level 21 onwards), encounters spawn between 3 and 6 enemies
+  latePackStartLevel: 21,
+  latePackMinEnemies: 3,
+  latePackMaxEnemies: 6,
 
   // Red Goblin variant (spawns from level 5 onwards)
   redStartLevel: 5,
@@ -111,8 +115,8 @@ export const GOBLIN = {
   armoredDeflectRecoilPlayer: 7.5,
   armoredDeflectRecoilGoblin: 6.8,
 
-  // Goblin Archer variant (spawns from level 20 onwards)
-  archerStartLevel: 20,
+  // Goblin Archer variant (spawns from level 11 onwards)
+  archerStartLevel: 11,
   archerSpawnChance: 0.25,
   archerMaxHp: 110,
   archerMoveSpeed: 2.6,

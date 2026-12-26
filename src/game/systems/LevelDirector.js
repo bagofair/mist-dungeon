@@ -31,12 +31,16 @@ export class LevelDirector {
   }
 
   spawnEncounter(level, playerZ) {
-    const enemyCount =
-      level >= GOBLIN.largePackStartLevel
-        ? 1 + Math.floor(Math.random() * GOBLIN.largePackMaxEnemies)
-        : Math.random() < GOBLIN.doubleSpawnChance
-          ? 2
-          : 1;
+    let enemyCount;
+    if (level >= GOBLIN.latePackStartLevel) {
+      enemyCount =
+        GOBLIN.latePackMinEnemies +
+        Math.floor(Math.random() * (GOBLIN.latePackMaxEnemies - GOBLIN.latePackMinEnemies + 1));
+    } else if (level >= GOBLIN.largePackStartLevel) {
+      enemyCount = 1 + Math.floor(Math.random() * GOBLIN.largePackMaxEnemies);
+    } else {
+      enemyCount = Math.random() < GOBLIN.doubleSpawnChance ? 2 : 1;
+    }
     const baseZ = playerZ - WORLD.encounterSpawnAhead;
     const maxSpreadX = WORLD.halfWidth - 1.5;
 
