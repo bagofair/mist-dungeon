@@ -111,8 +111,8 @@ export const GOBLIN = {
   armoredDeflectRecoilPlayer: 7.5,
   armoredDeflectRecoilGoblin: 6.8,
 
-  // Goblin Archer variant (spawns after level 20 onwards)
-  archerStartLevel: 21,
+  // Goblin Archer variant (spawns from level 20 onwards)
+  archerStartLevel: 20,
   archerSpawnChance: 0.25,
   archerMaxHp: 110,
   archerMoveSpeed: 2.6,
