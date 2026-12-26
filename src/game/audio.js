@@ -2,19 +2,19 @@ const BASE = import.meta.env.BASE_URL;
 const VERSION_QS = typeof __APP_VERSION__ !== 'undefined' ? `?v=${encodeURIComponent(__APP_VERSION__)}` : '';
 
 const SFX_PATHS = {
-  swing1: `${BASE}audio/swing_1.mp3${VERSION_QS}`,
-  swing2: `${BASE}audio/swing_2.mp3${VERSION_QS}`,
-  hit: `${BASE}audio/hit.mp3${VERSION_QS}`,
-  clash: `${BASE}audio/clash.mp3${VERSION_QS}`,
-  goblinLaugh: `${BASE}audio/goblin_laugh.mp3${VERSION_QS}`,
-  goblinDeath1: `${BASE}audio/goblin_death_1.mp3${VERSION_QS}`,
-  goblinDeath2: `${BASE}audio/goblin_death_2.mp3${VERSION_QS}`,
-  ouch: `${BASE}audio/ouch.mp3${VERSION_QS}`,
-  walk: `${BASE}audio/walk.mp3${VERSION_QS}`,
-  walkWet: `${BASE}audio/walk_wet.mp3${VERSION_QS}`,
+  swing1: `${BASE}audio/swing_1.m4a${VERSION_QS}`,
+  swing2: `${BASE}audio/swing_2.m4a${VERSION_QS}`,
+  hit: `${BASE}audio/hit.m4a${VERSION_QS}`,
+  clash: `${BASE}audio/clash.m4a${VERSION_QS}`,
+  goblinLaugh: `${BASE}audio/goblin_laugh.m4a${VERSION_QS}`,
+  goblinDeath1: `${BASE}audio/goblin_death_1.m4a${VERSION_QS}`,
+  goblinDeath2: `${BASE}audio/goblin_death_2.m4a${VERSION_QS}`,
+  ouch: `${BASE}audio/ouch.m4a${VERSION_QS}`,
+  walk: `${BASE}audio/walk.m4a${VERSION_QS}`,
+  walkWet: `${BASE}audio/walk_wet.m4a${VERSION_QS}`,
 };
 
-// Web Audio SFX player with MP3 asset support and procedural gothic synth fallback.
+// Web Audio SFX player with M4A (AAC) asset support and procedural gothic synth fallback.
 export class GothicAudio {
   constructor() {
     this.ctx = null;

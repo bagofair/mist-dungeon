@@ -83,9 +83,12 @@
 ---
 
 ## 8. Key Files & Commands
+- **Architecture Map:** See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the full folder tree, Mermaid dependency graph, runtime loop, and asset map.
 - `src/game/config.js` — All tunable gameplay, camera, world, enemy, and input constants.
-- `src/game/Game.js` — Main loop, level flow, dialogues, bonfire/boon/diary menus.
+- `src/game/Game.js` — Lean orchestrator: renderer, main loop, physics/collision pass, combat event wiring.
+- `src/game/data/` — `boons.js` (`BOON_POOL`, diary builders), `dialogues.js` (`DIALOGUES`), `equipment.js` (cloning/sanitization).
+- `src/game/ui/` — `DialogueController.js` (typewriter dialogue) & `MenuController.js` (HUD, toast, bonfire/boon, diary, status, chest modal).
+- `src/game/systems/` — `LevelDirector.js` (spawning, pooling, pruning), `Collision.js`, `Combat.js`, `Effects.js`.
 - `src/game/world/ForestWorld.js` & `Bonfire.js` — Procedural forest, grass shader, lighting, mist, blue bonfire.
 - `src/game/entities/Player.js` & `Goblin.js` — Player & enemy state machines.
-- `src/game/systems/` — `Collision.js`, `Combat.js`, `Effects.js`.
 - **Commands:** `npm run dev` (local server on `:5173`), `npm run build` (production bundle in `dist/`).
