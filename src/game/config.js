@@ -110,6 +110,23 @@ export const GOBLIN = {
   armoredDeflectChance: 0.35,
   armoredDeflectRecoilPlayer: 7.5,
   armoredDeflectRecoilGoblin: 6.8,
+
+  // Goblin Archer variant (spawns after level 20 onwards)
+  archerStartLevel: 21,
+  archerSpawnChance: 0.25,
+  archerMaxHp: 110,
+  archerMoveSpeed: 2.6,
+  archerAggroRadius: 9.0,
+  archerMinRange: 3.4,
+  archerActionDelayMin: 0.55,
+  archerActionDelayMax: 1.45,
+  archerWindupDuration: 1.0,
+  archerStepDurationMin: 0.45,
+  archerStepDurationMax: 0.85,
+  archerArrowSpeed: 10.5,
+  archerArrowDamage: 16,
+  archerArrowRadius: 0.14,
+  archerArrowMaxDist: 16.0,
 };
 
 export const CLASH = {

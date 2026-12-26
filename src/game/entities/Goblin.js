@@ -14,6 +14,8 @@ export const GoblinState = {
   RECOVER: 'recover',
   STAGGER: 'stagger',
   STUNNED: 'stunned',
+  ARCHER_WINDUP: 'archer_windup',
+  ARCHER_STEP: 'archer_step',
   DEAD: 'dead',
 };
 
@@ -21,6 +23,20 @@ function randomAttackDelay() {
   return (
     GOBLIN.attackDelayMin +
     Math.random() * (GOBLIN.attackDelayMax - GOBLIN.attackDelayMin)
+  );
+}
+
+function randomArcherDelay() {
+  return (
+    GOBLIN.archerActionDelayMin +
+    Math.random() * (GOBLIN.archerActionDelayMax - GOBLIN.archerActionDelayMin)
+  );
+}
+
+function randomArcherStepDuration() {
+  return (
+    GOBLIN.archerStepDurationMin +
+    Math.random() * (GOBLIN.archerStepDurationMax - GOBLIN.archerStepDurationMin)
   );
 }
 
@@ -51,6 +67,8 @@ export class Goblin extends Entity {
     this.strikeSide = 1;
     this.evadeDirX = 0;
     this.evadeDirZ = 1;
+    this.stepDirX = 0;
+    this.stepDirZ = 1;
     this.clashCount = 0;
     this.clashStunThreshold = randomClashThreshold();
     this.idleLookTimer = 1.6;
@@ -59,12 +77,14 @@ export class Goblin extends Entity {
 
     this.onAggro = null;
     this.onAttackHitFrame = null;
+    this.onShootArrow = null;
   }
 
   reset(x = GOBLIN.spawnX, z = GOBLIN.spawnZ, variant = 'normal') {
     this.variant = variant;
     const isRed = variant === 'red';
     const isArmored = variant === 'armored';
+    const isArcher = variant === 'archer';
     const isCrimson = isRed || isArmored;
 
     this.x = x;
@@ -73,12 +93,18 @@ export class Goblin extends Entity {
     this.vz = 0;
     this.knockX = 0;
     this.knockZ = 0;
-    this.maxHp = isArmored ? GOBLIN.armoredMaxHp : isRed ? GOBLIN.redMaxHp : GOBLIN.maxHp;
+    this.maxHp = isArmored
+      ? GOBLIN.armoredMaxHp
+      : isRed
+        ? GOBLIN.redMaxHp
+        : isArcher
+          ? GOBLIN.archerMaxHp
+          : GOBLIN.maxHp;
     this.hp = this.maxHp;
     this.alive = true;
     this.state = GoblinState.IDLE;
     this.stateTimer = 0;
-    this.attackDelayTimer = randomAttackDelay() * 0.5;
+    this.attackDelayTimer = isArcher ? randomArcherDelay() * 0.5 : randomAttackDelay() * 0.5;
     this.leapCooldown = 0.5;
     this.aggroed = false;
     this.hunting = false;
@@ -90,17 +116,19 @@ export class Goblin extends Entity {
     this.facing = 0;
     this.shieldBlockTimer = 0;
 
-    // Visual distinction: Red Goblin is unarmored crimson; Armored Goblin wears chest armor, helm & shield
+    // Visual distinction: Red (unarmored crimson), Armored (armor + shield), Archer (bow + quiver)
     this.model.setArmored(isArmored);
-    this.model.root.scale.setScalar(isArmored ? 1.12 : isRed ? 1.06 : 1.0);
-    this.model.originalColors[0].setHex(isCrimson ? 0xb8362a : 0xb6cc78);
+    this.model.setArcher(isArcher);
+    this.model.setArrowNocked(false, 0);
+    this.model.root.scale.setScalar(isArmored ? 1.12 : isRed ? 1.06 : isArcher ? 0.96 : 1.0);
+    this.model.originalColors[0].setHex(isCrimson ? 0xb8362a : isArcher ? 0x7d9e58 : 0xb6cc78);
     this.model.flashableMaterials[0].color.copy(this.model.originalColors[0]);
 
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
     this.model.leftArmPivot.rotation.set(0, 0, 0);
     this.model.weaponPivot.rotation.set(0, 0, 0);
-    this.model.eyeMat.color.setHex(isCrimson ? 0xff4524 : 0xffa62b);
+    this.model.eyeMat.color.setHex(isCrimson ? 0xff4524 : isArcher ? 0xd9ff42 : 0xffa62b);
     this.model.hpFill.scale.x = 1;
     this.model.hpBarGroup.visible = true;
     this.model.root.visible = true;
@@ -172,6 +200,7 @@ export class Goblin extends Entity {
 
   damage(amount, isCrit = false) {
     const killed = super.damage(amount);
+    this.model.setArrowNocked(false, 0);
     if (!this.alive) {
       this.state = GoblinState.DEAD;
       this.stateTimer = 0;
@@ -182,7 +211,7 @@ export class Goblin extends Entity {
         this.aggroed = true;
         this.onAggro?.(this);
       }
-      // Do not overwrite an active 1s STUNNED state; only crits interrupt attack commits
+      // Do not overwrite an active 1s STUNNED state; only crits interrupt melee attack commits
       const inAttackCommit =
         this.state === GoblinState.WINDUP ||
         this.state === GoblinState.STRIKE ||
@@ -236,12 +265,17 @@ export class Goblin extends Entity {
       this.state = GoblinState.IDLE;
       this.aggroed = false;
       this.hunting = false;
+      this.model.setArrowNocked(false, 0);
     }
 
     switch (this.state) {
       case GoblinState.IDLE: {
         this.model.eyeMat.color.setHex(
-          this.variant === 'red' || this.variant === 'armored' ? 0xff4524 : 0xffa62b
+          this.variant === 'red' || this.variant === 'armored'
+            ? 0xff4524
+            : this.variant === 'archer'
+              ? 0xd9ff42
+              : 0xffa62b
         );
 
         this.idleLookTimer -= dt;
@@ -251,9 +285,11 @@ export class Goblin extends Entity {
         }
         this.facing = lerpAngle(this.facing, this.idleTargetFacing, 2.5 * dt);
 
+        const aggroDist =
+          this.variant === 'archer' ? GOBLIN.archerAggroRadius : GOBLIN.aggroRadius;
         if (
           player.alive &&
-          dist <= GOBLIN.aggroRadius &&
+          dist <= aggroDist &&
           hasLineOfSight(this.x, this.z, player.x, player.z, obstacles)
         ) {
           this.aggroed = true;
@@ -266,13 +302,64 @@ export class Goblin extends Entity {
 
       case GoblinState.CHASE: {
         this.model.eyeMat.color.setHex(
-          this.variant === 'red' || this.variant === 'armored' ? 0xff3b24 : 0xff6b24
+          this.variant === 'red' || this.variant === 'armored'
+            ? 0xff3b24
+            : this.variant === 'archer'
+              ? 0xd9ff42
+              : 0xff6b24
         );
         this.facing = lerpAngle(this.facing, angleToPlayer, 11 * dt);
 
-        if (!this.hunting && dist > GOBLIN.leashRadius) {
+        if (!this.hunting && dist > GOBLIN.leashRadius + (this.variant === 'archer' ? 3.0 : 0)) {
           this.aggroed = false;
           this.state = GoblinState.IDLE;
+          break;
+        }
+
+        // Goblin Archer: stationary ranged AI; chooses shoot, walk sideways, or walk away after randomized delay
+        if (this.variant === 'archer') {
+          if (this.attackDelayTimer <= 0) {
+            const hasLos = hasLineOfSight(this.x, this.z, player.x, player.z, obstacles);
+            const roll = Math.random();
+            const pickSideways = () => {
+              const sideSign = Math.random() < 0.5 ? 1 : -1;
+              this.stepDirX = -dirZ * sideSign;
+              this.stepDirZ = dirX * sideSign;
+              this.state = GoblinState.ARCHER_STEP;
+              this.stateTimer = randomArcherStepDuration();
+            };
+            const pickAway = () => {
+              this.stepDirX = -dirX;
+              this.stepDirZ = -dirZ;
+              this.state = GoblinState.ARCHER_STEP;
+              this.stateTimer = randomArcherStepDuration();
+            };
+
+            if (!hasLos) {
+              if (roll < 0.75) pickSideways();
+              else pickAway();
+            } else if (dist < GOBLIN.archerMinRange) {
+              if (roll < 0.45) pickAway();
+              else if (roll < 0.75) pickSideways();
+              else {
+                this.state = GoblinState.ARCHER_WINDUP;
+                this.stateTimer = GOBLIN.archerWindupDuration;
+                this.facing = angleToPlayer;
+              }
+            } else {
+              if (roll < 0.55) {
+                this.state = GoblinState.ARCHER_WINDUP;
+                this.stateTimer = GOBLIN.archerWindupDuration;
+                this.facing = angleToPlayer;
+              } else if (roll < 0.85) {
+                pickSideways();
+              } else {
+                pickAway();
+              }
+            }
+          } else {
+            this._animateIdle();
+          }
           break;
         }
 
@@ -518,6 +605,52 @@ export class Goblin extends Entity {
         }
         break;
       }
+
+      case GoblinState.ARCHER_WINDUP: {
+        // 1s windup animation before shooting; cannot move while preparing to shoot
+        this.vx = 0;
+        this.vz = 0;
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / GOBLIN.archerWindupDuration);
+
+        if (progress < 0.78) {
+          this.facing = lerpAngle(this.facing, angleToPlayer, 8 * dt);
+        }
+
+        this.model.setArrowNocked(true, progress);
+        this.model.body.position.y = -0.04 * progress;
+        this.model.body.rotation.x = -0.1 * progress;
+        this.model.body.rotation.z = 0;
+        this.model.leftLegPivot.rotation.x = 0;
+        this.model.rightLegPivot.rotation.x = 0;
+        this.model.weaponPivot.rotation.x = -0.06;
+        this.model.weaponPivot.rotation.y = 0.08;
+        this.model.leftArmPivot.rotation.x = -1.1;
+        this.model.leftArmPivot.rotation.y = 0.65 + 0.35 * progress;
+        this.model.eyeMat.color.setHex(progress > 0.7 ? 0xffe67a : 0xd9ff42);
+
+        if (this.stateTimer <= 0) {
+          this.model.setArrowNocked(false, 0);
+          this.onShootArrow?.(this);
+          this.state = GoblinState.CHASE;
+          this.attackDelayTimer = randomArcherDelay();
+        }
+        break;
+      }
+
+      case GoblinState.ARCHER_STEP: {
+        this.stateTimer -= dt;
+        this.facing = lerpAngle(this.facing, angleToPlayer, 9 * dt);
+        this.vx = this.stepDirX * GOBLIN.archerMoveSpeed;
+        this.vz = this.stepDirZ * GOBLIN.archerMoveSpeed;
+        this._animateRun(0.8);
+
+        if (this.stateTimer <= 0) {
+          this.state = GoblinState.CHASE;
+          this.attackDelayTimer = randomArcherDelay();
+        }
+        break;
+      }
     }
 
     // Shield arm animation for Armored Goblin (guard stance & active shield block)
@@ -526,7 +659,7 @@ export class Goblin extends Entity {
       const targetY = this.shieldBlockTimer > 0 ? 0.55 : 0.22;
       this.model.leftArmPivot.rotation.x += (targetX - this.model.leftArmPivot.rotation.x) * Math.min(1, 18 * dt);
       this.model.leftArmPivot.rotation.y += (targetY - this.model.leftArmPivot.rotation.y) * Math.min(1, 18 * dt);
-    } else {
+    } else if (this.state !== GoblinState.ARCHER_WINDUP) {
       this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
     }
 

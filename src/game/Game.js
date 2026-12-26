@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CAMERA, CHEST, CLASH, PLAYER, WORLD } from './config.js';
+import { CAMERA, CHEST, CLASH, GOBLIN, PLAYER, WORLD } from './config.js';
 import { loadGothicTextures } from './textures.js';
 import { GothicAudio } from './audio.js';
 import { ForestWorld } from './world/ForestWorld.js';
 import { Player } from './entities/Player.js';
+import { Arrow } from './entities/Arrow.js';
 import { BottomControls } from './input/BottomControls.js';
 import { Effects } from './systems/Effects.js';
 import { resolveEntityPair, resolveWorldBounds } from './systems/Collision.js';
@@ -43,6 +44,7 @@ export class Game {
     this.hasDiedOnce = false;
     this.bonfireCheckpoint = null;
     this.diaryEntries = [];
+    this.arrows = [];
 
     // Vertical level progression
     this.level = 1;
@@ -534,6 +536,15 @@ export class Game {
         },
       });
     };
+
+    goblin.onShootArrow = (g) => {
+      const spawnX = g.x + Math.sin(g.facing) * 0.48;
+      const spawnZ = g.z + Math.cos(g.facing) * 0.48;
+      const arrow = new Arrow(spawnX, spawnZ, g.facing);
+      this.scene.add(arrow.mesh);
+      this.arrows.push(arrow);
+      this.audio.playSwordSwing(1);
+    };
   }
 
   _handleSwordClash(enemy) {
@@ -781,6 +792,7 @@ export class Game {
       this.pendingBonfire = null;
 
       this.levelDirector.clearAll();
+      this._clearArrows();
       this.pendingChestLoot = null;
       this.menu.hideChestMenu();
 
@@ -894,6 +906,7 @@ export class Game {
     this.pendingChestLoot = null;
     this._pendingAfterRestDialogue = null;
     this.diaryEntries = [];
+    this._clearArrows();
     this.statusMenuOpen = false;
 
     this.menu.hideAllOverlays();
@@ -1010,7 +1023,8 @@ export class Game {
           this.player.boons[boon.id] = nextLv;
           this._finishBonfireStop(0.2, `${boon.name} · +20% Vitality`, boon.name);
         },
-        () => this._finishBonfireStop(0.2, 'Mastery Complete · +20% Vitality', 'complete mastery')
+        () => this._finishBonfireStop(0.2, 'Mastery Complete · +20% Vitality', 'complete mastery'),
+        this.diaryEntries.length + 1
       );
     });
 
@@ -1170,6 +1184,7 @@ export class Game {
     }
 
     this._updateLevelFlow();
+    this._updateArrows(rawDt, obstacles);
     this._updateChests(rawDt);
     this._updatePuddleRipples(rawDt);
     this._updateFootsteps(rawDt, moveVec);
@@ -1179,6 +1194,106 @@ export class Game {
     this.menu.updateHud(this.player);
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _clearArrows() {
+    for (const arrow of this.arrows) {
+      this.scene.remove(arrow.mesh);
+    }
+    this.arrows = [];
+  }
+
+  _updateArrows(dt, obstacles) {
+    if (this.arrows.length === 0) return;
+
+    const arrowBlockLevel = this.player.boons?.blockArrow || 0;
+    const arrowBlockChance = [0, 0.1, 0.2, 0.3][arrowBlockLevel] || 0;
+
+    for (let i = this.arrows.length - 1; i >= 0; i--) {
+      const arrow = this.arrows[i];
+      arrow.update(dt);
+
+      if (arrow.alive) {
+        // Trees (and solid world obstacles) block incoming arrows
+        for (const obs of obstacles) {
+          if (obs.kind !== 'tree' && obs.kind !== 'rock') continue;
+          const dist = Math.hypot(arrow.x - obs.x, arrow.z - obs.z);
+          if (dist <= obs.radius + GOBLIN.archerArrowRadius) {
+            arrow.alive = false;
+            this.effects.spawnBurst(arrow.x, arrow.y, arrow.z, 0x8a6d4b, 5, 3.0, 2.0);
+            break;
+          }
+        }
+      }
+
+      if (arrow.alive && this.player.alive) {
+        const dist = Math.hypot(arrow.x - this.player.x, arrow.z - this.player.z);
+        if (dist <= this.player.radius + GOBLIN.archerArrowRadius) {
+          if (this.player.isInvulnerable()) {
+            if (!arrow.dodged) {
+              arrow.dodged = true;
+              const rect = this.dom.frame.getBoundingClientRect();
+              this.effects.spawnFloatingText(
+                this.camera,
+                rect,
+                this.player.x,
+                1.9,
+                this.player.z,
+                'Dodge',
+                'callout'
+              );
+            }
+          } else if (arrowBlockChance > 0 && Math.random() < arrowBlockChance) {
+            arrow.alive = false;
+            this.audio.playSwordClash();
+            this.hitstopTimer = 0.024;
+            this.shakeIntensity = Math.max(this.shakeIntensity, 0.14);
+            this.effects.spawnClashSparks(arrow.x, arrow.y, arrow.z);
+            const rect = this.dom.frame.getBoundingClientRect();
+            this.effects.spawnFloatingText(
+              this.camera,
+              rect,
+              this.player.x,
+              1.95,
+              this.player.z,
+              'BLOCKED',
+              'callout'
+            );
+          } else {
+            arrow.alive = false;
+            const dmg = GOBLIN.archerArrowDamage;
+            const killed = this.player.damage(dmg);
+            this.player.applyKnockback(arrow.vx, arrow.vz, 2.6);
+            this.audio.playPlayerHurt();
+            this.hitstopTimer = 0.036;
+            this.shakeIntensity = Math.max(this.shakeIntensity, 0.3);
+            this.effects.spawnBurst(this.player.x, 0.95, this.player.z, 0xa82824, 8, 3.8, 2.6);
+
+            const rect = this.dom.frame.getBoundingClientRect();
+            this.effects.spawnFloatingText(
+              this.camera,
+              rect,
+              this.player.x,
+              1.85,
+              this.player.z,
+              `-${dmg}`,
+              'player'
+            );
+
+            if (killed) {
+              this._handlePlayerDeath();
+            } else {
+              this._saveProgress();
+            }
+          }
+        }
+      }
+
+      if (!arrow.alive) {
+        this.scene.remove(arrow.mesh);
+        this.arrows.splice(i, 1);
+      }
+    }
   }
 
   _updateFootsteps(dt, moveVec) {

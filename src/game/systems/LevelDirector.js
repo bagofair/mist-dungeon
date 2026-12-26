@@ -71,7 +71,9 @@ export class LevelDirector {
     this.enemies = coords.map((pos, idx) => {
       const g = this.getOrCreateGoblin(idx);
       let variant = 'normal';
-      if (level >= GOBLIN.armoredStartLevel && Math.random() < GOBLIN.armoredSpawnChance) {
+      if (level >= GOBLIN.archerStartLevel && Math.random() < GOBLIN.archerSpawnChance) {
+        variant = 'archer';
+      } else if (level >= GOBLIN.armoredStartLevel && Math.random() < GOBLIN.armoredSpawnChance) {
         variant = 'armored';
       } else if (level >= GOBLIN.redStartLevel && Math.random() < GOBLIN.redSpawnChance) {
         variant = 'red';

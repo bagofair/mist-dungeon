@@ -645,6 +645,20 @@ export function createGoblinModel(textures, options = {}) {
     hpBarGroup.position.y = enabled ? 1.56 : 1.42;
   }
 
+  function setArcher(enabled) {
+    sword.visible = !enabled;
+    bowGroup.visible = enabled;
+    quiverGroup.visible = enabled;
+    arrow.visible = enabled;
+  }
+
+  function setArrowNocked(nocked, pullProgress = 0) {
+    arrow.visible = nocked;
+    if (nocked) {
+      arrow.position.z = 0.06 - 0.22 * Math.max(0, Math.min(1, pullProgress));
+    }
+  }
+
   return {
     root,
     body,
@@ -656,6 +670,8 @@ export function createGoblinModel(textures, options = {}) {
     hpBarGroup,
     hpFill,
     setArmored,
+    setArcher,
+    setArrowNocked,
     flashableMaterials,
     originalColors: flashableMaterials.map((m) => m.color.clone()),
   };

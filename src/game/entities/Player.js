@@ -36,6 +36,7 @@ export class Player extends Entity {
       counter: 0, // max 5 (+15% chance per level)
       doubleSwing: 0, // max 5 (+15% chance per level)
       dashAttack: 0, // max 3 (25% / 30% / 40% atk when dashing through enemies)
+      blockArrow: 0, // max 3 (10% / 20% / 30% chance to block incoming arrows)
     };
 
     // Equipped sword & armor (new game starts with static Rank 2 average equipment)
@@ -96,6 +97,7 @@ export class Player extends Entity {
     this.boons.counter = 0;
     this.boons.doubleSwing = 0;
     this.boons.dashAttack = 0;
+    this.boons.blockArrow = 0;
     this.equipment = getStartingEquipment();
     this.model.arcMat.opacity = 0;
     this.model.body.rotation.set(0, 0, 0);

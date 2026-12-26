@@ -4,6 +4,13 @@ export const BOON_POOL = [
   { id: 'counter', name: 'Swift Riposte', max: 5, desc: 'Counterattack immediately after a parry' },
   { id: 'doubleSwing', name: 'Twin Cleave', max: 5, desc: 'Unleash a follow-up double swing' },
   { id: 'dashAttack', name: 'Phantom Dash', max: 3, desc: 'Dash through enemies to slash them' },
+  {
+    id: 'blockArrow',
+    name: 'Arrow Ward',
+    max: 3,
+    minFire: 3,
+    desc: '10%/20%/30% chance to block incoming arrows',
+  },
 ];
 
 export function formatOrdinal(n) {

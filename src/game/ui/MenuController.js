@@ -137,8 +137,10 @@ export class MenuController {
     this.dom.bonfireMenu?.classList.remove('hidden');
   }
 
-  openBoonMenu(player, audio, onPick, onAllMaxed) {
-    const available = BOON_POOL.filter((b) => (player.boons[b.id] || 0) < b.max);
+  openBoonMenu(player, audio, onPick, onAllMaxed, fireCount = 1) {
+    const available = BOON_POOL.filter(
+      (b) => (player.boons[b.id] || 0) < b.max && (!b.minFire || fireCount >= b.minFire)
+    );
     if (available.length === 0) {
       onAllMaxed();
       return;
