@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadGothicTextures } from './game/textures.js';
 import { createPlayerModel } from './game/models/playerModel.js';
-import { createGoblinModel, createArmoredGoblinModel } from './game/models/goblinModel.js';
+import {
+  createGoblinModel,
+  createArmoredGoblinModel,
+  createArcherGoblinModel,
+} from './game/models/goblinModel.js';
+import { createTrollModel } from './game/models/trollModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -58,7 +63,7 @@ scene.add(rimLight);
 
 // Stone pedestal & subtle grid
 const floorMesh = new THREE.Mesh(
-  new THREE.CylinderGeometry(3.4, 3.6, 0.18, 24),
+  new THREE.CylinderGeometry(4.8, 5.0, 0.18, 28),
   new THREE.MeshStandardMaterial({
     color: '#252226',
     roughness: 0.92,
@@ -70,7 +75,7 @@ floorMesh.position.y = -0.09;
 floorMesh.receiveShadow = true;
 scene.add(floorMesh);
 
-const grid = new THREE.GridHelper(12, 24, 0x3b3530, 0x221f22);
+const grid = new THREE.GridHelper(14, 28, 0x3b3530, 0x221f22);
 grid.position.y = 0.002;
 scene.add(grid);
 
@@ -78,6 +83,8 @@ let playerModel = null;
 let goblinModel = null;
 let redGoblinModel = null;
 let armoredGoblinModel = null;
+let archerGoblinModel = null;
+let trollModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -86,36 +93,52 @@ let wireframe = false;
 let animTime = 0;
 
 function applyModelLayout() {
-  if (!playerModel || !goblinModel || !redGoblinModel || !armoredGoblinModel) return;
+  if (
+    !playerModel ||
+    !goblinModel ||
+    !redGoblinModel ||
+    !armoredGoblinModel ||
+    !archerGoblinModel ||
+    !trollModel
+  )
+    return;
 
   playerModel.root.visible = activeModelMode === 'all' || activeModelMode === 'player';
   goblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'goblin';
   redGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'redGoblin';
   armoredGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'armoredGoblin';
+  archerGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'archerGoblin';
+  trollModel.root.visible = activeModelMode === 'all' || activeModelMode === 'troll';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
   goblinModel.hpBarGroup.visible = false;
   redGoblinModel.hpBarGroup.visible = false;
   armoredGoblinModel.hpBarGroup.visible = false;
+  archerGoblinModel.hpBarGroup.visible = false;
+  trollModel.hpBarGroup.visible = false;
 
   if (activeModelMode === 'all') {
-    playerModel.root.position.set(-2.1, 0, 0);
-    goblinModel.root.position.set(-0.7, 0, 0);
-    redGoblinModel.root.position.set(0.7, 0, 0);
-    armoredGoblinModel.root.position.set(2.15, 0, 0);
+    playerModel.root.position.set(-3.1, 0, 0);
+    goblinModel.root.position.set(-1.9, 0, 0);
+    redGoblinModel.root.position.set(-0.75, 0, 0);
+    armoredGoblinModel.root.position.set(0.45, 0, 0);
+    archerGoblinModel.root.position.set(1.65, 0, 0);
+    trollModel.root.position.set(3.2, 0, 0);
   } else {
     playerModel.root.position.set(0, 0, 0);
     goblinModel.root.position.set(0, 0, 0);
     redGoblinModel.root.position.set(0, 0, 0);
     armoredGoblinModel.root.position.set(0, 0, 0);
+    archerGoblinModel.root.position.set(0, 0, 0);
+    trollModel.root.position.set(0, 0, 0);
   }
 }
 
 function setCameraPreset(preset) {
-  const targetY = 0.85;
+  const targetY = activeModelMode === 'troll' ? 1.05 : 0.85;
   controls.target.set(0, targetY, 0);
-  const distScale = activeModelMode === 'all' ? 1.35 : 0.85;
+  const distScale = activeModelMode === 'all' ? 1.65 : activeModelMode === 'troll' ? 1.15 : 0.85;
 
   if (preset === 'front') {
     camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
@@ -130,7 +153,14 @@ function setCameraPreset(preset) {
 }
 
 function updateWireframe() {
-  for (const m of [playerModel, goblinModel, redGoblinModel, armoredGoblinModel]) {
+  for (const m of [
+    playerModel,
+    goblinModel,
+    redGoblinModel,
+    armoredGoblinModel,
+    archerGoblinModel,
+    trollModel,
+  ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
       if (obj.isMesh && obj.material) {
@@ -146,7 +176,15 @@ function updateWireframe() {
 }
 
 function animateModels(t) {
-  if (!playerModel || !goblinModel || !redGoblinModel || !armoredGoblinModel) return;
+  if (
+    !playerModel ||
+    !goblinModel ||
+    !redGoblinModel ||
+    !armoredGoblinModel ||
+    !archerGoblinModel ||
+    !trollModel
+  )
+    return;
 
   // Player animation
   if (activeAnim === 'idle') {
@@ -178,7 +216,7 @@ function animateModels(t) {
   }
   playerModel.syncArms();
 
-  // Goblin, Red Goblin & Armored Goblin animations
+  // Goblin melee variants animations
   for (const g of [goblinModel, redGoblinModel, armoredGoblinModel]) {
     if (activeAnim === 'idle') {
       g.body.position.y = Math.sin(t * 3.1) * 0.03;
@@ -208,6 +246,56 @@ function animateModels(t) {
       g.weaponPivot.rotation.x = chop;
       g.weaponPivot.rotation.y = -0.25;
     }
+  }
+
+  // Archer Goblin animation
+  if (activeAnim === 'idle') {
+    archerGoblinModel.body.position.y = Math.sin(t * 2.9) * 0.025;
+    archerGoblinModel.body.rotation.x = 0.04;
+    archerGoblinModel.leftLegPivot.rotation.x = 0;
+    archerGoblinModel.rightLegPivot.rotation.x = 0;
+    archerGoblinModel.weaponPivot.rotation.set(Math.sin(t * 2.2) * 0.04, 0, 0);
+    archerGoblinModel.leftArmPivot.rotation.set(-0.25 + Math.sin(t * 2.0) * 0.04, 0, 0);
+  } else if (activeAnim === 'walk') {
+    const stride = t * 12;
+    archerGoblinModel.body.position.y = Math.abs(Math.sin(stride)) * 0.08;
+    archerGoblinModel.body.rotation.x = 0.14;
+    archerGoblinModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.65;
+    archerGoblinModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.65;
+    archerGoblinModel.weaponPivot.rotation.set(Math.sin(stride) * 0.12, 0, 0);
+    archerGoblinModel.leftArmPivot.rotation.set(-Math.sin(stride) * 0.3, 0, 0);
+  } else if (activeAnim === 'attack') {
+    const p = (t * 1.4) % 1;
+    const draw = p < 0.7 ? p / 0.7 : 1 - (p - 0.7) / 0.3;
+    archerGoblinModel.body.position.y = 0;
+    archerGoblinModel.body.rotation.x = -0.05 * draw;
+    archerGoblinModel.weaponPivot.rotation.set(-0.12 * draw, 0, 0);
+    archerGoblinModel.leftArmPivot.rotation.set(-0.6 - 0.35 * draw, 0.25 * draw, 0);
+  }
+
+  // Ash-Blue Troll animation (heavy lumbering gait & double-arm slam)
+  if (activeAnim === 'idle') {
+    trollModel.body.position.y = Math.sin(t * 1.9) * 0.04;
+    trollModel.body.rotation.x = 0.08 + Math.sin(t * 1.9) * 0.02;
+    trollModel.leftLegPivot.rotation.x = 0;
+    trollModel.rightLegPivot.rotation.x = 0;
+    trollModel.leftArmPivot.rotation.set(-0.14 + Math.sin(t * 1.8) * 0.05, 0, 0.08);
+    trollModel.weaponPivot.rotation.set(-0.16 - Math.sin(t * 1.8) * 0.05, 0, -0.08);
+  } else if (activeAnim === 'walk') {
+    const stride = t * 6.5;
+    trollModel.body.position.y = Math.abs(Math.sin(stride)) * 0.1;
+    trollModel.body.rotation.x = 0.18;
+    trollModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.45;
+    trollModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.45;
+    trollModel.leftArmPivot.rotation.set(-Math.sin(stride) * 0.35, 0, 0.08);
+    trollModel.weaponPivot.rotation.set(Math.sin(stride) * 0.35, 0, -0.08);
+  } else if (activeAnim === 'attack') {
+    const p = (t * 1.1) % 1;
+    const slam = p < 0.45 ? -1.4 * (p / 0.45) : -1.4 + 2.1 * ((p - 0.45) / 0.55);
+    trollModel.body.position.y = 0;
+    trollModel.body.rotation.x = p < 0.45 ? -0.15 : 0.32;
+    trollModel.leftArmPivot.rotation.set(slam, 0, 0.08);
+    trollModel.weaponPivot.rotation.set(slam, 0, -0.08);
   }
 }
 
@@ -272,7 +360,17 @@ async function init() {
   armoredGoblinModel = createArmoredGoblinModel(textures);
   armoredGoblinModel.root.scale.setScalar(1.12);
 
-  scene.add(playerModel.root, goblinModel.root, redGoblinModel.root, armoredGoblinModel.root);
+  archerGoblinModel = createArcherGoblinModel(textures);
+  trollModel = createTrollModel(textures);
+
+  scene.add(
+    playerModel.root,
+    goblinModel.root,
+    redGoblinModel.root,
+    armoredGoblinModel.root,
+    archerGoblinModel.root,
+    trollModel.root
+  );
   applyModelLayout();
   setCameraPreset('front');
 

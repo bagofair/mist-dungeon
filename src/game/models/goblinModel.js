@@ -68,7 +68,7 @@ function buildGoblinArmToTarget(shoulderOffset, handPos, skinMat, wrapMat, clawM
 
 // Chunky chibi-proportioned Gothic 1 low-poly goblin facing +Z so mesh.rotation.y = Math.atan2(dx, dz)
 export function createGoblinModel(textures, options = {}) {
-  const { armored = false } = options;
+  const { armored = false, archer = false } = options;
   const root = new THREE.Group();
 
   const skinMat = new THREE.MeshStandardMaterial({
@@ -384,8 +384,111 @@ export function createGoblinModel(textures, options = {}) {
   bladeTip.position.y = 0.875;
   sword.add(bladeTip);
 
+  sword.visible = !archer;
   weaponPivot.add(sword);
   body.add(weaponPivot);
+
+  // --- Archer Goblin gear (curved wooden gothic bow, taut string, nocked arrow & back quiver) ---
+  const bowGroup = new THREE.Group();
+  bowGroup.position.set(0.0, 0.0, 0.0);
+
+  // Wooden recurve bow held upright in the extended right hand (+Z forward)
+  const bowHandPos = new THREE.Vector3(0.02, -0.06, 0.36);
+  const bow = new THREE.Group();
+  bow.position.copy(bowHandPos);
+
+  const bowWoodMat = new THREE.MeshStandardMaterial({
+    map: cloneTiledTexture(textures.woodIron, 1, 1.5),
+    roughness: 0.86,
+    metalness: 0.06,
+    color: new THREE.Color('#8f623c'),
+    flatShading: true,
+  });
+
+  const stringMat = new THREE.MeshBasicMaterial({ color: 0xcfc4a8 });
+
+  // Curved bow stave built with CatmullRomCurve3 + TubeGeometry
+  const bowCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.52, -0.22), // Lower limb tip
+    new THREE.Vector3(0, -0.34, -0.06), // Lower recurve belly
+    new THREE.Vector3(0, -0.14,  0.03), // Lower riser
+    new THREE.Vector3(0,  0.0,   0.05), // Grip
+    new THREE.Vector3(0,  0.14,  0.03), // Upper riser
+    new THREE.Vector3(0,  0.34, -0.06), // Upper recurve belly
+    new THREE.Vector3(0,  0.52, -0.22), // Upper limb tip
+  ]);
+  const bowGeo = new THREE.TubeGeometry(bowCurve, 14, 0.026, 6, false);
+  const bowStave = new THREE.Mesh(bowGeo, bowWoodMat);
+  bowStave.castShadow = true;
+  bow.add(bowStave);
+
+  // Leather grip wrap at center of bow
+  const bowGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.16, 8), ragMat);
+  bowGrip.position.set(0, 0, 0.05);
+  bow.add(bowGrip);
+
+  // Taut bowstring spanning top tip to bottom tip
+  const stringGeo = new THREE.CylinderGeometry(0.006, 0.006, 1.04, 4);
+  const bowString = new THREE.Mesh(stringGeo, stringMat);
+  bowString.position.set(0, 0, -0.22);
+  bow.add(bowString);
+
+  // Nocked wooden arrow pointing forward (+Z)
+  const arrow = new THREE.Group();
+  arrow.position.set(0.01, 0.02, 0.06);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.62, 5), bowWoodMat);
+  shaft.rotation.x = Math.PI / 2;
+  arrow.add(shaft);
+
+  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.10, 4), cleaverMat);
+  arrowHead.rotation.x = Math.PI / 2;
+  arrowHead.position.z = 0.34;
+  arrow.add(arrowHead);
+
+  const fletchMat = new THREE.MeshBasicMaterial({ color: 0xb8362a, side: THREE.DoubleSide });
+  for (let i = 0; i < 3; i++) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 0.10), fletchMat);
+    f.rotation.x = Math.PI / 2;
+    f.rotation.y = (i / 3) * Math.PI * 2;
+    f.position.z = -0.24;
+    arrow.add(f);
+  }
+  bow.add(arrow);
+
+  bowGroup.add(bow);
+  bowGroup.visible = archer;
+  weaponPivot.add(bowGroup);
+
+  // Quiver strapped diagonally on the goblin's back (-Z)
+  const quiverGroup = new THREE.Group();
+  quiverGroup.position.set(-0.08, 0.64, -0.22);
+  quiverGroup.rotation.z = -0.45;
+  quiverGroup.rotation.x = 0.18;
+
+  const quiverTube = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.40, 8), ragMat);
+  quiverTube.castShadow = true;
+  quiverGroup.add(quiverTube);
+
+  const quiverRim = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.014, 5, 8), guardMat);
+  quiverRim.rotation.x = Math.PI / 2;
+  quiverRim.position.y = 0.20;
+  quiverGroup.add(quiverRim);
+
+  // 3 arrows peeking out of the quiver
+  for (let i = -1; i <= 1; i++) {
+    const qShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 4), bowWoodMat);
+    qShaft.position.set(i * 0.028, 0.25, (i === 0 ? 0.02 : -0.015));
+    qShaft.rotation.z = i * 0.08;
+    quiverGroup.add(qShaft);
+
+    const qFletch = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.06, 3), fletchMat);
+    qFletch.position.set(i * 0.036, 0.35, (i === 0 ? 0.02 : -0.015));
+    qFletch.rotation.z = Math.PI + i * 0.08;
+    quiverGroup.add(qFletch);
+  }
+  quiverGroup.visible = archer;
+  body.add(quiverGroup);
 
   // --- Armored Goblin gear (light brushed-steel cuirass, spiked kettle helm, pauldrons & shield) ---
   const chestArmorGroup = new THREE.Group();
@@ -560,4 +663,8 @@ export function createGoblinModel(textures, options = {}) {
 
 export function createArmoredGoblinModel(textures) {
   return createGoblinModel(textures, { armored: true });
+}
+
+export function createArcherGoblinModel(textures) {
+  return createGoblinModel(textures, { archer: true });
 }
