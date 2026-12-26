@@ -360,19 +360,19 @@ export function createTrollModel(textures) {
   });
 
   const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.55, 1.32, 0.04);
-  const leftArmBuilt = buildLongTrollArm(skinMat, darkHideMat, boneMat, -1, 0.56, 0.68);
+  leftArmPivot.position.set(0.55, 1.32, 0.04);
+  const leftArmBuilt = buildLongTrollArm(skinMat, darkHideMat, boneMat, 1, 0.56, 0.68);
   leftArmPivot.add(leftArmBuilt.armGroup);
   body.add(leftArmPivot);
 
   const weaponPivot = new THREE.Group();
-  weaponPivot.position.set(0.55, 1.32, 0.04);
-  const rightArmBuilt = buildLongTrollArm(skinMat, darkHideMat, boneMat, 1, 0.56, 0.68);
+  weaponPivot.position.set(-0.55, 1.32, 0.04);
+  const rightArmBuilt = buildLongTrollArm(skinMat, darkHideMat, boneMat, -1, 0.56, 0.68);
   // Slight extra forward bend on the weapon arm while keeping the elbow flared sideways
-  rightArmBuilt.elbowPivot.rotation.set(-0.36, 0, -0.52);
+  rightArmBuilt.elbowPivot.rotation.set(-0.36, 0, 0.52);
   const club = buildWoodenClub(clubWoodMat, darkHideMat, ironMat);
-  club.position.set(0.02, -0.02, 0.08);
-  club.rotation.set(Math.PI * 0.42, 0, -0.14);
+  club.position.set(-0.02, -0.02, 0.08);
+  club.rotation.set(Math.PI * 0.42, 0, 0.14);
   rightArmBuilt.handMount.add(club);
   weaponPivot.add(rightArmBuilt.armGroup);
   body.add(weaponPivot);
