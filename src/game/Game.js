@@ -691,8 +691,8 @@ export class Game {
 
     if (this.levelState === 'travel' && this.player.z <= this.levelTriggerZ) {
       if (this.level % WORLD.bonfireEvery === 0) {
-        const hasWoundedMan =
-          this.seenFirstBonfire && this.seenSecondBonfire && !this.seenThirdBonfire;
+        const fireNumber = Math.round(this.level / WORLD.bonfireEvery);
+        const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
         this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan);
         this.levelState = 'rest';
         this.forwardLimitZ = -Infinity;
@@ -721,15 +721,16 @@ export class Game {
         this.pendingBonfire = b;
         this.controls.setEnabled(false);
 
-        if (!this.seenFirstBonfire) {
+        const fireNumber = Math.round(this.level / WORLD.bonfireEvery);
+        if (fireNumber === 1 && !this.seenFirstBonfire) {
           this.seenFirstBonfire = true;
           this._savePrefs();
           this.dialogue.play('firstBonfire', () => this.menu.openBonfireMenu(this.controls));
-        } else if (!this.seenSecondBonfire) {
+        } else if (fireNumber === 2 && !this.seenSecondBonfire) {
           this.seenSecondBonfire = true;
           this._savePrefs();
           this.dialogue.play('secondBonfire', () => this.menu.openBonfireMenu(this.controls));
-        } else if (!this.seenThirdBonfire) {
+        } else if (fireNumber === 3 && !this.seenThirdBonfire) {
           this.seenThirdBonfire = true;
           this._savePrefs();
           this.dialogue.play('thirdBonfire', () => this.menu.openBonfireMenu(this.controls));
