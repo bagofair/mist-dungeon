@@ -52,6 +52,9 @@
           </div>
 
           <div class="hud-actions">
+            <button id="btn-status" class="gothic-btn" type="button" title="Open Status">
+              Status
+            </button>
             <button id="btn-diary" class="gothic-btn hidden" type="button" title="Open Diary">
               Diary
             </button>
@@ -99,6 +102,13 @@
           <h2 class="menu-title">Diary</h2>
           <div id="diary-entries" class="diary-entries"></div>
           <button id="btn-diary-close" class="gothic-btn diary-close-btn" type="button">Close</button>
+        </div>
+
+        <!-- Player Status Modal -->
+        <div id="status-menu" class="bonfire-menu status-menu hidden" role="dialog" aria-label="Player Status">
+          <h2 class="menu-title">Status</h2>
+          <div id="status-body" class="status-body"></div>
+          <button id="btn-status-close" class="gothic-btn status-close-btn" type="button">Close</button>
         </div>
 
         <!-- Wooden Chest Equipment Comparison Modal -->

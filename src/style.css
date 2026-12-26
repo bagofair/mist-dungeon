@@ -584,6 +584,127 @@ body {
   border-color: #4f3823;
 }
 
+/* Player Status Modal */
+.status-menu {
+  max-width: 344px;
+  max-height: 76%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.status-menu .menu-title {
+  margin-bottom: 2px;
+}
+
+.status-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.status-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.status-stat-box {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: rgba(24, 19, 17, 0.92);
+  border: 1px solid rgba(120, 102, 82, 0.48);
+}
+
+.status-stat-label {
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bone-muted);
+}
+
+.status-stat-val {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: #f3e4c8;
+}
+
+.status-section-title {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brass);
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+.status-equip-list,
+.status-skills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.status-skill-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  background: rgba(24, 19, 17, 0.88);
+  border: 1px solid rgba(120, 102, 82, 0.42);
+}
+
+.status-skill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-skill-name {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f3e4c8;
+}
+
+.status-skill-lv {
+  font-family: var(--font-display);
+  font-size: 10px;
+  color: var(--brass);
+}
+
+.status-skill-desc {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1.25;
+  color: var(--bone-muted);
+}
+
+.status-empty {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--bone-muted);
+  text-align: center;
+  padding: 6px 0;
+}
+
+.status-close-btn {
+  align-self: center;
+  min-width: 110px;
+  margin-top: 2px;
+}
+
 /* Wooden Chest Equipment Comparison Modal */
 .chest-menu {
   width: calc(100% - 20px);

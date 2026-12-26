@@ -56,6 +56,7 @@ export class Game {
     this.activeBonfire = null;
     this.pendingBonfire = null;
     this.pendingChestLoot = null;
+    this.statusMenuOpen = false;
     this.seenFirstBonfire = false;
     this.seenSecondBonfire = false;
     this.seenSecondBonfireAfterRest = false;
@@ -571,6 +572,155 @@ export class Game {
       this.dom.diaryMenu.classList.remove('dismissing');
       resumeOrDialogue();
     }, 420);
+  }
+
+  _openStatusMenu() {
+    if (!this.dom.statusMenu || !this.dom.statusBody) return;
+    if (this.statusMenuOpen) {
+      this._closeStatusMenu();
+      return;
+    }
+    if (!this.player || !this.player.alive) return;
+    if (
+      this.pendingChestLoot ||
+      this.pendingBonfire ||
+      this._onDialogueTap ||
+      (this.dom.bonfireMenu && !this.dom.bonfireMenu.classList.contains('hidden')) ||
+      (this.dom.boonMenu && !this.dom.boonMenu.classList.contains('hidden')) ||
+      (this.dom.diaryMenu && !this.dom.diaryMenu.classList.contains('hidden')) ||
+      (this.dom.deathScreen && !this.dom.deathScreen.classList.contains('hidden'))
+    ) {
+      return;
+    }
+
+    this._statusPrevControlsEnabled = this.controls.enabled;
+    this.statusMenuOpen = true;
+    this.controls.setEnabled(false);
+
+    const body = this.dom.statusBody;
+    body.innerHTML = '';
+
+    // 1. Core combat stats
+    const statsGrid = document.createElement('div');
+    statsGrid.className = 'status-stats-grid';
+    const statItems = [
+      { label: 'ATK', value: `${this.player.getAttackDamage()}` },
+      { label: 'DEF', value: `${this.player.getDefense()}` },
+      { label: 'Speed', value: `${this.player.getMoveSpeed().toFixed(1)}` },
+      { label: 'ATK Speed', value: `${this.player.getAttackSpeedMultiplier().toFixed(2)}x` },
+    ];
+    for (const s of statItems) {
+      const box = document.createElement('div');
+      box.className = 'status-stat-box';
+      const lbl = document.createElement('span');
+      lbl.className = 'status-stat-label';
+      lbl.textContent = s.label;
+      const val = document.createElement('span');
+      val.className = 'status-stat-val';
+      val.textContent = s.value;
+      box.append(lbl, val);
+      statsGrid.appendChild(box);
+    }
+    body.appendChild(statsGrid);
+
+    // 2. Current equipment (Sword & Armor)
+    const eqTitle = document.createElement('div');
+    eqTitle.className = 'status-section-title';
+    eqTitle.textContent = 'Equipment';
+    body.appendChild(eqTitle);
+
+    const eqList = document.createElement('div');
+    eqList.className = 'status-equip-list';
+    const slots = [
+      { slotLabel: 'Sword', statLabel: 'ATK', item: this.player.equipment.sword, statVal: this.player.equipment.sword?.atk ?? 0 },
+      { slotLabel: 'Armor', statLabel: 'DEF', item: this.player.equipment.armor, statVal: this.player.equipment.armor?.def ?? 0 },
+    ];
+    for (const entry of slots) {
+      const item = entry.item;
+      const rarity = getRarityInfo(item?.rank || 2);
+      const card = document.createElement('div');
+      card.className = 'chest-item-card';
+
+      const head = document.createElement('div');
+      head.className = 'chest-item-kicker';
+      const left = document.createElement('span');
+      left.textContent = entry.slotLabel;
+      const right = document.createElement('span');
+      right.className = `rarity-${rarity.rank}`;
+      right.textContent = `${rarity.label} · ${entry.statLabel} ${entry.statVal}`;
+      head.append(left, right);
+
+      const name = document.createElement('div');
+      name.className = `chest-item-name rarity-${rarity.rank}`;
+      name.textContent = item?.name || entry.slotLabel;
+
+      card.append(head, name);
+
+      const skill = getEquipmentSkill(item?.skill);
+      if (skill) {
+        const skillEl = document.createElement('div');
+        skillEl.className = 'chest-item-skill';
+        const strong = document.createElement('strong');
+        strong.textContent = `✦ ${skill.name}`;
+        skillEl.append(strong, document.createTextNode(` — ${skill.desc}`));
+        card.appendChild(skillEl);
+      }
+
+      eqList.appendChild(card);
+    }
+    body.appendChild(eqList);
+
+    // 3. Learned skills (Bonfire Boons)
+    const skillsTitle = document.createElement('div');
+    skillsTitle.className = 'status-section-title';
+    skillsTitle.textContent = 'Learned Skills';
+    body.appendChild(skillsTitle);
+
+    const learned = BOON_POOL.filter((b) => (this.player.boons[b.id] || 0) > 0);
+    if (learned.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'status-empty';
+      empty.textContent = 'No skills learned yet';
+      body.appendChild(empty);
+    } else {
+      const skillsList = document.createElement('div');
+      skillsList.className = 'status-skills-list';
+      for (const boon of learned) {
+        const lv = this.player.boons[boon.id];
+        const row = document.createElement('div');
+        row.className = 'status-skill-row';
+
+        const head = document.createElement('div');
+        head.className = 'status-skill-head';
+        const title = document.createElement('span');
+        title.className = 'status-skill-name';
+        title.textContent = boon.name;
+        const lvEl = document.createElement('span');
+        lvEl.className = 'status-skill-lv';
+        lvEl.textContent = `Lv. ${lv} / ${boon.max}`;
+        head.append(title, lvEl);
+
+        const desc = document.createElement('div');
+        desc.className = 'status-skill-desc';
+        desc.textContent = boon.desc;
+
+        row.append(head, desc);
+        skillsList.appendChild(row);
+      }
+      body.appendChild(skillsList);
+    }
+
+    this.dom.statusMenu.classList.remove('hidden');
+  }
+
+  _closeStatusMenu() {
+    this.statusMenuOpen = false;
+    if (this.dom.statusMenu) {
+      this.dom.statusMenu.classList.add('hidden');
+    }
+    this.controls.setEnabled(
+      this._statusPrevControlsEnabled !== undefined ? this._statusPrevControlsEnabled : true
+    );
   }
 
   _finishBonfireStop(healFraction, toastMsg, learnedText = 'to rest by the flame') {
@@ -1356,9 +1506,11 @@ export class Game {
   _handlePlayerDeath() {
     this.controls.setEnabled(false);
     this.pendingChestLoot = null;
+    this.statusMenuOpen = false;
     if (this.dom.bonfireMenu) this.dom.bonfireMenu.classList.add('hidden');
     if (this.dom.boonMenu) this.dom.boonMenu.classList.add('hidden');
     if (this.dom.diaryMenu) this.dom.diaryMenu.classList.add('hidden');
+    if (this.dom.statusMenu) this.dom.statusMenu.classList.add('hidden');
     if (this.dom.chestMenu) this.dom.chestMenu.classList.add('hidden');
 
     const screen = this.dom.deathScreen;
@@ -1419,10 +1571,14 @@ export class Game {
       this._clearCampBonfires();
       this._clearChests();
 
+      // Always keep the player's current equipment after dying (only reset on New Game / Give Up)
+      const keptEquipment = this._cloneEquipment(this.player.equipment);
       this.player.reset();
+      this.player.equipment = keptEquipment;
+
       if (cp) {
         this.player.boons = { ...this.player.boons, ...cp.boons };
-        this.player.equipment = this._sanitizeEquipment(cp.equipment);
+        cp.equipment = this._cloneEquipment(keptEquipment);
         this.diaryEntries = cp.diaryEntries.map((e) => ({
           title: e.title,
           bullets: [...e.bullets],
@@ -1546,6 +1702,8 @@ export class Game {
     if (this.dom.bonfireMenu) this.dom.bonfireMenu.classList.add('hidden');
     if (this.dom.boonMenu) this.dom.boonMenu.classList.add('hidden');
     if (this.dom.diaryMenu) this.dom.diaryMenu.classList.add('hidden');
+    this.statusMenuOpen = false;
+    if (this.dom.statusMenu) this.dom.statusMenu.classList.add('hidden');
     if (this.dom.btnDiary) this.dom.btnDiary.classList.add('hidden');
     if (this.dom.dialogueBox) this.dom.dialogueBox.classList.add('hidden');
     if (this.dom.deathScreen) this.dom.deathScreen.classList.add('hidden');
@@ -1644,6 +1802,16 @@ export class Game {
     this.dom.btnDiaryClose?.addEventListener('click', () => {
       this.audio.unlock();
       this._closeDiaryMenu();
+    });
+
+    this.dom.btnStatus?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._openStatusMenu();
+    });
+
+    this.dom.btnStatusClose?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._closeStatusMenu();
     });
 
     this.dom.btnBonfireRest?.addEventListener('click', () => {
@@ -1762,8 +1930,8 @@ export class Game {
       return;
     }
 
-    // Pause combat while the player inspects a wooden chest's sword/armor comparison
-    if (this.pendingChestLoot) {
+    // Pause combat while the player inspects a wooden chest or the Player Status UI
+    if (this.pendingChestLoot || this.statusMenuOpen) {
       this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
       for (const b of this.bonfires) b.update(this.elapsed);
       for (const cb of this.campBonfires) cb.update(this.elapsed);
