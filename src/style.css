@@ -1371,17 +1371,16 @@ body {
   color: var(--brass);
 }
 
-/* Bottom-left Immersive Mode Toggle */
+/* Title Screen Immersive Mode Toggle */
 .immersive-toggle {
-  position: absolute;
-  left: 12px;
-  bottom: max(12px, env(safe-area-inset-bottom, 10px));
-  z-index: 9;
+  position: relative;
+  z-index: 1;
+  margin-top: -12px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 7px;
-  background: rgba(16, 13, 12, 0.72);
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(16, 13, 12, 0.78);
   border: 1px solid rgba(90, 79, 68, 0.65);
   cursor: pointer;
   pointer-events: auto;

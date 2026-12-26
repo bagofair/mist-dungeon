@@ -148,6 +148,7 @@ export class Game {
     this.seenThirdBonfireAfterRest = prefs.seenThirdBonfireAfterRest;
     this.seenFirstRevive = prefs.seenFirstRevive;
     this.immersiveMode = Boolean(prefs.immersiveMode);
+    this.effects.immersiveMode = this.immersiveMode;
     if (this.dom.chkImmersive) {
       this.dom.chkImmersive.checked = this.immersiveMode;
     }
@@ -1070,6 +1071,7 @@ export class Game {
       });
       this.dom.chkImmersive.addEventListener('change', () => {
         this.immersiveMode = this.dom.chkImmersive.checked;
+        this.effects.immersiveMode = this.immersiveMode;
         this._savePrefs();
         this._updateEnemyHpBars();
       });

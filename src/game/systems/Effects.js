@@ -92,6 +92,7 @@ export class Effects {
   constructor(scene, fxLayer) {
     this.scene = scene;
     this.fxLayer = fxLayer;
+    this.immersiveMode = false;
     this.particles = [];
     this.bloodDrops = [];
     this.bloodDecals = [];
@@ -445,7 +446,7 @@ export class Effects {
   }
 
   spawnFloatingText(camera, containerRect, x, y, z, text, kind = 'enemy') {
-    if (!this.fxLayer || !containerRect.width) return;
+    if (this.immersiveMode || !this.fxLayer || !containerRect.width) return;
     this.tempVec.set(x, y, z);
     this.tempVec.project(camera);
 
