@@ -204,6 +204,7 @@ export class Player extends Entity {
     this.queuedDoubleSwing = false;
     this.swingTimer = 0;
     this.recoilTimer = CLASH.recoilDuration;
+    this.iFrameTimer = Math.max(this.iFrameTimer, CLASH.recoilDuration);
     this.attackCooldownTimer = Math.max(this.attackCooldownTimer, 0.34 / this.getAttackSpeedMultiplier());
     this.model.arcMat.opacity = 0;
     this.applyKnockback(this.x - enemyX, this.z - enemyZ, force);

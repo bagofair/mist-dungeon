@@ -159,11 +159,12 @@ export class Goblin extends Entity {
     if (this.state === GoblinState.STUNNED) return false;
     if (Math.random() >= GOBLIN.armoredDeflectChance) return false;
 
-    if (!this.aggroed) {
-      this.aggroed = true;
-      this.state = GoblinState.CHASE;
-      this.onAggro?.(this);
-    }
+    this.aggroed = true;
+    this.strikeHitChecked = true;
+    this.strikeClashed = true;
+    this.state = GoblinState.STAGGER;
+    this.stateTimer = CLASH.recoilDuration;
+    this.attackDelayTimer = randomAttackDelay();
     this.facing = Math.atan2(attackerX - this.x, attackerZ - this.z);
     this.shieldBlockTimer = 0.28;
     return true;
