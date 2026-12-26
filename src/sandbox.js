@@ -8,6 +8,7 @@ import {
   createArcherGoblinModel,
 } from './game/models/goblinModel.js';
 import { createTrollModel } from './game/models/trollModel.js';
+import { createWoundedManModel } from './game/models/woundedManModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -85,6 +86,7 @@ let redGoblinModel = null;
 let armoredGoblinModel = null;
 let archerGoblinModel = null;
 let trollModel = null;
+let bolganModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -99,7 +101,8 @@ function applyModelLayout() {
     !redGoblinModel ||
     !armoredGoblinModel ||
     !archerGoblinModel ||
-    !trollModel
+    !trollModel ||
+    !bolganModel
   )
     return;
 
@@ -109,6 +112,7 @@ function applyModelLayout() {
   armoredGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'armoredGoblin';
   archerGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'archerGoblin';
   trollModel.root.visible = activeModelMode === 'all' || activeModelMode === 'troll';
+  bolganModel.root.visible = activeModelMode === 'all' || activeModelMode === 'bolgan';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
@@ -119,12 +123,13 @@ function applyModelLayout() {
   trollModel.hpBarGroup.visible = false;
 
   if (activeModelMode === 'all') {
-    playerModel.root.position.set(-3.1, 0, 0);
-    goblinModel.root.position.set(-1.9, 0, 0);
-    redGoblinModel.root.position.set(-0.75, 0, 0);
-    armoredGoblinModel.root.position.set(0.45, 0, 0);
-    archerGoblinModel.root.position.set(1.65, 0, 0);
-    trollModel.root.position.set(3.2, 0, 0);
+    playerModel.root.position.set(-3.4, 0, 0);
+    goblinModel.root.position.set(-2.3, 0, 0);
+    redGoblinModel.root.position.set(-1.2, 0, 0);
+    armoredGoblinModel.root.position.set(-0.05, 0, 0);
+    archerGoblinModel.root.position.set(1.1, 0, 0);
+    trollModel.root.position.set(2.45, 0, 0);
+    bolganModel.root.position.set(3.85, 0, 0.1);
   } else {
     playerModel.root.position.set(0, 0, 0);
     goblinModel.root.position.set(0, 0, 0);
@@ -132,13 +137,21 @@ function applyModelLayout() {
     armoredGoblinModel.root.position.set(0, 0, 0);
     archerGoblinModel.root.position.set(0, 0, 0);
     trollModel.root.position.set(0, 0, 0);
+    bolganModel.root.position.set(0, 0, 0);
   }
 }
 
 function setCameraPreset(preset) {
-  const targetY = activeModelMode === 'troll' ? 1.05 : 0.85;
+  const targetY = activeModelMode === 'troll' ? 1.05 : activeModelMode === 'bolgan' ? 0.5 : 0.85;
   controls.target.set(0, targetY, 0);
-  const distScale = activeModelMode === 'all' ? 1.65 : activeModelMode === 'troll' ? 1.15 : 0.85;
+  const distScale =
+    activeModelMode === 'all'
+      ? 1.75
+      : activeModelMode === 'troll'
+        ? 1.15
+        : activeModelMode === 'bolgan'
+          ? 0.65
+          : 0.85;
 
   if (preset === 'front') {
     camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
@@ -160,6 +173,7 @@ function updateWireframe() {
     armoredGoblinModel,
     archerGoblinModel,
     trollModel,
+    bolganModel,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -297,6 +311,9 @@ function animateModels(t) {
     trollModel.leftArmPivot.rotation.set(slam, 0, 0.08);
     trollModel.weaponPivot.rotation.set(slam, 0, -0.08);
   }
+
+  // Bolgan wounded breathing animation
+  bolganModel?.update(t);
 }
 
 // UI Bindings
@@ -362,6 +379,7 @@ async function init() {
 
   archerGoblinModel = createArcherGoblinModel(textures);
   trollModel = createTrollModel(textures);
+  bolganModel = createWoundedManModel(textures);
 
   scene.add(
     playerModel.root,
@@ -369,7 +387,8 @@ async function init() {
     redGoblinModel.root,
     armoredGoblinModel.root,
     archerGoblinModel.root,
-    trollModel.root
+    trollModel.root,
+    bolganModel.root
   );
   applyModelLayout();
   setCameraPreset('front');
