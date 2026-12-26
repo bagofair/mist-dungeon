@@ -401,8 +401,8 @@ export class Goblin extends Entity {
         this.model.body.rotation.x = 0.35 * Math.sin(progress * Math.PI);
 
         if (!this.strikeHitChecked && !this.strikeClashed && progress >= 0.6) {
-          this.strikeHitChecked = true;
           this.onAttackHitFrame?.(this);
+          this.strikeHitChecked = true;
         }
 
         if (this.stateTimer <= 0) {
@@ -457,8 +457,8 @@ export class Goblin extends Entity {
         }
 
         if (!this.strikeHitChecked && !this.strikeClashed && progress >= 0.54) {
-          this.strikeHitChecked = true;
           this.onAttackHitFrame?.(this);
+          this.strikeHitChecked = true;
         }
 
         if (this.stateTimer <= 0) {

@@ -498,6 +498,7 @@ export class Game {
           this.effects.spawnFloatingText(this.camera, rect, player.x, 1.9, player.z, 'Dodge', 'callout');
         },
         onPlayerBlocked: (player, attacker) => {
+          player.iFrameTimer = Math.max(player.iFrameTimer, 0.22);
           this.audio.playSwordClash();
           this.hitstopTimer = 0.032;
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.16);

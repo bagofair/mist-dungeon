@@ -204,7 +204,7 @@ export class Player extends Entity {
     this.queuedDoubleSwing = false;
     this.swingTimer = 0;
     this.recoilTimer = CLASH.recoilDuration;
-    this.iFrameTimer = Math.max(this.iFrameTimer, CLASH.recoilDuration);
+    this.iFrameTimer = Math.max(this.iFrameTimer, 0.32);
     this.attackCooldownTimer = Math.max(this.attackCooldownTimer, 0.34 / this.getAttackSpeedMultiplier());
     this.model.arcMat.opacity = 0;
     this.applyKnockback(this.x - enemyX, this.z - enemyZ, force);
@@ -379,8 +379,8 @@ export class Player extends Entity {
 
       // Trigger hit detection after the clash window (54% of swing)
       if (!this.swingHitChecked && !this.swingClashed && progress >= 0.54) {
-        this.swingHitChecked = true;
         this.onSwingHitFrame?.(this);
+        this.swingHitChecked = true;
         // Queue Rank 5 Sword Phantom 2nd slash after the player's attack if not clashed
         const swordSkill = this.getSwordSkill();
         if (!this.swingClashed && swordSkill?.phantomSlash) {
