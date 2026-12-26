@@ -453,7 +453,7 @@ export class Game {
       }
       resolvePlayerSwordSwing(player, this.enemies, {
         onEnemyDeflect: (enemy) => {
-          this.audio.playSwordClash();
+          this.audio.playShieldBlock();
           this.hitstopTimer = 0.036;
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.2);
 

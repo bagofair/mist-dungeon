@@ -12,6 +12,7 @@ const SFX_PATHS = {
   ouch: `${BASE}audio/ouch.m4a${VERSION_QS}`,
   walk: `${BASE}audio/walk.m4a${VERSION_QS}`,
   walkWet: `${BASE}audio/walk_wet.m4a${VERSION_QS}`,
+  clashShield: `${BASE}audio/clash_shield.m4a${VERSION_QS}`,
 };
 
 // Web Audio SFX player with M4A (AAC) asset support and procedural gothic synth fallback.
@@ -237,7 +238,8 @@ export class GothicAudio {
 
   playSwordClash() {
     if (this.muted || !this.ctx) return;
-    if (this._playBuffer('clash', 0.75)) return;
+    const pitch = 0.75 + Math.random() * 0.5;
+    if (this._playBuffer('clash', 0.75, pitch)) return;
 
     const now = this.ctx.currentTime;
 
@@ -272,9 +274,17 @@ export class GothicAudio {
     src.start(now);
   }
 
+  playShieldBlock() {
+    if (this.muted || !this.ctx) return;
+    const pitch = 0.75 + Math.random() * 0.5;
+    if (this._playBuffer('clashShield', 0.8, pitch)) return;
+    this.playSwordClash();
+  }
+
   playStun() {
     if (this.muted || !this.ctx) return;
-    if (this._playBuffer('clash', 0.85)) return;
+    const pitch = 0.75 + Math.random() * 0.5;
+    if (this._playBuffer('clash', 0.85, pitch)) return;
 
     const now = this.ctx.currentTime;
 
