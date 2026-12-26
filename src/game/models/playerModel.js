@@ -346,9 +346,10 @@ export function createPlayerModel(textures) {
     body.add(pauldronGroup);
   }
 
-  // --- Oversized Chibi-Gothic Greathelm (signature silhouette matching reference!) ---
+  // --- Chibi-Gothic Greathelm (half-scale, seated snugly on gorget) ---
   const head = new THREE.Group();
-  head.position.set(0, 1.24, 0.02);
+  head.position.set(0, 1.10, 0.02);
+  head.scale.setScalar(0.5);
 
   // Rounded steel helmet dome (higher segment count for smooth Gothic 1 curves)
   const domeGeo = createLoftedMeshGeometry(

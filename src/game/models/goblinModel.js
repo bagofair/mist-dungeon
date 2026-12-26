@@ -257,9 +257,10 @@ export function createGoblinModel(textures, options = {}) {
   strapGroup.visible = !armored;
   body.add(strapGroup);
 
-  // --- Oversized gnarled goblin head (sculpted cranium, brow, hooked nose, bat ears & toothy grin) ---
+  // --- Gnarled goblin head (half-scale, seated snugly on neck) ---
   const head = new THREE.Group();
-  head.position.set(0, 1.06, 0.07);
+  head.position.set(0, 0.94, 0.07);
+  head.scale.setScalar(0.5);
 
   const skullGeo = createLoftedMeshGeometry(
     [
@@ -509,7 +510,7 @@ export function createGoblinModel(textures, options = {}) {
 
   // World-space mini HP bar above goblin head
   const hpBarGroup = new THREE.Group();
-  hpBarGroup.position.set(0, armored ? 1.98 : 1.82, 0);
+  hpBarGroup.position.set(0, armored ? 1.56 : 1.42, 0);
   const hpBg = new THREE.Mesh(
     new THREE.PlaneGeometry(0.92, 0.12),
     new THREE.MeshBasicMaterial({ color: 0x161110, side: THREE.DoubleSide })
@@ -538,7 +539,7 @@ export function createGoblinModel(textures, options = {}) {
     shieldGroup.visible = enabled;
     strapGroup.visible = !enabled;
     for (const gm of greaveMeshes) gm.visible = enabled;
-    hpBarGroup.position.y = enabled ? 1.98 : 1.82;
+    hpBarGroup.position.y = enabled ? 1.56 : 1.42;
   }
 
   return {
