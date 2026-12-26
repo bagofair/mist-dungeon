@@ -427,10 +427,29 @@ export class Game {
         isInstantKill ? 0.42 : isCrit ? 0.34 : isPhantom ? 0.14 : 0.18
       );
 
-      // Gritty hit particles: sparks + olive-crimson splash
-      const sparkColor = isInstantKill ? 0xff7a33 : isPhantom ? 0xffc66d : isCrit ? 0xf2b95c : 0xd6c8b2;
-      this.effects.spawnBurst(enemy.x, 0.9, enemy.z, sparkColor, isInstantKill ? 12 : 5, 4.6, 2.8);
-      this.effects.spawnBurst(enemy.x, 0.85, enemy.z, 0x73241c, isCrit || isInstantKill ? 10 : 6, 3.8, 3.4);
+      // Unarmored goblins bleed liquid blood only; armored goblins spray blood + metallic sparks.
+      const dirX = enemy.x - this.player.x;
+      const dirZ = enemy.z - this.player.z;
+      const isHeavy = isCrit || isInstantKill;
+      this.effects.spawnBlood(enemy.x, 0.88, enemy.z, {
+        count: isInstantKill ? 18 : isCrit ? 15 : isPhantom ? 9 : 11,
+        speed: isHeavy ? 4.4 : 3.5,
+        spreadY: isHeavy ? 3.5 : 2.7,
+        dirX,
+        dirZ,
+        arcSpread: isHeavy ? 2.1 : 1.5,
+        stainChance: isHeavy ? 0.62 : 0.45,
+        stainScale: isHeavy ? 1.15 : 0.95,
+      });
+      if (enemy.variant === 'armored') {
+        this.effects.spawnSparks(enemy.x, 0.95, enemy.z, {
+          count: isHeavy ? 10 : 7,
+          speed: isHeavy ? 6.2 : 5.4,
+          spreadY: 2.8,
+          flashIntensity: isHeavy ? 2.0 : 1.5,
+          flareScale: isHeavy ? 0.56 : 0.46,
+        });
+      }
 
       const rect = this.dom.frame.getBoundingClientRect();
       this.effects.spawnFloatingText(
@@ -541,7 +560,23 @@ export class Game {
           this.audio.playPlayerHurt();
           this.hitstopTimer = 0.04;
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.38);
-          this.effects.spawnBurst(player.x, 0.95, player.z, 0xa82824, 9, 4.0, 2.8);
+          this.effects.spawnBlood(player.x, 0.95, player.z, {
+            count: 13,
+            speed: 3.8,
+            spreadY: 2.9,
+            dirX: player.x - g.x,
+            dirZ: player.z - g.z,
+            arcSpread: 1.7,
+            stainChance: 0.5,
+            stainScale: 1.0,
+          });
+          this.effects.spawnSparks(player.x, 0.98, player.z, {
+            count: 8,
+            speed: 5.6,
+            spreadY: 2.8,
+            flashIntensity: 1.6,
+            flareScale: 0.48,
+          });
 
           const rect = this.dom.frame.getBoundingClientRect();
           this.effects.spawnFloatingText(this.camera, rect, player.x, 1.85, player.z, `-${dmg}`, 'player');
@@ -602,7 +637,25 @@ export class Game {
       const counterDmg = Math.round(this.player.getAttackDamage() * 1.15);
       const killed = enemy.damage(counterDmg, true);
       this.audio.playHit(true);
-      this.effects.spawnBurst(enemy.x, 0.95, enemy.z, 0xf2b95c, 8, 4.4, 3.0);
+      this.effects.spawnBlood(enemy.x, 0.92, enemy.z, {
+        count: 14,
+        speed: 4.1,
+        spreadY: 3.1,
+        dirX: enemy.x - this.player.x,
+        dirZ: enemy.z - this.player.z,
+        arcSpread: 1.8,
+        stainChance: 0.55,
+        stainScale: 1.05,
+      });
+      if (enemy.variant === 'armored') {
+        this.effects.spawnSparks(enemy.x, 0.98, enemy.z, {
+          count: 9,
+          speed: 5.9,
+          spreadY: 2.9,
+          flashIntensity: 1.8,
+          flareScale: 0.52,
+        });
+      }
       const rect = this.dom.frame.getBoundingClientRect();
       this.effects.spawnFloatingText(this.camera, rect, enemy.x, 2.25, enemy.z, `Counter ${counterDmg}!`, 'crit');
       if (killed) {
@@ -751,7 +804,13 @@ export class Game {
 
   onEnemyDefeated(enemy) {
     this.audio.playGoblinDeath();
-    this.effects.spawnBurst(enemy.x, 0.65, enemy.z, 0x5c6e3d, 14, 4.4, 3.6);
+    this.effects.spawnBlood(enemy.x, 0.72, enemy.z, {
+      count: 20,
+      speed: 4.0,
+      spreadY: 3.4,
+      stainChance: 0.68,
+      stainScale: 1.25,
+    });
 
     if (!this.enemies.some((e) => e.alive)) {
       const clearedLevel = this.level;
@@ -1187,7 +1246,25 @@ export class Game {
             const dmg = Math.max(1, Math.round(this.player.getAttackDamage() * mult));
             const killed = enemy.damage(dmg, false);
             this.audio.playHit(false);
-            this.effects.spawnBurst(enemy.x, 0.9, enemy.z, 0xd6c8b2, 5, 4.2, 2.4);
+            this.effects.spawnBlood(enemy.x, 0.88, enemy.z, {
+              count: 10,
+              speed: 3.6,
+              spreadY: 2.5,
+              dirX: enemy.x - this.player.x,
+              dirZ: enemy.z - this.player.z,
+              arcSpread: 1.6,
+              stainChance: 0.45,
+              stainScale: 0.9,
+            });
+            if (enemy.variant === 'armored') {
+              this.effects.spawnSparks(enemy.x, 0.95, enemy.z, {
+                count: 6,
+                speed: 5.2,
+                spreadY: 2.5,
+                flashIntensity: 1.4,
+                flareScale: 0.45,
+              });
+            }
             const rect = this.dom.frame.getBoundingClientRect();
             this.effects.spawnFloatingText(this.camera, rect, enemy.x, 1.65, enemy.z, `${dmg}`, 'enemy');
             if (killed) this.onEnemyDefeated(enemy);
@@ -1358,7 +1435,23 @@ export class Game {
             this.audio.playPlayerHurt();
             this.hitstopTimer = 0.036;
             this.shakeIntensity = Math.max(this.shakeIntensity, 0.3);
-            this.effects.spawnBurst(this.player.x, 0.95, this.player.z, 0xa82824, 8, 3.8, 2.6);
+            this.effects.spawnBlood(this.player.x, 0.95, this.player.z, {
+              count: 11,
+              speed: 3.6,
+              spreadY: 2.5,
+              dirX: arrow.vx,
+              dirZ: arrow.vz,
+              arcSpread: 1.5,
+              stainChance: 0.48,
+              stainScale: 0.95,
+            });
+            this.effects.spawnSparks(this.player.x, 0.98, this.player.z, {
+              count: 6,
+              speed: 5.0,
+              spreadY: 2.4,
+              flashIntensity: 1.35,
+              flareScale: 0.42,
+            });
 
             const rect = this.dom.frame.getBoundingClientRect();
             this.effects.spawnFloatingText(

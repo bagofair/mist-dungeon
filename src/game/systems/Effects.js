@@ -1,15 +1,111 @@
 import * as THREE from 'three';
 
-// Lightweight particle bursts, dash afterimage ghosts, and floating DOM damage numbers.
+// Lightweight particle bursts, liquid blood droplets with grass decals, sleek sparks with light flash,
+// dash afterimage ghosts, and floating DOM damage numbers.
+const BLOOD_COLORS = [0x8f1515, 0x700e11, 0xa81f1b, 0x5c0b0e];
+const BLOOD_DECAL_COLORS = [0x5e0c0f, 0x4b090b, 0x6e1013];
+const SPARK_COLORS = [0xfff6d1, 0xffd27a, 0xffa838, 0xff7b24];
+const MAX_BLOOD_DECALS = 140;
+
+function createBloodSplatTexture(variant = 0) {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+
+  // Deterministic pseudo-random per variant so splats look organic & varied
+  let seed = (variant + 1) * 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Main organic pool blob
+  const blobs = 5 + Math.floor(rand() * 3);
+  for (let i = 0; i < blobs; i++) {
+    const angle = (i / blobs) * Math.PI * 2 + (rand() - 0.5) * 0.7;
+    const dist = i === 0 ? 0 : 8 + rand() * 14;
+    const r = i === 0 ? 22 + rand() * 8 : 10 + rand() * 12;
+    const bx = cx + Math.cos(angle) * dist;
+    const by = cy + Math.sin(angle) * dist;
+    const grad = ctx.createRadialGradient(bx, by, r * 0.15, bx, by, r);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+    grad.addColorStop(0.68, 'rgba(255, 255, 255, 0.88)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Scattered small satellite droplets
+  const drops = 7 + Math.floor(rand() * 5);
+  for (let i = 0; i < drops; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = 24 + rand() * 28;
+    const r = 2.5 + rand() * 5.2;
+    const dx = cx + Math.cos(angle) * dist;
+    const dy = cy + Math.sin(angle) * dist;
+    const grad = ctx.createRadialGradient(dx, dy, r * 0.1, dx, dy, r);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+    grad.addColorStop(0.75, 'rgba(255, 255, 255, 0.72)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(dx, dy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createFlashTexture() {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+
+  const half = size * 0.5;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, 'rgba(255, 248, 220, 1)');
+  grad.addColorStop(0.22, 'rgba(255, 210, 128, 0.85)');
+  grad.addColorStop(0.55, 'rgba(255, 145, 52, 0.25)');
+  grad.addColorStop(1, 'rgba(255, 120, 30, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class Effects {
   constructor(scene, fxLayer) {
     this.scene = scene;
     this.fxLayer = fxLayer;
     this.particles = [];
+    this.bloodDrops = [];
+    this.bloodDecals = [];
+    this.sparks = [];
+    this.flashes = [];
     this.ghosts = [];
     this.ripples = [];
     this.phantomSlashes = [];
+
     this.boxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+    this.bloodDropGeo = new THREE.SphereGeometry(0.048, 6, 5);
+    this.bloodDecalGeo = new THREE.PlaneGeometry(1, 1);
+    this.bloodDecalGeo.rotateX(-Math.PI / 2);
+    this.sparkGeo = new THREE.BoxGeometry(0.022, 0.022, 0.13);
     this.ghostGeo = new THREE.CylinderGeometry(0.28, 0.36, 1.35, 6);
     this.rippleGeo = new THREE.RingGeometry(0.14, 0.19, 28);
     this.rippleGeo.rotateX(-Math.PI / 2);
@@ -17,7 +113,32 @@ export class Effects {
     this.phantomBladeGeo.translate(0, 0, 1.05);
     this.phantomArcGeo = new THREE.RingGeometry(1.15, 2.05, 18, 1, -1.15, 2.3);
     this.phantomArcGeo.rotateX(-Math.PI / 2);
+
+    this.bloodTextures = [
+      createBloodSplatTexture(0),
+      createBloodSplatTexture(1),
+      createBloodSplatTexture(2),
+    ];
+    this.flashTexture = createFlashTexture();
+
+    // Pre-allocate 2 PointLights so spark flashes never trigger runtime shader recompiles.
+    this.flashLights = [];
+    for (let i = 0; i < 2; i++) {
+      const light = new THREE.PointLight(0xffcf7a, 0, 5.2, 2);
+      light.position.set(0, -100, 0);
+      this.scene.add(light);
+      this.flashLights.push({
+        light,
+        life: 0,
+        maxLife: 0.12,
+        peakIntensity: 0,
+      });
+    }
+    this._nextFlashLight = 0;
+    this._decalLayerSeq = 0;
+
     this.tempVec = new THREE.Vector3();
+    this.lookTarget = new THREE.Vector3();
   }
 
   spawnBurst(x, y, z, color, count = 8, speed = 4.2, spreadY = 3.2) {
@@ -108,10 +229,188 @@ export class Effects {
     this.spawnBurst(x, 1.0, z, 0xffaa44, 6, 4.2, 2.0);
   }
 
+  spawnBlood(x, y, z, options = {}) {
+    const count = options.count ?? 12;
+    const speed = options.speed ?? 3.6;
+    const spreadY = options.spreadY ?? 2.8;
+    const hasDir = options.dirX !== undefined && options.dirZ !== undefined;
+    const baseAngle = hasDir ? Math.atan2(options.dirZ, options.dirX) : 0;
+    const arcSpread = options.arcSpread ?? (hasDir ? 1.6 : Math.PI * 2);
+    const stainChance = options.stainChance ?? 0.42;
+    const stainScale = options.stainScale ?? 1.0;
+
+    for (let i = 0; i < count; i++) {
+      const color = BLOOD_COLORS[Math.floor(Math.random() * BLOOD_COLORS.length)];
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.94,
+      });
+      const mesh = new THREE.Mesh(this.bloodDropGeo, mat);
+      const radiusScale = 0.55 + Math.random() * 0.85;
+      mesh.position.set(
+        x + (Math.random() - 0.5) * 0.14,
+        y + (Math.random() - 0.5) * 0.16,
+        z + (Math.random() - 0.5) * 0.14
+      );
+
+      const angle = hasDir
+        ? baseAngle + (Math.random() - 0.5) * arcSpread
+        : Math.random() * Math.PI * 2;
+      const spd = (0.35 + Math.random() * 0.85) * speed;
+      const vx = Math.cos(angle) * spd;
+      const vz = Math.sin(angle) * spd;
+      const vy = 0.9 + Math.random() * spreadY;
+
+      this.lookTarget.set(mesh.position.x + vx, mesh.position.y + vy, mesh.position.z + vz);
+      mesh.lookAt(this.lookTarget);
+      mesh.scale.set(radiusScale, radiusScale * 0.85, radiusScale * 1.9);
+
+      this.scene.add(mesh);
+      this.bloodDrops.push({
+        mesh,
+        mat,
+        vx,
+        vy,
+        vz,
+        radiusScale,
+        leavesStain: Math.random() < stainChance,
+        stainScale: stainScale * (0.65 + Math.random() * 0.7),
+        life: 0,
+        maxLife: 0.95 + Math.random() * 0.5,
+      });
+    }
+  }
+
+  _spawnBloodDecal(x, z, scale = 1.0, dirX = 0, dirZ = 0) {
+    // Evict oldest stain if pool is full so draw calls stay bounded
+    while (this.bloodDecals.length >= MAX_BLOOD_DECALS) {
+      const oldest = this.bloodDecals.shift();
+      this.scene.remove(oldest.mesh);
+      oldest.mat.dispose();
+    }
+
+    const tex = this.bloodTextures[Math.floor(Math.random() * this.bloodTextures.length)];
+    const color = BLOOD_DECAL_COLORS[Math.floor(Math.random() * BLOOD_DECAL_COLORS.length)];
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color,
+      transparent: true,
+      opacity: 0.78 + Math.random() * 0.14,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const mesh = new THREE.Mesh(this.bloodDecalGeo, mat);
+    this._decalLayerSeq = (this._decalLayerSeq + 1) % 24;
+    mesh.position.set(x, 0.017 + this._decalLayerSeq * 0.0004, z);
+
+    const speed = Math.hypot(dirX, dirZ);
+    const stretch = Math.min(1.45, 1.0 + speed * 0.055);
+    const baseSize = (0.34 + Math.random() * 0.36) * scale;
+    mesh.scale.set(baseSize, 1, baseSize * stretch);
+    mesh.rotation.y = speed > 0.4 ? Math.atan2(dirX, dirZ) : Math.random() * Math.PI * 2;
+
+    this.scene.add(mesh);
+    this.bloodDecals.push({
+      mesh,
+      mat,
+      peakOpacity: mat.opacity,
+      life: 0,
+      maxLife: 24 + Math.random() * 14,
+    });
+  }
+
+  _triggerSparkFlash(x, y, z, intensity = 1.9, flareScale = 0.58) {
+    const slot = this.flashLights[this._nextFlashLight];
+    this._nextFlashLight = (this._nextFlashLight + 1) % this.flashLights.length;
+    slot.light.position.set(x, y, z);
+    slot.light.intensity = intensity;
+    slot.peakIntensity = intensity;
+    slot.life = 0;
+    slot.maxLife = 0.11;
+
+    const mat = new THREE.SpriteMaterial({
+      map: this.flashTexture,
+      color: 0xffe6b0,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(x, y, z);
+    sprite.scale.setScalar(flareScale);
+    this.scene.add(sprite);
+    this.flashes.push({
+      sprite,
+      mat,
+      startScale: flareScale,
+      life: 0,
+      maxLife: 0.095,
+    });
+  }
+
+  spawnSparks(x, y, z, options = {}) {
+    const count = options.count ?? 9;
+    const speed = options.speed ?? 5.8;
+    const spreadY = options.spreadY ?? 2.9;
+    const flashIntensity = options.flashIntensity ?? 1.7;
+    const flareScale = options.flareScale ?? 0.52;
+
+    this._triggerSparkFlash(x, y, z, flashIntensity, flareScale);
+
+    for (let i = 0; i < count; i++) {
+      const color = SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)];
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.sparkGeo, mat);
+      const scale = 0.55 + Math.random() * 0.7;
+      mesh.position.set(
+        x + (Math.random() - 0.5) * 0.08,
+        y + (Math.random() - 0.5) * 0.08,
+        z + (Math.random() - 0.5) * 0.08
+      );
+
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.5 + Math.random() * 0.85) * speed;
+      const vx = Math.cos(angle) * spd;
+      const vz = Math.sin(angle) * spd;
+      const vy = 0.7 + Math.random() * spreadY;
+
+      this.lookTarget.set(mesh.position.x + vx, mesh.position.y + vy, mesh.position.z + vz);
+      mesh.lookAt(this.lookTarget);
+      mesh.scale.set(scale, scale, scale * (0.9 + Math.random() * 0.8));
+
+      this.scene.add(mesh);
+      this.sparks.push({
+        mesh,
+        mat,
+        vx,
+        vy,
+        vz,
+        baseScale: scale,
+        life: 0,
+        maxLife: 0.16 + Math.random() * 0.16,
+      });
+    }
+  }
+
   spawnClashSparks(x, y, z) {
-    // Crisp ordinary blade-clink spark burst (no big shock ring)
-    this.spawnBurst(x, y, z, 0xfff0c2, 6, 4.9, 3.0);
-    this.spawnBurst(x, y, z, 0xffaa38, 5, 4.0, 2.4);
+    // Crisp smaller steel-clink sparks with a slight light flash
+    this.spawnSparks(x, y, z, {
+      count: 11,
+      speed: 6.2,
+      spreadY: 3.1,
+      flashIntensity: 2.2,
+      flareScale: 0.62,
+    });
   }
 
   spawnPuddleRipple(x, z, puddleRadius = 1.0, withSplash = true) {
@@ -184,6 +483,122 @@ export class Effects {
       p.mesh.rotation.y += p.rotSpeed * 0.7 * dt;
       p.mat.opacity = 1 - t * t;
       p.mesh.scale.setScalar((1 - t * 0.55) * 0.9);
+    }
+
+    // Liquid blood droplets: stretch along velocity and leave organic blood stains on grass
+    for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
+      const b = this.bloodDrops[i];
+      b.life += dt;
+      b.vy -= 14.5 * dt;
+      b.mesh.position.x += b.vx * dt;
+      b.mesh.position.y += b.vy * dt;
+      b.mesh.position.z += b.vz * dt;
+
+      if (b.mesh.position.y <= 0.025) {
+        if (b.leavesStain) {
+          this._spawnBloodDecal(b.mesh.position.x, b.mesh.position.z, b.stainScale, b.vx, b.vz);
+        }
+        this.scene.remove(b.mesh);
+        b.mat.dispose();
+        this.bloodDrops.splice(i, 1);
+        continue;
+      }
+
+      if (b.life >= b.maxLife) {
+        this.scene.remove(b.mesh);
+        b.mat.dispose();
+        this.bloodDrops.splice(i, 1);
+        continue;
+      }
+
+      const speed = Math.hypot(b.vx, b.vy, b.vz);
+      const stretch = Math.min(2.9, Math.max(1.1, 0.95 + speed * 0.24));
+      this.lookTarget.set(
+        b.mesh.position.x + b.vx,
+        b.mesh.position.y + b.vy,
+        b.mesh.position.z + b.vz
+      );
+      b.mesh.lookAt(this.lookTarget);
+      b.mesh.scale.set(b.radiusScale * 0.85, b.radiusScale * 0.72, b.radiusScale * stretch);
+      const t = b.life / b.maxLife;
+      b.mat.opacity = t > 0.75 ? 0.94 * (1 - (t - 0.75) / 0.25) : 0.94;
+    }
+
+    // Persistent grass blood decals: hold cleanly, then slowly fade out
+    for (let i = this.bloodDecals.length - 1; i >= 0; i--) {
+      const d = this.bloodDecals[i];
+      d.life += dt;
+      if (d.life >= d.maxLife) {
+        this.scene.remove(d.mesh);
+        d.mat.dispose();
+        this.bloodDecals.splice(i, 1);
+        continue;
+      }
+      const t = d.life / d.maxLife;
+      if (t > 0.72) {
+        d.mat.opacity = d.peakOpacity * (1 - (t - 0.72) / 0.28);
+      }
+    }
+
+    // Smaller metallic sparks aligned along their travel vector
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i];
+      s.life += dt;
+      if (s.life >= s.maxLife) {
+        this.scene.remove(s.mesh);
+        s.mat.dispose();
+        this.sparks.splice(i, 1);
+        continue;
+      }
+      const t = s.life / s.maxLife;
+      s.vy -= 11.0 * dt;
+      const drag = Math.max(0.82, 1 - 1.6 * dt);
+      s.vx *= drag;
+      s.vz *= drag;
+      s.mesh.position.x += s.vx * dt;
+      s.mesh.position.y = Math.max(0.03, s.mesh.position.y + s.vy * dt);
+      s.mesh.position.z += s.vz * dt;
+
+      const speed = Math.hypot(s.vx, s.vy, s.vz);
+      this.lookTarget.set(
+        s.mesh.position.x + s.vx,
+        s.mesh.position.y + s.vy,
+        s.mesh.position.z + s.vz
+      );
+      s.mesh.lookAt(this.lookTarget);
+      const shrink = 1 - t * 0.65;
+      const streak = Math.min(2.2, Math.max(0.55, speed * 0.22));
+      s.mesh.scale.set(s.baseScale * shrink, s.baseScale * shrink, s.baseScale * streak);
+      s.mat.opacity = 1 - t * t;
+    }
+
+    // Additive spark core flare sprites
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i];
+      f.life += dt;
+      if (f.life >= f.maxLife) {
+        this.scene.remove(f.sprite);
+        f.mat.dispose();
+        this.flashes.splice(i, 1);
+        continue;
+      }
+      const t = f.life / f.maxLife;
+      f.sprite.scale.setScalar(f.startScale * (1 + t * 0.65));
+      f.mat.opacity = 0.72 * (1 - t) * (1 - t);
+    }
+
+    // Pooled PointLights for the slight flash on sparks
+    for (let i = 0; i < this.flashLights.length; i++) {
+      const slot = this.flashLights[i];
+      if (slot.light.intensity <= 0) continue;
+      slot.life += dt;
+      if (slot.life >= slot.maxLife) {
+        slot.light.intensity = 0;
+        slot.light.position.set(0, -100, 0);
+      } else {
+        const t = slot.life / slot.maxLife;
+        slot.light.intensity = slot.peakIntensity * (1 - t) * (1 - t);
+      }
     }
 
     for (let i = this.ghosts.length - 1; i >= 0; i--) {
