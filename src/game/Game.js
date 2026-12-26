@@ -438,8 +438,8 @@ export class Game {
         dirX,
         dirZ,
         arcSpread: isHeavy ? 2.1 : 1.5,
-        stainChance: isHeavy ? 0.62 : 0.45,
-        stainScale: isHeavy ? 1.15 : 0.95,
+        stainChance: isHeavy ? 0.28 : 0.18,
+        stainScale: isHeavy ? 0.95 : 0.75,
       });
       if (enemy.variant === 'armored') {
         this.effects.spawnSparks(enemy.x, 0.95, enemy.z, {
@@ -567,8 +567,8 @@ export class Game {
             dirX: player.x - g.x,
             dirZ: player.z - g.z,
             arcSpread: 1.7,
-            stainChance: 0.5,
-            stainScale: 1.0,
+            stainChance: 0.22,
+            stainScale: 0.8,
           });
           this.effects.spawnSparks(player.x, 0.98, player.z, {
             count: 8,
@@ -644,8 +644,8 @@ export class Game {
         dirX: enemy.x - this.player.x,
         dirZ: enemy.z - this.player.z,
         arcSpread: 1.8,
-        stainChance: 0.55,
-        stainScale: 1.05,
+        stainChance: 0.24,
+        stainScale: 0.85,
       });
       if (enemy.variant === 'armored') {
         this.effects.spawnSparks(enemy.x, 0.98, enemy.z, {
@@ -808,8 +808,8 @@ export class Game {
       count: 20,
       speed: 4.0,
       spreadY: 3.4,
-      stainChance: 0.68,
-      stainScale: 1.25,
+      stainChance: 0.3,
+      stainScale: 0.95,
     });
 
     if (!this.enemies.some((e) => e.alive)) {
@@ -1254,8 +1254,8 @@ export class Game {
               dirX: enemy.x - this.player.x,
               dirZ: enemy.z - this.player.z,
               arcSpread: 1.6,
-              stainChance: 0.45,
-              stainScale: 0.9,
+              stainChance: 0.18,
+              stainScale: 0.72,
             });
             if (enemy.variant === 'armored') {
               this.effects.spawnSparks(enemy.x, 0.95, enemy.z, {
@@ -1443,8 +1443,8 @@ export class Game {
               dirX: arrow.vx,
               dirZ: arrow.vz,
               arcSpread: 1.5,
-              stainChance: 0.48,
-              stainScale: 0.95,
+              stainChance: 0.2,
+              stainScale: 0.78,
             });
             this.effects.spawnSparks(this.player.x, 0.98, this.player.z, {
               count: 6,

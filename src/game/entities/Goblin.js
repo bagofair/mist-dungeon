@@ -697,8 +697,8 @@ export class Goblin extends Entity {
 
   _animateDeath(dt) {
     this.model.body.rotation.z = 0;
-    this.model.body.rotation.x += (-1.45 - this.model.body.rotation.x) * Math.min(1, 8 * dt);
-    this.model.body.position.y += (-0.34 - this.model.body.position.y) * Math.min(1, 8 * dt);
+    this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * Math.min(1, 8 * dt);
+    this.model.body.position.y += (0.18 - this.model.body.position.y) * Math.min(1, 8 * dt);
     this.model.weaponPivot.rotation.x += (1.5 - this.model.weaponPivot.rotation.x) * Math.min(1, 6 * dt);
     this.model.eyeMat.color.setHex(0x2b241c);
   }

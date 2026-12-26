@@ -2,10 +2,10 @@ import * as THREE from 'three';
 
 // Lightweight particle bursts, liquid blood droplets with grass decals, sleek sparks with light flash,
 // dash afterimage ghosts, and floating DOM damage numbers.
-const BLOOD_COLORS = [0x8f1515, 0x700e11, 0xa81f1b, 0x5c0b0e];
-const BLOOD_DECAL_COLORS = [0x5e0c0f, 0x4b090b, 0x6e1013];
+const BLOOD_COLORS = [0x4a0809, 0x380607, 0x590b0c, 0x2b0405];
+const BLOOD_DECAL_COLORS = [0x2e0506, 0x220405, 0x380708];
 const SPARK_COLORS = [0xfff6d1, 0xffd27a, 0xffa838, 0xff7b24];
-const MAX_BLOOD_DECALS = 140;
+const MAX_BLOOD_DECALS = 70;
 
 function createBloodSplatTexture(variant = 0) {
   const size = 128;
@@ -236,8 +236,8 @@ export class Effects {
     const hasDir = options.dirX !== undefined && options.dirZ !== undefined;
     const baseAngle = hasDir ? Math.atan2(options.dirZ, options.dirX) : 0;
     const arcSpread = options.arcSpread ?? (hasDir ? 1.6 : Math.PI * 2);
-    const stainChance = options.stainChance ?? 0.42;
-    const stainScale = options.stainScale ?? 1.0;
+    const stainChance = options.stainChance ?? 0.2;
+    const stainScale = options.stainScale ?? 0.8;
 
     for (let i = 0; i < count; i++) {
       const color = BLOOD_COLORS[Math.floor(Math.random() * BLOOD_COLORS.length)];
@@ -296,7 +296,7 @@ export class Effects {
       map: tex,
       color,
       transparent: true,
-      opacity: 0.78 + Math.random() * 0.14,
+      opacity: 0.68 + Math.random() * 0.14,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -307,8 +307,8 @@ export class Effects {
     mesh.position.set(x, 0.017 + this._decalLayerSeq * 0.0004, z);
 
     const speed = Math.hypot(dirX, dirZ);
-    const stretch = Math.min(1.45, 1.0 + speed * 0.055);
-    const baseSize = (0.34 + Math.random() * 0.36) * scale;
+    const stretch = Math.min(1.4, 1.0 + speed * 0.05);
+    const baseSize = (0.22 + Math.random() * 0.24) * scale;
     mesh.scale.set(baseSize, 1, baseSize * stretch);
     mesh.rotation.y = speed > 0.4 ? Math.atan2(dirX, dirZ) : Math.random() * Math.PI * 2;
 
