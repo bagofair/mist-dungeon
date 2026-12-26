@@ -370,7 +370,7 @@ body {
 }
 
 .dialogue-box.dialogue-top {
-  top: max(84px, calc(12% + env(safe-area-inset-top)));
+  top: 29%;
   bottom: auto;
 }
 
