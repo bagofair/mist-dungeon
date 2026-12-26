@@ -288,7 +288,7 @@ export class Game {
         : Math.max(1, Math.min(this.player.maxHp, saved.hp));
 
     if (this.fireCount > 0) {
-      this.levelDirector.spawnReviveBonfire(1.6, 1.2);
+      this.levelDirector.spawnReviveBonfire(1.6, 1.2, this.fireCount === 3);
     }
 
     this.seenFirstBonfire = this.seenFirstBonfire || Boolean(saved.seenFirstBonfire);
@@ -909,7 +909,8 @@ export class Game {
 
       // Show the lit bonfire physically next to the player when revived at a bonfire checkpoint
       if (cp) {
-        this.levelDirector.spawnReviveBonfire(1.6, 1.2);
+        const cpFireCount = cp.diaryEntries?.length ?? this.fireCount;
+        this.levelDirector.spawnReviveBonfire(1.6, 1.2, cpFireCount === 3);
       }
 
       this.menu.updateHud(this.player);

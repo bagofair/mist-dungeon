@@ -104,9 +104,9 @@ export class LevelDirector {
     return bonfire;
   }
 
-  spawnReviveBonfire(x = 1.6, z = 1.2) {
+  spawnReviveBonfire(x = 1.6, z = 1.2, hasWoundedMan = false) {
     this.world.clearArea(x, z, 2.2);
-    const bonfire = new Bonfire(this.textures, x, z);
+    const bonfire = new Bonfire(this.textures, x, z, { hasWoundedMan });
     bonfire.ignite();
     this.scene.add(bonfire.group);
     this.bonfires.push(bonfire);
