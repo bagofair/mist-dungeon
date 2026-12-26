@@ -32,6 +32,7 @@ export default defineConfig({
       input: {
         main: 'index.html',
         sandbox: 'sandbox.html',
+        uiSandbox: 'ui-sandbox.html',
       },
     },
   },

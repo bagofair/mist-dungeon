@@ -2,34 +2,11 @@ import { getEquipmentSkill, getRarityInfo } from '../config.js';
 import { BOON_POOL } from '../data/boons.js';
 
 export function createEquipmentIcon(isSword, className = 'chest-slot-icon') {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.9');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add(className);
-
-  const addPath = (d) => {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', d);
-    svg.appendChild(p);
-  };
-
-  if (isSword) {
-    // Broadsword icon
-    addPath('M14.5 17.5L3 6V3h3l11.5 11.5');
-    addPath('M13 19l6-6');
-    addPath('M16 16l4 4');
-    addPath('M19 21l2-2');
-  } else {
-    // Armor / cuirass icon
-    addPath('M8 3l4 2 4-2 4 3-2 4v9l-6 2-6-2v-9L4 6l4-3z');
-    addPath('M12 5v16');
-  }
-  return svg;
+  const icon = document.createElement('span');
+  icon.className = `equip-sprite ${className} ${isSword ? 'is-sword' : 'is-armor'}`;
+  icon.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/equip_icons.jpg')`;
+  icon.setAttribute('aria-hidden', 'true');
+  return icon;
 }
 
 export class MenuController {
@@ -209,12 +186,14 @@ export class MenuController {
     eqList.className = 'status-equip-list';
     const slots = [
       {
-        slotLabel: 'Sword',
+        isSword: true,
+        slotLabel: 'Weapon',
         statLabel: 'ATK',
         item: player.equipment.sword,
         statVal: player.equipment.sword?.atk ?? 0,
       },
       {
+        isSword: false,
         slotLabel: 'Armor',
         statLabel: 'DEF',
         item: player.equipment.armor,
@@ -225,7 +204,14 @@ export class MenuController {
       const item = entry.item;
       const rarity = getRarityInfo(item?.rank || 2);
       const card = document.createElement('div');
-      card.className = 'chest-item-card';
+      card.className = 'chest-item-card status-equip-card';
+
+      const iconBox = document.createElement('div');
+      iconBox.className = 'status-equip-icon-box';
+      iconBox.appendChild(createEquipmentIcon(entry.isSword, 'status-equip-icon'));
+
+      const info = document.createElement('div');
+      info.className = 'status-equip-info';
 
       const head = document.createElement('div');
       head.className = 'chest-item-kicker';
@@ -240,7 +226,7 @@ export class MenuController {
       name.className = `chest-item-name rarity-${rarity.rank}`;
       name.textContent = item?.name || entry.slotLabel;
 
-      card.append(head, name);
+      info.append(head, name);
 
       const skill = getEquipmentSkill(item?.skill);
       if (skill) {
@@ -249,9 +235,10 @@ export class MenuController {
         const strong = document.createElement('strong');
         strong.textContent = `✦ ${skill.name}`;
         skillEl.append(strong, document.createTextNode(` — ${skill.desc}`));
-        card.appendChild(skillEl);
+        info.appendChild(skillEl);
       }
 
+      card.append(iconBox, info);
       eqList.appendChild(card);
     }
     body.appendChild(eqList);

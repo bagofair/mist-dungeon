@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Mist Dungeon — UI Sandbox</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        background: radial-gradient(circle at 60% 35%, #171412 0%, #070606 80%);
+      }
+      #sandbox-layout {
+        width: 100%;
+        height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        padding: 12px;
+      }
+      #sandbox-panel {
+        width: 260px;
+        max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        background: rgba(16, 13, 15, 0.92);
+        border: 1px solid rgba(182, 152, 102, 0.42);
+        padding: 12px 14px;
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.8);
+        z-index: 30;
+      }
+      .sb-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid rgba(184, 150, 93, 0.28);
+      }
+      .sb-title {
+        font-family: var(--font-display);
+        font-size: 13px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--brass);
+      }
+      .sb-back {
+        font-family: var(--font-display);
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--bone-muted);
+        text-decoration: none;
+        border: 1px solid rgba(184, 150, 93, 0.35);
+        padding: 3px 7px;
+      }
+      .sb-back:hover {
+        color: #fff;
+        border-color: var(--brass);
+      }
+      .sb-group-label {
+        font-family: var(--font-display);
+        font-size: 9.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--bone-muted);
+        margin-bottom: 4px;
+      }
+      .sb-btn-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .sb-btn {
+        appearance: none;
+        background: rgba(30, 24, 22, 0.9);
+        color: var(--bone);
+        border: 1px solid rgba(120, 102, 82, 0.48);
+        font-family: var(--font-display);
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 7px 6px;
+        cursor: pointer;
+        text-align: center;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+      .sb-btn:hover {
+        border-color: var(--brass);
+        background: rgba(46, 35, 28, 0.95);
+      }
+      .sb-btn.active {
+        background: rgba(120, 34, 28, 0.85);
+        border-color: var(--brass);
+        color: #fff6e5;
+      }
+      .sb-btn.full {
+        grid-column: 1 / -1;
+      }
+      #sandbox-stage-bg {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(circle at 50% 38%, rgba(44, 58, 66, 0.55) 0%, rgba(16, 20, 23, 0.92) 75%),
+          linear-gradient(180deg, #1b242a 0%, #0d1114 100%);
+      }
+      #title-screen.dismissed {
+        transition: none;
+      }
+      @media (max-width: 720px) {
+        #sandbox-layout {
+          flex-direction: column-reverse;
+          padding: 0;
+          gap: 0;
+        }
+        #sandbox-panel {
+          position: fixed;
+          bottom: 8px;
+          left: 8px;
+          right: 8px;
+          width: auto;
+          max-height: 32dvh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="sandbox-layout">
+      <aside id="sandbox-panel" aria-label="UI Sandbox Controls">
+        <div class="sb-header">
+          <h1 class="sb-title">UI Sandbox</h1>
+          <a class="sb-back" href="./">Game</a>
+        </div>
+
+        <div>
+          <div class="sb-group-label">Modals</div>
+          <div class="sb-btn-grid">
+            <button class="sb-btn active" data-ui="status">Status</button>
+            <button class="sb-btn" data-ui="chest-weapon">Chest: Weapon</button>
+            <button class="sb-btn" data-ui="chest-armor">Chest: Armor</button>
+            <button class="sb-btn" data-ui="bonfire">Bonfire</button>
+            <button class="sb-btn" data-ui="boon">Choose Boon</button>
+            <button class="sb-btn" data-ui="diary">Diary</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sb-group-label">Screens &amp; Dialogues</div>
+          <div class="sb-btn-grid">
+            <button class="sb-btn" data-ui="title">Title Screen</button>
+            <button class="sb-btn" data-ui="the-end">The End</button>
+            <button class="sb-btn" data-ui="death-first">Death (1st)</button>
+            <button class="sb-btn" data-ui="death-regular">Death (Reg)</button>
+            <button class="sb-btn" data-ui="dialogue-knight">Dlg: Knight</button>
+            <button class="sb-btn" data-ui="dialogue-voice">Dlg: Voice</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sb-group-label">HUD &amp; Reset</div>
+          <div class="sb-btn-grid">
+            <button class="sb-btn" data-ui="toast">Toast Banner</button>
+            <button class="sb-btn" data-ui="clear">HUD Only</button>
+          </div>
+        </div>
+      </aside>
+
+      <div id="game-frame" aria-label="Mist Dungeon UI Preview Viewport">
+        <div id="sandbox-stage-bg" aria-hidden="true"></div>
+        <div class="vignette" aria-hidden="true"></div>
+        <div class="grain" aria-hidden="true"></div>
+        <div id="fx-layer" aria-hidden="true"></div>
+
+        <header id="hud-top">
+          <div class="vitals">
+            <div class="hp-frame" title="Vitality">
+              <div id="player-hp-fill" class="hp-fill"></div>
+              <span id="player-hp-text" class="hp-text">84 / 100</span>
+            </div>
+            <div id="energy-frame" class="energy-frame" title="Energy">
+              <div id="player-energy-ghost" class="energy-ghost"></div>
+              <div id="player-energy-fill" class="energy-fill"></div>
+            </div>
+          </div>
+
+          <div class="hud-actions">
+            <button id="btn-status" class="gothic-btn" type="button" title="Open Status">
+              Status
+            </button>
+            <button id="btn-diary" class="gothic-btn" type="button" title="Open Diary">
+              Diary
+            </button>
+            <button id="btn-mute" class="gothic-btn icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                <path class="wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div id="goblin-status-toast" class="status-toast" aria-live="polite"></div>
+
+        <div id="dialogue-box" class="dialogue-box hidden" role="dialog" aria-live="polite">
+          <p id="dialogue-text" class="dialogue-text"></p>
+          <span class="dialogue-next">Tap to continue</span>
+        </div>
+
+        <div id="bonfire-menu" class="bonfire-menu hidden" role="dialog" aria-label="Bonfire Sanctuary">
+          <h2 class="menu-title">Sanctuary Flame</h2>
+          <div class="menu-choices">
+            <button id="btn-bonfire-rest" class="menu-btn" type="button">
+              <span class="menu-btn-title">Rest</span>
+              <span class="menu-btn-desc">Restore 50% Vitality</span>
+            </button>
+            <button id="btn-bonfire-train" class="menu-btn" type="button">
+              <span class="menu-btn-title">Train</span>
+              <span class="menu-btn-desc">Choose a Boon &amp; Restore 20%</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="boon-menu" class="bonfire-menu hidden" role="dialog" aria-label="Choose a Boon">
+          <h2 class="menu-title">Choose a Boon</h2>
+          <div id="boon-list" class="boon-list"></div>
+        </div>
+
+        <div id="diary-menu" class="bonfire-menu diary-menu hidden" role="dialog" aria-label="Knight's Diary">
+          <h2 class="menu-title">Diary</h2>
+          <div id="diary-entries" class="diary-entries"></div>
+          <button id="btn-diary-close" class="gothic-btn diary-close-btn" type="button">Close</button>
+        </div>
+
+        <div id="status-menu" class="bonfire-menu status-menu hidden" role="dialog" aria-label="Player Status">
+          <h2 class="menu-title">Status</h2>
+          <div id="status-body" class="status-body"></div>
+          <button id="btn-status-close" class="gothic-btn status-close-btn" type="button">Close</button>
+        </div>
+
+        <div id="chest-menu" class="bonfire-menu chest-menu hidden" role="dialog" aria-label="Wooden Chest Loot">
+          <h2 id="chest-title" class="menu-title">Wooden Chest</h2>
+          <div id="chest-compare" class="chest-compare"></div>
+          <div class="chest-actions">
+            <button id="btn-chest-leave" class="menu-btn chest-action-btn chest-leave-btn" type="button">
+              <span class="menu-btn-title">Leave</span>
+              <span class="menu-btn-desc">Keep current</span>
+            </button>
+            <button id="btn-chest-take" class="menu-btn chest-action-btn chest-take-btn" type="button">
+              <span class="menu-btn-title">Take</span>
+              <span class="menu-btn-desc">Equip found item</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="death-screen" class="death-screen hidden" role="dialog" aria-label="Consumed by the Mist">
+          <div class="death-banner">
+            <h2 class="death-title">Consumed by the Mist</h2>
+          </div>
+          <button id="btn-revive" class="gothic-btn death-revive-btn hidden" type="button">
+            Revive
+          </button>
+          <div id="death-choices" class="death-choices hidden">
+            <button id="btn-death-revive" class="menu-btn death-choice-btn" type="button">
+              <span class="menu-btn-title">Revive</span>
+              <span class="menu-btn-desc">Return to the last bonfire</span>
+            </button>
+            <button id="btn-death-giveup" class="menu-btn death-choice-btn" type="button">
+              <span class="menu-btn-title">Give Up</span>
+              <span class="menu-btn-desc">Surrender to the mist</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="the-end-screen" class="the-end-screen hidden" role="dialog" aria-label="The End">
+          <div class="the-end-content">
+            <h2 class="the-end-title">The End</h2>
+            <p class="the-end-hint">Tap anywhere to continue</p>
+          </div>
+        </div>
+
+        <section id="control-zone" aria-label="Touch and pointer controls">
+          <div id="control-hint" class="control-hint">
+            <span class="hint-sigil" aria-hidden="true"></span>
+            <p class="hint-text">Drag to move &nbsp;·&nbsp; Quick swipe to dash</p>
+          </div>
+        </section>
+
+        <div id="title-screen" class="title-screen dismissed" role="dialog" aria-label="Mist Dungeon Title Screen">
+          <div class="title-header">
+            <h1 class="title-main">Mist Dungeon</h1>
+            <p class="title-sub">Into the Mist</p>
+          </div>
+          <div class="title-actions">
+            <button id="btn-continue" class="menu-btn title-btn" type="button">
+              <span class="menu-btn-title">Continue</span>
+              <span id="continue-desc" class="menu-btn-desc">Level 4</span>
+            </button>
+            <button id="btn-new-game" class="menu-btn title-btn" type="button">
+              <span class="menu-btn-title">New Game</span>
+              <span class="menu-btn-desc">Enter the mist</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/uiSandbox.js"></script>
+  </body>
+</html>
