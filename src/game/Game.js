@@ -143,10 +143,6 @@ export class Game {
     ]);
     this.textures = textures;
 
-    if (this.dom.loadingSub) {
-      this.dom.loadingSub.textContent = 'Into the mist…';
-    }
-
     this.world = new ForestWorld(this.textures, Date.now() & 0xffffffff);
     this.scene.add(this.world.group);
     this.world.update(0, 0, this.camTarget, { x: 0, z: 0 });
