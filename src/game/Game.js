@@ -16,6 +16,8 @@ import { cloneEquipment, sanitizeEquipment } from './data/equipment.js';
 import { DialogueController } from './ui/DialogueController.js';
 import { MenuController } from './ui/MenuController.js';
 
+const PLAYER_ONLY_LAYER = 1;
+
 export class Game {
   constructor(dom) {
     this.dom = dom;
@@ -43,8 +45,13 @@ export class Game {
     this.seenIntro = false;
     this.hasDiedOnce = false;
     this._deathFocusActive = false;
+    this._deathBlackout = 0;
+    this._deathBlackoutTarget = 0;
     this._deathTimer = null;
     this._deathTapHandler = null;
+    this._fadeScene = null;
+    this._fadeCamera = null;
+    this._fadeMat = null;
     this.bonfireCheckpoint = null;
     this.diaryEntries = [];
     this.arrows = [];
@@ -106,6 +113,20 @@ export class Game {
     this.player = new Player(this.textures);
     this.scene.add(this.player.model.root);
     this._wirePlayerHooks();
+
+    // Full-screen WebGL fade-to-black veil drawn behind the isolated player model on death
+    this._fadeScene = new THREE.Scene();
+    this._fadeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this._fadeMat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const fadeQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this._fadeMat);
+    fadeQuad.frustumCulled = false;
+    this._fadeScene.add(fadeQuad);
 
     // Dedicated bottom portrait controls
     this.controls = new BottomControls({
@@ -1020,6 +1041,8 @@ export class Game {
     }
     this._deathTapHandler = null;
     this._deathFocusActive = false;
+    this._deathBlackout = 0;
+    this._deathBlackoutTarget = 0;
     this.dom.deathScreen?.classList.remove('focused', 'awaiting-tap');
     this.dom.deathTapHint?.classList.add('hidden');
   }
@@ -1037,12 +1060,17 @@ export class Game {
       return;
     }
 
+    // Both 1st and regular deaths slowly fade the world to black while keeping the player model visible & focused
+    this._deathBlackoutTarget = 1;
+    this._deathFocusActive = true;
+    this._syncPlayerOnlyLayer();
+
     this.dom.btnRevive?.classList.add('hidden');
     this.dom.deathChoices?.classList.add('hidden');
     screen.classList.remove('hidden');
 
     if (!this.hasDiedOnce) {
-      // Wait for "Consumed by the Mist" title animation, then invite tap to focus on the fallen player
+      // Wait for "Consumed by the Mist" title animation, then invite tap to dismiss text and play dialogue
       this._deathTimer = window.setTimeout(() => {
         this._deathTimer = null;
         if (this.player.alive || screen.classList.contains('hidden')) return;
@@ -1060,9 +1088,8 @@ export class Game {
           screen.classList.remove('awaiting-tap');
           this.dom.deathTapHint?.classList.add('hidden');
 
-          // Hide banner & clear heavy overlay while camera smoothly focuses on the dead player
+          // Hide banner so only the focused player model remains against pure black for the chat bubble
           screen.classList.add('focused');
-          this._deathFocusActive = true;
 
           this._deathTimer = window.setTimeout(() => {
             this._deathTimer = null;
@@ -1070,7 +1097,7 @@ export class Game {
             this.dialogue.play('firstDeath', () => {
               this.dom.deathChoices?.classList.remove('hidden');
             });
-          }, 650);
+          }, 420);
         };
 
         screen.addEventListener('pointerdown', this._deathTapHandler);
@@ -1514,6 +1541,43 @@ export class Game {
     el.style.top = `${y}px`;
   }
 
+  _syncPlayerOnlyLayer() {
+    this.player?.model?.root?.traverse((obj) => {
+      obj.layers.enable(PLAYER_ONLY_LAYER);
+    });
+    this.world?.hemi?.layers.enable(PLAYER_ONLY_LAYER);
+    this.world?.moonLight?.layers.enable(PLAYER_ONLY_LAYER);
+    this.world?.lanternLight?.layers.enable(PLAYER_ONLY_LAYER);
+  }
+
+  _renderFrame() {
+    if (this._deathBlackout <= 0.001 || !this._fadeScene || !this._fadeMat) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    // Pass 1: full world scene
+    this.renderer.autoClear = true;
+    this.renderer.render(this.scene, this.camera);
+
+    // Pass 2: slow fade-to-black veil over the entire world
+    this.renderer.autoClear = false;
+    this.renderer.clearDepth();
+    this._fadeMat.opacity = Math.min(1, this._deathBlackout);
+    this.renderer.render(this._fadeScene, this._fadeCamera);
+
+    // Pass 3: render ONLY the player model on top so they remain lit and in focus on pure black
+    this._syncPlayerOnlyLayer();
+    const prevFog = this.scene.fog;
+    this.scene.fog = null;
+    this.camera.layers.set(PLAYER_ONLY_LAYER);
+    this.renderer.clearDepth();
+    this.renderer.render(this.scene, this.camera);
+    this.camera.layers.set(0);
+    this.scene.fog = prevFog;
+    this.renderer.autoClear = true;
+  }
+
   _loop() {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(() => this._loop());
@@ -1521,6 +1585,15 @@ export class Game {
     const rawDt = Math.min(0.05, this.clock.getDelta());
     this.elapsed += rawDt;
     this.menu.updateToast(rawDt);
+
+    if (this._deathBlackout !== this._deathBlackoutTarget) {
+      const rate = this._deathBlackoutTarget > this._deathBlackout ? 0.42 : 2.5;
+      if (this._deathBlackout < this._deathBlackoutTarget) {
+        this._deathBlackout = Math.min(this._deathBlackoutTarget, this._deathBlackout + rawDt * rate);
+      } else {
+        this._deathBlackout = Math.max(this._deathBlackoutTarget, this._deathBlackout - rawDt * rate);
+      }
+    }
 
     const lanternFrac = this.player.getLanternFraction();
     const maxGenZ = this._getMaxGenerateZ();
@@ -1535,7 +1608,7 @@ export class Game {
       this._updateCamera(rawDt * 0.4);
       this._updateEnemyHpBars();
       this._updateToastPosition();
-      this.renderer.render(this.scene, this.camera);
+      this._renderFrame();
       return;
     }
 
@@ -1549,7 +1622,7 @@ export class Game {
       this._updateEnemyHpBars();
       this._updateToastPosition();
       this.menu.updateHud(this.player);
-      this.renderer.render(this.scene, this.camera);
+      this._renderFrame();
       return;
     }
 
@@ -1663,7 +1736,7 @@ export class Game {
     this.dialogue.update();
     this.menu.updateHud(this.player);
 
-    this.renderer.render(this.scene, this.camera);
+    this._renderFrame();
   }
 
   _updateEnemyHpBars() {

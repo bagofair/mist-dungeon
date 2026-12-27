@@ -1062,9 +1062,9 @@ body {
   justify-content: center;
   gap: 24px;
   padding: 24px;
-  background: radial-gradient(circle at 50% 45%, rgba(16, 8, 8, 0.62) 0%, rgba(4, 3, 3, 0.88) 100%);
+  background: transparent;
   opacity: 1;
-  transition: opacity 0.6s ease, background 0.7s ease;
+  transition: opacity 0.6s ease;
 }
 
 .death-screen.hidden {
@@ -1077,7 +1077,7 @@ body {
 }
 
 .death-screen.focused {
-  background: radial-gradient(circle at 50% 50%, rgba(12, 8, 8, 0.14) 0%, rgba(4, 3, 3, 0.56) 100%);
+  background: transparent;
   justify-content: flex-end;
   padding-bottom: 14%;
 }
