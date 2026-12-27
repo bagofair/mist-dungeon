@@ -60,7 +60,7 @@ export const PLAYER = {
   energyRegenRate: 38, // Energy restored per second
 
   // Hip lantern light duration (seconds) & fire-source refill radius
-  lanternDuration: 60,
+  lanternDuration: 120,
   lanternRefillRadius: 2.6,
   lanternFogBaseDensity: 0.028,
   lanternFogDarkDensity: 0.032,
