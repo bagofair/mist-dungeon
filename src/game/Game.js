@@ -1162,7 +1162,12 @@ export class Game {
             this._deathTimer = null;
             if (this.player.alive || screen.classList.contains('hidden')) return;
             this.dialogue.play('firstDeath', () => {
-              this.dom.deathChoices?.classList.remove('hidden');
+              // Brief pause after the final voice line so the dismiss tap never accidentally hits Revive/Give Up
+              this._deathTimer = window.setTimeout(() => {
+                this._deathTimer = null;
+                if (this.player.alive || screen.classList.contains('hidden')) return;
+                this.dom.deathChoices?.classList.remove('hidden');
+              }, 650);
             });
           }, 420);
         };
