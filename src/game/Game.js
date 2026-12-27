@@ -16,7 +16,7 @@ import { resolveEntityPair, resolveWorldBounds } from './systems/Collision.js';
 import { checkSwordClash, resolveGoblinAttack, resolvePlayerSwordSwing } from './systems/Combat.js';
 import { LevelDirector } from './systems/LevelDirector.js';
 import { clearSave, loadPrefs, loadSave, writePrefs, writeSave } from './save.js';
-import { BOON_POOL, buildDiaryEntry } from './data/boons.js';
+import { BOON_POOL, buildDiaryEntry, formatOrdinal } from './data/boons.js';
 import { cloneEquipment, sanitizeEquipment } from './data/equipment.js';
 import { VALID_FALLEN_IDS } from './data/fallenSoldiers.js';
 import { DialogueController } from './ui/DialogueController.js';
