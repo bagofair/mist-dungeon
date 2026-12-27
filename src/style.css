@@ -323,11 +323,12 @@ body {
   top: 40%;
   left: 50%;
   transform: translate(-50%, -100%);
-  max-width: 240px;
-  padding: 4px 10px;
+  width: max-content;
+  max-width: min(260px, calc(100% - 24px));
+  padding: 5px 10px;
   font-family: var(--font-display);
   font-size: 10.5px;
-  line-height: 1.2;
+  line-height: 1.35;
   letter-spacing: 0.08em;
   text-align: center;
   color: var(--bone);
@@ -339,7 +340,8 @@ body {
   pointer-events: none;
   z-index: 6;
   transition: opacity 0.2s ease;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .status-toast.visible {

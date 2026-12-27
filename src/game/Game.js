@@ -800,8 +800,7 @@ export class Game {
     if (takeItem && loot) {
       this.player.equipItem(loot);
       const isSword = loot.type === 'sword';
-      const statText = isSword ? `ATK ${loot.atk}` : `DEF ${loot.def}`;
-      this.showToast(`Equipped ${loot.name} · ${statText}`, 2.1);
+      this.showToast(isSword ? 'Weapon changed!' : 'Armor changed!', 2.0);
       this._saveProgress();
     } else if (loot) {
       this.showToast('Kept current equipment', 1.4);
@@ -1733,7 +1732,8 @@ export class Game {
 
     const rawX = (this._hpProjVec.x * 0.5 + 0.5) * rect.width;
     const rawY = (-this._hpProjVec.y * 0.5 + 0.5) * rect.height;
-    const padX = Math.min(88, rect.width * 0.25);
+    const halfW = el.offsetWidth ? el.offsetWidth * 0.5 : 0;
+    const padX = Math.max(Math.min(88, rect.width * 0.25), halfW + 12);
     const x = Math.max(padX, Math.min(rect.width - padX, rawX));
     const y = Math.max(46, Math.min(rect.height - 60, rawY));
     el.style.left = `${x}px`;
