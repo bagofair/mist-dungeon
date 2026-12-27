@@ -42,6 +42,9 @@ export class Game {
     this._pendingAfterRestDialogue = null;
     this.seenIntro = false;
     this.hasDiedOnce = false;
+    this._deathFocusActive = false;
+    this._deathTimer = null;
+    this._deathTapHandler = null;
     this.bonfireCheckpoint = null;
     this.diaryEntries = [];
     this.arrows = [];
@@ -124,6 +127,25 @@ export class Game {
       dialogueText: this.dom.dialogueText,
       audio: this.audio,
       controls: this.controls,
+      camera: this.camera,
+    });
+    this.dialogue.registerSpeaker('player', () =>
+      this.player?.model?.root
+        ? {
+            object3D: this.player.model.root,
+            offsetY: this.player.alive ? 1.88 : 0.85,
+          }
+        : null
+    );
+    this.dialogue.registerSpeaker('bolgan', () => {
+      const bonfireWithBolgan = this.pendingBonfire?.woundedMan
+        ? this.pendingBonfire
+        : this.levelDirector?.activeBonfire?.woundedMan
+          ? this.levelDirector.activeBonfire
+          : [...(this.levelDirector?.bonfires || [])].reverse().find((b) => b.woundedMan);
+      return bonfireWithBolgan?.woundedMan?.root
+        ? { object3D: bonfireWithBolgan.woundedMan.root, offsetY: 1.32 }
+        : null;
     });
 
     this.levelDirector = new LevelDirector({
@@ -988,11 +1010,26 @@ export class Game {
     }
   }
 
+  _clearDeathSequence() {
+    if (this._deathTimer) {
+      window.clearTimeout(this._deathTimer);
+      this._deathTimer = null;
+    }
+    if (this._deathTapHandler && this.dom.deathScreen) {
+      this.dom.deathScreen.removeEventListener('pointerdown', this._deathTapHandler);
+    }
+    this._deathTapHandler = null;
+    this._deathFocusActive = false;
+    this.dom.deathScreen?.classList.remove('focused', 'awaiting-tap');
+    this.dom.deathTapHint?.classList.add('hidden');
+  }
+
   _handlePlayerDeath() {
     this.controls.setEnabled(false);
     this.pendingChestLoot = null;
     this.statusMenuOpen = false;
     this.menu.hideAllOverlays();
+    this._clearDeathSequence();
 
     const screen = this.dom.deathScreen;
     if (!screen) {
@@ -1005,13 +1042,42 @@ export class Game {
     screen.classList.remove('hidden');
 
     if (!this.hasDiedOnce) {
-      window.setTimeout(() => {
-        this.dialogue.play('firstDeath', () => {
-          this.dom.deathChoices?.classList.remove('hidden');
-        });
-      }, 1350);
+      // Wait for "Consumed by the Mist" title animation, then invite tap to focus on the fallen player
+      this._deathTimer = window.setTimeout(() => {
+        this._deathTimer = null;
+        if (this.player.alive || screen.classList.contains('hidden')) return;
+
+        screen.classList.add('awaiting-tap');
+        this.dom.deathTapHint?.classList.remove('hidden');
+
+        this._deathTapHandler = (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          this.audio.unlock();
+
+          screen.removeEventListener('pointerdown', this._deathTapHandler);
+          this._deathTapHandler = null;
+          screen.classList.remove('awaiting-tap');
+          this.dom.deathTapHint?.classList.add('hidden');
+
+          // Hide banner & clear heavy overlay while camera smoothly focuses on the dead player
+          screen.classList.add('focused');
+          this._deathFocusActive = true;
+
+          this._deathTimer = window.setTimeout(() => {
+            this._deathTimer = null;
+            if (this.player.alive || screen.classList.contains('hidden')) return;
+            this.dialogue.play('firstDeath', () => {
+              this.dom.deathChoices?.classList.remove('hidden');
+            });
+          }, 650);
+        };
+
+        screen.addEventListener('pointerdown', this._deathTapHandler);
+      }, 1200);
     } else {
-      window.setTimeout(() => {
+      this._deathTimer = window.setTimeout(() => {
+        this._deathTimer = null;
         this.dom.btnRevive?.classList.remove('hidden');
       }, 900);
     }
@@ -1024,6 +1090,7 @@ export class Game {
     this._savePrefs();
 
     const doRevive = () => {
+      this._clearDeathSequence();
       this.dom.deathScreen?.classList.add('hidden');
       this.dom.btnRevive?.classList.add('hidden');
       this.dom.deathChoices?.classList.add('hidden');
@@ -1141,6 +1208,7 @@ export class Game {
 
   resetRun({ silentToast = false } = {}) {
     this.dialogue.cancel();
+    this._clearDeathSequence();
 
     this.level = 1;
     this.fireCount = 0;
@@ -1311,28 +1379,52 @@ export class Game {
   }
 
   _updateCamera(dt) {
-    const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
-    const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
-    const panLimitX = Math.max(0, activeHalfW - (isWidened ? 3.2 : 3.6));
-    const followFactor = isWidened ? 0.9 : 0.7;
-    const targetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * followFactor));
-    let camAnchorZ = Math.max(this.progressZ, this.player.z - 2.5);
-    if (this.levelState === 'fork' && this.levelDirector.activeFork) {
-      // Hold camera steady near the fork so the player walks all the way to the top before fading out
-      camAnchorZ = Math.max(this.levelDirector.activeFork.midZ + 3.2, camAnchorZ);
+    let targetX;
+    let targetZ;
+    let desiredPosX;
+    let desiredPosY;
+    let desiredPosZ;
+    let lookAtY = 0.5;
+    let lerpRate = CAMERA.followLerp;
+
+    if (this._deathFocusActive) {
+      targetX = this.player.x;
+      targetZ = this.player.z;
+      desiredPosX = this.player.x;
+      desiredPosY = CAMERA.offsetY * 0.56;
+      desiredPosZ = this.player.z + CAMERA.offsetZ * 0.58;
+      lookAtY = 0.28;
+      lerpRate = 3.2;
+    } else {
+      const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
+      const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
+      const panLimitX = Math.max(0, activeHalfW - (isWidened ? 3.2 : 3.6));
+      const followFactor = isWidened ? 0.9 : 0.7;
+      targetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * followFactor));
+      let camAnchorZ = Math.max(this.progressZ, this.player.z - 2.5);
+      if (this.levelState === 'fork' && this.levelDirector.activeFork) {
+        // Hold camera steady near the fork so the player walks all the way to the top before fading out
+        camAnchorZ = Math.max(this.levelDirector.activeFork.midZ + 3.2, camAnchorZ);
+      }
+      targetZ = camAnchorZ + CAMERA.lookAheadZ;
+
+      desiredPosX = this.camTarget.x + CAMERA.offsetX;
+      desiredPosY = CAMERA.offsetY;
+      desiredPosZ = this.camTarget.z + CAMERA.offsetZ;
     }
-    const targetZ = camAnchorZ + CAMERA.lookAheadZ;
 
-    this.camTarget.x += (targetX - this.camTarget.x) * Math.min(1, CAMERA.followLerp * dt);
-    this.camTarget.z += (targetZ - this.camTarget.z) * Math.min(1, CAMERA.followLerp * dt);
+    const alpha = Math.min(1, lerpRate * dt);
+    this.camTarget.x += (targetX - this.camTarget.x) * alpha;
+    this.camTarget.z += (targetZ - this.camTarget.z) * alpha;
 
-    const desiredPosX = this.camTarget.x + CAMERA.offsetX;
-    const desiredPosY = CAMERA.offsetY;
-    const desiredPosZ = this.camTarget.z + CAMERA.offsetZ;
+    if (!this._deathFocusActive) {
+      desiredPosX = this.camTarget.x + CAMERA.offsetX;
+      desiredPosZ = this.camTarget.z + CAMERA.offsetZ;
+    }
 
-    this.camPos.x += (desiredPosX - this.camPos.x) * Math.min(1, CAMERA.followLerp * dt);
-    this.camPos.y += (desiredPosY - this.camPos.y) * Math.min(1, CAMERA.followLerp * dt);
-    this.camPos.z += (desiredPosZ - this.camPos.z) * Math.min(1, CAMERA.followLerp * dt);
+    this.camPos.x += (desiredPosX - this.camPos.x) * alpha;
+    this.camPos.y += (desiredPosY - this.camPos.y) * alpha;
+    this.camPos.z += (desiredPosZ - this.camPos.z) * alpha;
 
     // Subtle FOV punch during quick-swipe dash
     const targetFov = CAMERA.fov + (this.player.isDashing() ? CAMERA.dashFovBoost : 0);
@@ -1353,7 +1445,7 @@ export class Game {
     }
 
     this.camera.position.set(this.camPos.x + shakeX, this.camPos.y + shakeY, this.camPos.z);
-    this.camera.lookAt(this.camTarget.x, 0.5, this.camTarget.z);
+    this.camera.lookAt(this.camTarget.x, lookAtY, this.camTarget.z);
   }
 
   _getMaxGenerateZ() {
@@ -1568,6 +1660,7 @@ export class Game {
     this.effects.update(rawDt);
     this._updateCamera(rawDt);
     this._updateEnemyHpBars();
+    this.dialogue.update();
     this.menu.updateHud(this.player);
 
     this.renderer.render(this.scene, this.camera);

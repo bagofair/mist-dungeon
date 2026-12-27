@@ -27,6 +27,7 @@ const dom = {
   btnChestLeave: document.getElementById('btn-chest-leave'),
   btnChestTake: document.getElementById('btn-chest-take'),
   deathScreen: document.getElementById('death-screen'),
+  deathTapHint: document.getElementById('death-tap-hint'),
   btnRevive: document.getElementById('btn-revive'),
   deathChoices: document.getElementById('death-choices'),
   theEndScreen: document.getElementById('the-end-screen'),
@@ -109,9 +110,17 @@ const sampleDiary = [
 
 function clearAll() {
   menu.hideAllOverlays();
-  dom.dialogueBox?.classList.add('hidden');
-  dom.dialogueBox?.classList.remove('voice-ethereal');
+  if (dom.dialogueBox) {
+    dom.dialogueBox.classList.add('hidden');
+    dom.dialogueBox.classList.remove('voice-ethereal', 'is-bubble', 'speaker-player', 'speaker-npc');
+    dom.dialogueBox.style.left = '';
+    dom.dialogueBox.style.top = '';
+    dom.dialogueBox.style.bottom = '';
+    dom.dialogueBox.style.removeProperty('--tail-x');
+  }
   dom.deathScreen?.classList.add('hidden');
+  dom.deathScreen?.classList.remove('focused', 'awaiting-tap');
+  dom.deathTapHint?.classList.add('hidden');
   dom.btnRevive?.classList.add('hidden');
   dom.deathChoices?.classList.add('hidden');
   dom.theEndScreen?.classList.add('hidden');
@@ -157,18 +166,44 @@ function triggerUI(mode) {
       dom.theEndScreen?.classList.remove('hidden');
       break;
     case 'death-first':
-      dom.deathScreen?.classList.remove('hidden');
-      dom.deathChoices?.classList.remove('hidden');
-      dom.dialogueBox?.classList.add('voice-ethereal');
-      if (dom.dialogueText) dom.dialogueText.textContent = '"would you like a chance to try again?"';
-      dom.dialogueBox?.classList.remove('hidden');
+      if (dom.deathScreen) {
+        dom.deathScreen.classList.remove('hidden');
+        dom.deathScreen.classList.add('awaiting-tap');
+        dom.deathTapHint?.classList.remove('hidden');
+        dom.deathScreen.onclick = () => {
+          dom.deathScreen.onclick = null;
+          dom.deathScreen.classList.remove('awaiting-tap');
+          dom.deathTapHint?.classList.add('hidden');
+          dom.deathScreen.classList.add('focused');
+          dom.deathChoices?.classList.remove('hidden');
+          dom.dialogueBox?.classList.add('voice-ethereal');
+          if (dom.dialogueText) dom.dialogueText.textContent = '"would you like a chance to try again?"';
+          dom.dialogueBox?.classList.remove('hidden');
+        };
+      }
       break;
     case 'death-regular':
       dom.deathScreen?.classList.remove('hidden');
       dom.btnRevive?.classList.remove('hidden');
       break;
     case 'dialogue-knight':
+      if (dom.dialogueBox) {
+        dom.dialogueBox.classList.add('is-bubble', 'speaker-player');
+        dom.dialogueBox.style.left = '50%';
+        dom.dialogueBox.style.top = '52%';
+        dom.dialogueBox.style.setProperty('--tail-x', '50%');
+      }
       if (dom.dialogueText) dom.dialogueText.textContent = '"i remember leading an army for dungeon expedition"';
+      dom.dialogueBox?.classList.remove('hidden');
+      break;
+    case 'dialogue-npc':
+      if (dom.dialogueBox) {
+        dom.dialogueBox.classList.add('is-bubble', 'speaker-npc');
+        dom.dialogueBox.style.left = '62%';
+        dom.dialogueBox.style.top = '44%';
+        dom.dialogueBox.style.setProperty('--tail-x', '68%');
+      }
+      if (dom.dialogueText) dom.dialogueText.textContent = '"Ugh.. captain? I can\'t go anywhere"';
       dom.dialogueBox?.classList.remove('hidden');
       break;
     case 'dialogue-voice':

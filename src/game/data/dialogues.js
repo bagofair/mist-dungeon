@@ -1,9 +1,12 @@
 // Centralized dialogue script for all game scenes.
 //
 // How to edit:
-// - Add a line:    insert a string `'your line here'` or `{ text: 'your line here', style: 'voice' }`
+// - Add a line:    insert a string `'your line here'` (defaults to `speaker: 'player'`),
+//                  `{ text: 'your line here', speaker: 'bolgan' }` (chat bubble over an NPC model),
+//                  or `{ text: 'your line here', style: 'voice' }` (centered ethereal voice)
 // - Remove a line: delete it from the scene's array (leave `[]` to skip dialogue for that scene)
-// - Styles:        omit `style` for normal player dialogue, `style: 'top'` for top-positioned dialogue, or `style: 'voice'` for ethereal voice
+// - Speakers:      omit `speaker` for the player, set `speaker: '<id>'` for a registered NPC model
+//                  (e.g. 'bolgan'), or set `style: 'voice'` for the ethereal voice.
 
 export const DIALOGUES = {
   // Plays once when starting a new game for the first time
@@ -46,19 +49,19 @@ export const DIALOGUES = {
   thirdBonfire: [
     "Hey.. you're..",
     'Bolgan! are you okay?',
-    { text: 'Ugh.. captain?', style: 'top' },
-    { text: "I'm not okay, but this fire kept me alive", style: 'top' },
-    { text: "I can't go anywhere", style: 'top' },
+    { text: 'Ugh.. captain?', speaker: 'bolgan' },
+    { text: "I'm not okay, but this fire kept me alive", speaker: 'bolgan' },
+    { text: "I can't go anywhere", speaker: 'bolgan' },
     "I'll find help, you stay here",
-    { text: "Wait captain, I was attacked by a huge troll up ahead, so that's why I'm running back here", style: 'top' },
-    { text: 'You need to be careful', style: 'top' },
+    { text: "Wait captain, I was attacked by a huge troll up ahead, so that's why I'm running back here", speaker: 'bolgan' },
+    { text: 'You need to be careful', speaker: 'bolgan' },
     'A troll?? what is this place?',
   ],
 
   // Plays once after resting at the third bonfire
   thirdBonfireAfterRest: [
     "I'm heading out bolgan",
-    { text: 'Be save, Captain', style: 'top' },
+    { text: 'Be save, Captain', speaker: 'bolgan' },
   ],
 
   // Plays once after defeating the level 1 goblin encounter

@@ -39,6 +39,7 @@ const dom = {
   btnChestTake: document.getElementById('btn-chest-take'),
   btnChestLeave: document.getElementById('btn-chest-leave'),
   deathScreen: document.getElementById('death-screen'),
+  deathTapHint: document.getElementById('death-tap-hint'),
   btnRevive: document.getElementById('btn-revive'),
   deathChoices: document.getElementById('death-choices'),
   btnDeathRevive: document.getElementById('btn-death-revive'),

@@ -346,7 +346,7 @@ body {
   opacity: 1;
 }
 
-/* Opening Gothic Dialogue */
+/* Opening Gothic Dialogue & Overhead Chat Bubbles */
 .dialogue-box {
   position: absolute;
   left: 50%;
@@ -363,7 +363,7 @@ body {
   z-index: 13;
   cursor: pointer;
   opacity: 1;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.22s ease;
 }
 
 .dialogue-box.hidden {
@@ -374,6 +374,67 @@ body {
 .dialogue-box.dialogue-top {
   top: 29%;
   bottom: auto;
+}
+
+/* World-anchored chat bubble sitting directly above the speaker's 3D model */
+.dialogue-box.is-bubble {
+  bottom: auto;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  min-width: 112px;
+  max-width: min(268px, calc(100% - 24px));
+  padding: 9px 14px 7px;
+  background: linear-gradient(180deg, rgba(20, 16, 14, 0.94) 0%, rgba(11, 9, 8, 0.91) 100%);
+  border: 1px solid rgba(184, 150, 93, 0.58);
+  border-radius: 10px;
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.76),
+    inset 0 1px 0 rgba(235, 210, 160, 0.12);
+  will-change: left, top;
+}
+
+.dialogue-box.is-bubble.speaker-npc {
+  background: linear-gradient(180deg, rgba(22, 18, 17, 0.95) 0%, rgba(12, 10, 10, 0.92) 100%);
+  border-color: rgba(204, 156, 106, 0.68);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.78),
+    0 0 14px rgba(184, 118, 68, 0.14),
+    inset 0 1px 0 rgba(242, 204, 158, 0.14);
+}
+
+.dialogue-box.is-bubble::before,
+.dialogue-box.is-bubble::after {
+  content: '';
+  position: absolute;
+  left: var(--tail-x, 50%);
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Tail outer border */
+.dialogue-box.is-bubble::before {
+  bottom: -9px;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 9px solid rgba(184, 150, 93, 0.62);
+}
+
+.dialogue-box.is-bubble.speaker-npc::before {
+  border-top-color: rgba(204, 156, 106, 0.72);
+}
+
+/* Tail inner fill */
+.dialogue-box.is-bubble::after {
+  bottom: -7px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 8px solid rgba(11, 9, 8, 0.94);
+}
+
+.dialogue-box.is-bubble.speaker-npc::after {
+  border-top-color: rgba(12, 10, 10, 0.95);
 }
 
 .dialogue-box.voice-ethereal {
@@ -394,6 +455,12 @@ body {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }
 
+.dialogue-box.is-bubble .dialogue-text {
+  font-size: 15.5px;
+  line-height: 1.28;
+  word-wrap: break-word;
+}
+
 .dialogue-box.voice-ethereal .dialogue-text {
   color: #cde8ff;
   letter-spacing: 0.03em;
@@ -411,6 +478,13 @@ body {
   text-transform: uppercase;
   color: var(--brass);
   opacity: 0.82;
+}
+
+.dialogue-box.is-bubble .dialogue-next {
+  margin-top: 4px;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  opacity: 0.68;
 }
 
 .dialogue-box.voice-ethereal .dialogue-next {
@@ -990,12 +1064,22 @@ body {
   padding: 24px;
   background: radial-gradient(circle at 50% 45%, rgba(16, 8, 8, 0.62) 0%, rgba(4, 3, 3, 0.88) 100%);
   opacity: 1;
-  transition: opacity 0.6s ease;
+  transition: opacity 0.6s ease, background 0.7s ease;
 }
 
 .death-screen.hidden {
   opacity: 0;
   pointer-events: none;
+}
+
+.death-screen.awaiting-tap {
+  cursor: pointer;
+}
+
+.death-screen.focused {
+  background: radial-gradient(circle at 50% 50%, rgba(12, 8, 8, 0.14) 0%, rgba(4, 3, 3, 0.56) 100%);
+  justify-content: flex-end;
+  padding-bottom: 14%;
 }
 
 .death-banner {
@@ -1005,6 +1089,40 @@ body {
   border-top: 1px solid rgba(156, 44, 38, 0.45);
   border-bottom: 1px solid rgba(156, 44, 38, 0.45);
   text-align: center;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.death-screen.focused .death-banner {
+  position: absolute;
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+}
+
+.death-tap-hint {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass);
+  opacity: 0.86;
+  animation: death-hint-pulse 2.2s ease-in-out infinite;
+  transition: opacity 0.3s ease;
+}
+
+.death-tap-hint.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes death-hint-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.92;
+  }
 }
 
 .death-title {
