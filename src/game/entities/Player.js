@@ -428,10 +428,11 @@ export class Player extends Entity {
       eased = -0.1 + 1.1 * (1 - Math.pow(1 - t, 3));
     }
 
-    // Pivot upper body slightly with the swing: coil back on windup, whip through into follow-through
+    // Pivot upper body slightly with the swing & bow forward slightly into the cleave
     const swingNorm = (eased + 0.1) / 1.1; // 0 (coil) -> 1 (follow-through)
     const upperTwist = (-0.28 + 0.62 * swingNorm) * this.swingDirection;
     this.model.upperBody.rotation.y = upperTwist;
+    this.model.upperBody.rotation.x = 0.06 + Math.sin(progress * Math.PI) * 0.18;
 
     // Rotate shoulder pads with the swing drive
     const arcLift = Math.sin(progress * Math.PI) * 0.14;
@@ -473,6 +474,7 @@ export class Player extends Entity {
     const recoilYaw = -0.85 * this.swingDirection * t + (0.24 * -this.swingDirection) * (1 - t);
     const lerp = Math.min(1, 18 * dt);
     this.model.upperBody.rotation.y += (-0.18 * this.swingDirection * t - this.model.upperBody.rotation.y) * lerp;
+    this.model.upperBody.rotation.x *= Math.exp(-10 * dt);
     this.model.leftPauldron.rotation.x *= Math.exp(-10 * dt);
     this.model.rightPauldron.rotation.x *= Math.exp(-10 * dt);
     this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * lerp;
@@ -494,6 +496,7 @@ export class Player extends Entity {
 
     const pLerp = Math.min(1, 10 * dt);
     this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
+    this.model.upperBody.rotation.x *= Math.exp(-10 * dt);
     this.model.leftPauldron.rotation.x *= Math.exp(-10 * dt);
     this.model.rightPauldron.rotation.x *= Math.exp(-10 * dt);
     this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * pLerp;
@@ -508,7 +511,7 @@ export class Player extends Entity {
 
   _animateBody(moveMag, dt) {
     const moving = moveMag > 0.08 && this.dashTimer <= 0;
-    const stride = this.animTime * 13.5;
+    const stride = this.animTime * 8.8;
 
     if (this.recoilTimer > 0) {
       this.model.body.rotation.x = -0.32 * (this.recoilTimer / CLASH.recoilDuration);
@@ -529,9 +532,9 @@ export class Player extends Entity {
       this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.62 * moveMag;
       this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.62 * moveMag;
       this.model.cloakPivot.rotation.x = 0.34 + moveMag * 0.34 + Math.sin(stride * 2) * 0.08;
-      // Subtle shoulder pad jump/bounce synced to walk stride
-      const bounce = Math.abs(Math.sin(stride)) * 0.032 * moveMag;
-      const sway = Math.sin(stride) * 0.014 * moveMag;
+      // Stronger, slower shoulder pad jump/bounce synced to the weighty walk stride
+      const bounce = Math.abs(Math.sin(stride)) * 0.068 * moveMag;
+      const sway = Math.sin(stride) * 0.022 * moveMag;
       this.model.leftPauldron.position.y = 0.855 + bounce + sway;
       this.model.rightPauldron.position.y = 0.855 + bounce - sway;
     } else {
@@ -569,10 +572,10 @@ export class Player extends Entity {
       this.model.lanternFlameMat.opacity = Math.min(1, 0.25 + 0.75 * glow);
     }
 
-    // Gentle hip lantern sway during walk/dash
+    // Gentle hip lantern sway synced to the slower walk stride
     const moving = moveMag > 0.08 && this.dashTimer <= 0 && this.alive;
-    const targetPitch = this.dashTimer > 0 ? -0.45 : moving ? Math.sin(this.animTime * 13.5) * 0.18 * moveMag : Math.sin(this.animTime * 2.2) * 0.03;
-    const targetRoll = moving ? Math.cos(this.animTime * 6.75) * 0.1 * moveMag : 0.04;
+    const targetPitch = this.dashTimer > 0 ? -0.45 : moving ? Math.sin(this.animTime * 8.8) * 0.18 * moveMag : Math.sin(this.animTime * 2.2) * 0.03;
+    const targetRoll = moving ? Math.cos(this.animTime * 4.4) * 0.1 * moveMag : 0.04;
     this.model.lanternPivot.rotation.x += (targetPitch - this.model.lanternPivot.rotation.x) * Math.min(1, 12 * dt);
     this.model.lanternPivot.rotation.z += (targetRoll - this.model.lanternPivot.rotation.z) * Math.min(1, 12 * dt);
   }

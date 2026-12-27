@@ -2003,7 +2003,7 @@ export class Game {
     this._walkStepTimer -= dt * Math.min(1.15, Math.max(0.6, moveVec.mag));
     if (this._walkStepTimer <= 0) {
       this.audio.playWalkStep();
-      this._walkStepTimer = 0.26;
+      this._walkStepTimer = 0.36;
     }
   }
 
@@ -2063,7 +2063,7 @@ export class Game {
           if (isPlayer) {
             this.audio.playPuddleStep();
           }
-          state.cooldown = dashing ? 0.1 : 0.24;
+          state.cooldown = dashing ? 0.1 : 0.35;
         }
         state.inPuddle = true;
       } else {
