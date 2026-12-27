@@ -392,8 +392,8 @@ export class Game {
     const savedFireCount =
       typeof saved.fireCount === 'number' && Number.isFinite(saved.fireCount)
         ? Math.max(0, Math.floor(saved.fireCount))
-        : this.diaryEntries.length;
-    this.fireCount = savedFireCount;
+        : 0;
+    this.fireCount = Math.max(savedFireCount, this.diaryEntries.length);
     this.level = this.fireCount > 0 ? this.fireCount * WORLD.bonfireEvery + 1 : 1;
     this.levelState = 'travel';
     this.levelTriggerZ = WORLD.firstTriggerZ;
@@ -478,6 +478,7 @@ export class Game {
     this.controls.setEnabled(false);
 
     this.diaryEntries.push(buildDiaryEntry(this.diaryEntries.length + 1, learnedText));
+    this.fireCount = this.diaryEntries.length;
 
     if (this.diaryEntries.length === 2 && !this.seenSecondBonfireAfterRest) {
       this.seenSecondBonfireAfterRest = true;
@@ -1298,8 +1299,10 @@ export class Game {
         if (this.diaryEntries.length > 0) {
           this.dom.btnDiary?.classList.remove('hidden');
         }
+        this.fireCount = this.diaryEntries.length;
       } else {
         this.diaryEntries = [];
+        this.fireCount = 0;
         this.dom.btnDiary?.classList.add('hidden');
       }
 
