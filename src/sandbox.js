@@ -238,6 +238,7 @@ function animateModels(t) {
   if (activeAnim === 'idle') {
     playerModel.body.position.y = Math.sin(t * 2.8) * 0.025;
     playerModel.body.rotation.x = 0;
+    playerModel.upperBody.position.y = 0;
     playerModel.upperBody.rotation.set(0, 0, 0);
     playerModel.leftPauldron.position.y = 0.855;
     playerModel.rightPauldron.position.y = 0.855;
@@ -250,10 +251,12 @@ function animateModels(t) {
     playerModel.sword.rotation.set(0.24 + Math.sin(t * 1.9) * 0.02, 0, -0.1);
   } else if (activeAnim === 'walk') {
     const stride = t * 6.8;
-    const bounce = Math.abs(Math.sin(stride)) * 0.068;
-    const sway = Math.sin(stride) * 0.022;
-    playerModel.body.position.y = Math.abs(Math.sin(stride)) * 0.08;
+    const pPhase = stride - 1.1;
+    const bounce = Math.abs(Math.sin(pPhase)) * 0.068;
+    const sway = Math.sin(pPhase) * 0.022;
+    playerModel.body.position.y = Math.abs(Math.sin(stride)) * 0.055;
     playerModel.body.rotation.x = 0.12;
+    playerModel.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.048;
     playerModel.upperBody.rotation.set(0, 0, 0);
     playerModel.leftPauldron.position.y = 0.855 + bounce + sway;
     playerModel.rightPauldron.position.y = 0.855 + bounce - sway;
@@ -271,6 +274,7 @@ function animateModels(t) {
     const yaw = -1.24 + s * 2.48;
     playerModel.body.position.y = 0.02;
     playerModel.body.rotation.x = 0.16;
+    playerModel.upperBody.position.y = 0;
     playerModel.upperBody.rotation.set(0.06 + s * 0.18, upperTwist, 0);
     playerModel.leftPauldron.position.y = 0.855;
     playerModel.rightPauldron.position.y = 0.855;

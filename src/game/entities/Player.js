@@ -516,11 +516,13 @@ export class Player extends Entity {
     if (this.recoilTimer > 0) {
       this.model.body.rotation.x = -0.32 * (this.recoilTimer / CLASH.recoilDuration);
       this.model.body.position.y = 0.03;
+      this.model.upperBody.position.y = 0;
       this.model.leftPauldron.position.y = 0.855;
       this.model.rightPauldron.position.y = 0.855;
     } else if (this.dashTimer > 0) {
       this.model.body.rotation.x = 0.34;
       this.model.body.position.y = 0.08;
+      this.model.upperBody.position.y = 0;
       this.model.leftLegPivot.rotation.x = -0.65;
       this.model.rightLegPivot.rotation.x = 0.55;
       this.model.cloakPivot.rotation.x = 0.85;
@@ -528,13 +530,15 @@ export class Player extends Entity {
       this.model.rightPauldron.position.y = 0.875;
     } else if (moving) {
       this.model.body.rotation.x += (0.14 - this.model.body.rotation.x) * Math.min(1, 12 * dt);
-      this.model.body.position.y = Math.abs(Math.sin(stride)) * 0.09;
+      this.model.body.position.y = Math.abs(Math.sin(stride)) * 0.055 * moveMag;
+      this.model.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.048 * moveMag;
       this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.62 * moveMag;
       this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.62 * moveMag;
       this.model.cloakPivot.rotation.x = 0.34 + moveMag * 0.34 + Math.sin(stride * 2) * 0.08;
-      // Stronger, slower shoulder pad jump/bounce synced to the weighty walk stride
-      const bounce = Math.abs(Math.sin(stride)) * 0.068 * moveMag;
-      const sway = Math.sin(stride) * 0.022 * moveMag;
+      // Delayed pauldron jump/bounce on a separate phase from the upper body
+      const pPhase = stride - 1.1;
+      const bounce = Math.abs(Math.sin(pPhase)) * 0.068 * moveMag;
+      const sway = Math.sin(pPhase) * 0.022 * moveMag;
       this.model.leftPauldron.position.y = 0.855 + bounce + sway;
       this.model.rightPauldron.position.y = 0.855 + bounce - sway;
     } else {
@@ -544,6 +548,7 @@ export class Player extends Entity {
       this.model.rightLegPivot.rotation.x *= Math.exp(-12 * dt);
       this.model.cloakPivot.rotation.x = 0.14 + Math.sin(this.animTime * 2.5) * 0.05;
       const pSettle = Math.min(1, 12 * dt);
+      this.model.upperBody.position.y += (0 - this.model.upperBody.position.y) * pSettle;
       this.model.leftPauldron.position.y += (0.855 - this.model.leftPauldron.position.y) * pSettle;
       this.model.rightPauldron.position.y += (0.855 - this.model.rightPauldron.position.y) * pSettle;
     }
