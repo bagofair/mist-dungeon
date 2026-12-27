@@ -1,0 +1,937 @@
+import { TROLL, WORLD } from '../config.js';
+import { Entity, lerpAngle } from './Entity.js';
+import { createTrollModel } from '../models/trollModel.js';
+import { hasLineOfSight } from '../systems/Collision.js';
+
+const DEFAULT_LEFT_ELBOW = { x: -0.22, y: 0, z: -0.52 };
+const DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
+const DEFAULT_CLUB_ROT = { x: Math.PI * 0.42, y: 0, z: 0.14 };
+
+export const TrollState = {
+  IDLE: 'idle',
+  CHASE: 'chase',
+  JUMP_WINDUP: 'jump_windup',
+  JUMP_AIR: 'jump_air',
+  JUMP_LAND: 'jump_land',
+  DOUBLE_SLAM_WINDUP: 'double_slam_windup',
+  DOUBLE_SLAM_HIT1: 'double_slam_hit1',
+  DOUBLE_SLAM_MID_RAISE: 'double_slam_mid_raise',
+  DOUBLE_SLAM_HIT2: 'double_slam_hit2',
+  WIDE_WINDUP: 'wide_windup',
+  WIDE_SWING: 'wide_swing',
+  RECOVER: 'recover',
+  STAGGER: 'stagger',
+  STUNNED: 'stunned',
+  DEAD: 'dead',
+};
+
+function randomAttackDelay() {
+  return (
+    TROLL.attackDelayMin +
+    Math.random() * (TROLL.attackDelayMax - TROLL.attackDelayMin)
+  );
+}
+
+export class Troll extends Entity {
+  constructor(textures, x = 0, z = -18, id = 'troll_1') {
+    super({
+      id,
+      x,
+      z,
+      radius: TROLL.radius,
+      maxHp: TROLL.maxHp,
+    });
+
+    this.kind = 'troll';
+    this.variant = 'troll';
+    this.canClash = false;
+
+    this.model = createTrollModel(textures);
+    this.state = TrollState.IDLE;
+    this.stateTimer = 0;
+    this.attackDelayTimer = randomAttackDelay() * 0.65;
+    this.jumpCooldown = 1.2;
+    this.lastAttack = null;
+    this.aggroed = false;
+    this.hitChecked = false;
+    this.swingSoundPlayed = false;
+
+    this.jumpVelX = 0;
+    this.jumpVelZ = 0;
+    this.idleLookTimer = 2.0;
+    this.idleTargetFacing = 0;
+    this.facing = 0; // faces south (+Z) toward the approaching player
+
+    this.onAggro = null;
+    this.onGroundSlam = null;
+    this.onWideArcHit = null;
+    this.onHeavySwing = null;
+  }
+
+  reset(x = 0, z = -18) {
+    this.x = x;
+    this.z = z;
+    this.vx = 0;
+    this.vz = 0;
+    this.knockX = 0;
+    this.knockZ = 0;
+    this.maxHp = TROLL.maxHp;
+    this.hp = this.maxHp;
+    this.alive = true;
+    this.state = TrollState.IDLE;
+    this.stateTimer = 0;
+    this.attackDelayTimer = randomAttackDelay() * 0.55;
+    this.jumpCooldown = 1.2;
+    this.lastAttack = null;
+    this.aggroed = false;
+    this.hitChecked = false;
+    this.swingSoundPlayed = false;
+    this.jumpVelX = 0;
+    this.jumpVelZ = 0;
+    this.hitFlashTimer = 0;
+    this.facing = 0;
+
+    this.model.body.position.set(0, 0, 0);
+    this.model.body.rotation.set(0, 0, 0);
+    this.model.upperBody.position.set(0, 0.66, 0);
+    this.model.upperBody.rotation.set(0, 0, 0);
+    this.model.head.rotation.set(0, 0, 0);
+    this.model.leftLegPivot.rotation.set(0, 0, 0);
+    this.model.rightLegPivot.rotation.set(0, 0, 0);
+    this.model.leftArmPivot.rotation.set(-0.14, 0, 0.08);
+    this.model.weaponPivot.rotation.set(-0.16, 0, -0.08);
+    this.model.leftElbowPivot.rotation.set(
+      DEFAULT_LEFT_ELBOW.x,
+      DEFAULT_LEFT_ELBOW.y,
+      DEFAULT_LEFT_ELBOW.z
+    );
+    this.model.rightElbowPivot.rotation.set(
+      DEFAULT_RIGHT_ELBOW.x,
+      DEFAULT_RIGHT_ELBOW.y,
+      DEFAULT_RIGHT_ELBOW.z
+    );
+    this.model.club.rotation.set(
+      DEFAULT_CLUB_ROT.x,
+      DEFAULT_CLUB_ROT.y,
+      DEFAULT_CLUB_ROT.z
+    );
+    this.model.shadowDisc.position.set(0, 0.02, 0);
+    this.model.shadowDisc.scale.set(1, 1, 1);
+    this.model.eyeMat.color.setHex(0xa8e8ff);
+    this.model.hpFill.scale.x = 1;
+    this.model.hpBarGroup.visible = false;
+    this.model.root.visible = true;
+    this.syncTransform();
+  }
+
+  isAttacking() {
+    return false;
+  }
+
+  _isInAttackCommit() {
+    return (
+      this.state === TrollState.JUMP_WINDUP ||
+      this.state === TrollState.JUMP_AIR ||
+      this.state === TrollState.JUMP_LAND ||
+      this.state === TrollState.DOUBLE_SLAM_WINDUP ||
+      this.state === TrollState.DOUBLE_SLAM_HIT1 ||
+      this.state === TrollState.DOUBLE_SLAM_MID_RAISE ||
+      this.state === TrollState.DOUBLE_SLAM_HIT2 ||
+      this.state === TrollState.WIDE_WINDUP ||
+      this.state === TrollState.WIDE_SWING
+    );
+  }
+
+  applyKnockback(dx, dz, force) {
+    super.applyKnockback(dx, dz, force * TROLL.knockbackResistance);
+  }
+
+  applyStun(duration = TROLL.stunDuration) {
+    if (!this.alive) return false;
+    // Do not interrupt mid-air leap so landing physics never stalls aloft
+    if (this.state === TrollState.JUMP_AIR) return false;
+    this.hitChecked = true;
+    this.state = TrollState.STUNNED;
+    this.stateTimer = Math.max(this.stateTimer, duration);
+    this.attackDelayTimer = randomAttackDelay();
+    return true;
+  }
+
+  damage(amount, isCrit = false) {
+    const killed = super.damage(amount);
+    if (!this.alive) {
+      this.state = TrollState.DEAD;
+      this.stateTimer = 0;
+      this.model.hpBarGroup.visible = false;
+    } else {
+      if (!this.aggroed) {
+        this.aggroed = true;
+        this.state = TrollState.CHASE;
+        this.onAggro?.(this);
+      }
+      // Heavy hyper-armor during attacks; only crits stagger when not committed to an attack
+      if (
+        isCrit &&
+        this.state !== TrollState.STUNNED &&
+        !this._isInAttackCommit()
+      ) {
+        this.state = TrollState.STAGGER;
+        this.stateTimer = TROLL.staggerDuration;
+      }
+    }
+    this.model.hpFill.scale.x = Math.max(0.001, this.hp / this.maxHp);
+    return killed;
+  }
+
+  _startJumpSlam(angleToPlayer) {
+    this.lastAttack = 'jump_slam';
+    this.jumpCooldown = TROLL.jumpCooldown;
+    this.state = TrollState.JUMP_WINDUP;
+    this.stateTimer = TROLL.jumpWindupDuration;
+    this.hitChecked = false;
+    this.facing = angleToPlayer;
+  }
+
+  _startDoubleSlam(angleToPlayer) {
+    this.lastAttack = 'double_slam';
+    this.state = TrollState.DOUBLE_SLAM_WINDUP;
+    this.stateTimer = TROLL.doubleSlamWindupDuration;
+    this.hitChecked = false;
+    this.swingSoundPlayed = false;
+    this.facing = angleToPlayer;
+  }
+
+  _startWideArc(angleToPlayer) {
+    this.lastAttack = 'wide_arc';
+    this.state = TrollState.WIDE_WINDUP;
+    this.stateTimer = TROLL.wideWindupDuration;
+    this.hitChecked = false;
+    this.swingSoundPlayed = false;
+    this.facing = angleToPlayer;
+  }
+
+  _chooseAttack(dist, angleToPlayer) {
+    const pool = [];
+    if (dist <= TROLL.doubleSlamTriggerRange) {
+      pool.push('double_slam');
+    }
+    if (dist <= TROLL.wideTriggerRange) {
+      pool.push('wide_arc');
+    }
+    if (dist <= TROLL.jumpMaxRange && this.jumpCooldown <= 0) {
+      pool.push('jump_slam');
+    }
+    if (pool.length === 0) return false;
+
+    // Avoid repeating the same attack twice in a row when alternatives are available
+    let filtered = pool.filter((a) => a !== this.lastAttack);
+    if (filtered.length === 0) filtered = pool;
+
+    const picked = filtered[Math.floor(Math.random() * filtered.length)];
+    if (picked === 'jump_slam') {
+      this._startJumpSlam(angleToPlayer);
+    } else if (picked === 'double_slam') {
+      this._startDoubleSlam(angleToPlayer);
+    } else {
+      this._startWideArc(angleToPlayer);
+    }
+    return true;
+  }
+
+  update(dt, player, camera, obstacles = []) {
+    this.animTime += dt;
+    this.updateFlash(dt);
+
+    if (this.model.hpBarGroup.visible && camera) {
+      this.model.hpBarGroup.quaternion.copy(camera.quaternion);
+    }
+
+    if (!this.alive) {
+      this._animateDeath(dt);
+      this.syncTransform();
+      return;
+    }
+
+    if (this.attackDelayTimer > 0) {
+      this.attackDelayTimer = Math.max(0, this.attackDelayTimer - dt);
+    }
+    if (this.jumpCooldown > 0) {
+      this.jumpCooldown = Math.max(0, this.jumpCooldown - dt);
+    }
+
+    const dx = player.x - this.x;
+    const dz = player.z - this.z;
+    const dist = Math.hypot(dx, dz);
+    const angleToPlayer = Math.atan2(dx, dz);
+    const dirX = dist > 0.0001 ? dx / dist : 0;
+    const dirZ = dist > 0.0001 ? dz / dist : 1;
+
+    this.vx = 0;
+    this.vz = 0;
+
+    if (!player.alive && this.state !== TrollState.IDLE) {
+      this.state = TrollState.IDLE;
+      this.aggroed = false;
+      this.model.body.position.y = 0;
+      this.model.shadowDisc.scale.set(1, 1, 1);
+    }
+
+    switch (this.state) {
+      case TrollState.IDLE: {
+        this.model.eyeMat.color.setHex(0xa8e8ff);
+        this.idleLookTimer -= dt;
+        if (this.idleLookTimer <= 0) {
+          this.idleLookTimer = 2.0 + Math.random() * 1.8;
+          this.idleTargetFacing = (Math.random() - 0.5) * 1.0;
+        }
+        this.facing = lerpAngle(this.facing, this.idleTargetFacing, 1.8 * dt);
+
+        if (
+          player.alive &&
+          dist <= TROLL.aggroRadius &&
+          hasLineOfSight(this.x, this.z, player.x, player.z, obstacles)
+        ) {
+          this.aggroed = true;
+          this.state = TrollState.CHASE;
+          this.onAggro?.(this);
+        }
+        this._animateIdle(dt);
+        break;
+      }
+
+      case TrollState.CHASE: {
+        this.model.eyeMat.color.setHex(0x8be2ff);
+        this.facing = lerpAngle(this.facing, angleToPlayer, 4.8 * dt);
+
+        if (dist > TROLL.leashRadius) {
+          this.aggroed = false;
+          this.state = TrollState.IDLE;
+          break;
+        }
+
+        // Attack pool trigger
+        if (this.attackDelayTimer <= 0) {
+          if (dist <= TROLL.wideTriggerRange) {
+            if (this._chooseAttack(dist, angleToPlayer)) {
+              break;
+            }
+          } else if (
+            dist >= TROLL.jumpMinRange &&
+            dist <= TROLL.jumpMaxRange &&
+            this.jumpCooldown <= 0
+          ) {
+            // Chance to close distance with a dramatic jump slam, otherwise keep lumbering in
+            if (Math.random() < 0.62) {
+              this._startJumpSlam(angleToPlayer);
+              break;
+            }
+            this.attackDelayTimer = 0.55;
+          }
+        }
+
+        // Slow heavy approach toward the player
+        if (dist > TROLL.preferredStandoff) {
+          this.vx = dirX * TROLL.moveSpeed;
+          this.vz = dirZ * TROLL.moveSpeed;
+          this._animateWalk(dt);
+        } else {
+          this._animateIdle(dt);
+        }
+        break;
+      }
+
+      // --- Attack 1: Jump to Slam Ground (screen shakes) ---
+      case TrollState.JUMP_WINDUP: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.jumpWindupDuration);
+        const ease = 1 - Math.pow(1 - Math.min(1, progress * 1.25), 2);
+
+        // Track player in the first half of crouch, then lock target landing spot so player can dash out
+        if (progress < 0.55) {
+          this.facing = lerpAngle(this.facing, angleToPlayer, 6.5 * dt);
+        }
+
+        this.model.body.position.y = -0.24 * ease;
+        this.model.body.rotation.x = 0.08 * ease;
+        this.model.upperBody.position.y = 0.66 - 0.04 * ease;
+        this.model.upperBody.rotation.set(0.42 * ease, 0, 0);
+        this.model.head.rotation.set(-0.22 * ease, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.34 * ease;
+        this.model.rightLegPivot.rotation.x = -0.34 * ease;
+        this.model.leftArmPivot.rotation.set(0.32 * ease, 0, 0.28 * ease);
+        this.model.weaponPivot.rotation.set(0.32 * ease, 0, -0.28 * ease);
+        this.model.rightElbowPivot.rotation.set(
+          DEFAULT_RIGHT_ELBOW.x,
+          0,
+          DEFAULT_RIGHT_ELBOW.z
+        );
+        this.model.club.rotation.set(DEFAULT_CLUB_ROT.x, 0, DEFAULT_CLUB_ROT.z);
+        this.model.eyeMat.color.setHex(progress > 0.6 ? 0xfff2a6 : 0x7fd8ff);
+
+        if (this.stateTimer <= 0) {
+          // Lock jump landing trajectory toward player's current spot (clamped to leap range & trail)
+          const leapDist = Math.min(TROLL.jumpMaxRange * 0.9, Math.max(0.8, dist - 0.45));
+          const maxX = WORLD.halfWidth - this.radius - 0.3;
+          const targetX = Math.max(-maxX, Math.min(maxX, this.x + dirX * leapDist));
+          const targetZ = this.z + dirZ * leapDist;
+          this.jumpVelX = (targetX - this.x) / TROLL.jumpAirDuration;
+          this.jumpVelZ = (targetZ - this.z) / TROLL.jumpAirDuration;
+          this.facing = Math.atan2(targetX - this.x, targetZ - this.z);
+          this.state = TrollState.JUMP_AIR;
+          this.stateTimer = TROLL.jumpAirDuration;
+          this.hitChecked = false;
+          this.onHeavySwing?.(this);
+        }
+        break;
+      }
+
+      case TrollState.JUMP_AIR: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.jumpAirDuration);
+        const arc = Math.sin(progress * Math.PI);
+
+        this.vx = this.jumpVelX;
+        this.vz = this.jumpVelZ;
+
+        this.model.body.position.y = arc * TROLL.jumpHeight;
+        this.model.shadowDisc.scale.setScalar(1 - arc * 0.34);
+        this.model.eyeMat.color.setHex(0xffffff);
+
+        if (progress < 0.62) {
+          // Rising to apex: rear upper body back and hoist club high overhead
+          const u = progress / 0.62;
+          const lift = 1 - Math.pow(1 - u, 2);
+          this.model.body.rotation.x = -0.1 * lift;
+          this.model.upperBody.position.y = 0.66;
+          this.model.upperBody.rotation.set(0.42 - 0.8 * lift, 0, 0);
+          this.model.head.rotation.set(-0.28 * lift, 0, 0);
+          this.model.leftLegPivot.rotation.x = 0.35 * lift;
+          this.model.rightLegPivot.rotation.x = -0.25 * lift;
+          this.model.leftArmPivot.rotation.set(-2.15 * lift, 0, 0.16);
+          this.model.weaponPivot.rotation.set(-2.5 * lift, 0, -0.14);
+          this.model.rightElbowPivot.rotation.set(
+            DEFAULT_RIGHT_ELBOW.x + 0.55 * lift,
+            0,
+            DEFAULT_RIGHT_ELBOW.z
+          );
+          this.model.club.rotation.set(DEFAULT_CLUB_ROT.x - 0.8 * lift, 0, DEFAULT_CLUB_ROT.z);
+        } else {
+          // Diving down: slam upper body & club violently earthward
+          const u = (progress - 0.62) / 0.38;
+          const dive = u * u;
+          this.model.body.rotation.x = -0.1 + 0.18 * dive;
+          this.model.upperBody.position.y = 0.66 - 0.05 * dive;
+          this.model.upperBody.rotation.set(-0.38 + 0.98 * dive, 0, 0);
+          this.model.head.rotation.set(-0.28 + 0.52 * dive, 0, 0);
+          this.model.leftLegPivot.rotation.x = 0.35 * (1 - dive);
+          this.model.rightLegPivot.rotation.x = -0.25 * (1 - dive);
+          this.model.leftArmPivot.rotation.set(-2.15 + 1.45 * dive, 0, 0.16);
+          this.model.weaponPivot.rotation.set(-2.5 + 1.78 * dive, 0, -0.14);
+          this.model.rightElbowPivot.rotation.set(0.19 - 0.35 * dive, 0, DEFAULT_RIGHT_ELBOW.z);
+          this.model.club.rotation.set(0.52 + 1.38 * dive, 0, DEFAULT_CLUB_ROT.z);
+        }
+
+        if (this.stateTimer <= 0) {
+          this.model.body.position.y = 0;
+          this.model.shadowDisc.scale.set(1.18, 1.18, 1.18);
+          this.state = TrollState.JUMP_LAND;
+          this.stateTimer = TROLL.jumpLandDuration;
+          if (!this.hitChecked) {
+            this.hitChecked = true;
+            const impactX = this.x + Math.sin(this.facing) * 0.65;
+            const impactZ = this.z + Math.cos(this.facing) * 0.65;
+            this.onGroundSlam?.(this, {
+              impactX,
+              impactZ,
+              range: TROLL.jumpSlamRadius,
+              damage: TROLL.jumpSlamDamage,
+              knockback: TROLL.jumpSlamKnockback,
+              shake: TROLL.jumpSlamShake,
+              isAoE: true,
+              isHeavy: true,
+            });
+          }
+        }
+        break;
+      }
+
+      case TrollState.JUMP_LAND: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.jumpLandDuration);
+        this.model.body.position.y = -0.16 * (1 - progress * 0.55);
+        this.model.body.rotation.x = 0.08 * (1 - progress * 0.5);
+        this.model.upperBody.position.y = 0.66 - 0.08 * (1 - progress * 0.5);
+        this.model.upperBody.rotation.set(0.6 * (1 - progress * 0.25), 0, 0);
+        this.model.head.rotation.set(0.24 * (1 - progress * 0.4), 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.22 * (1 - progress);
+        this.model.rightLegPivot.rotation.x = -0.22 * (1 - progress);
+        this.model.leftArmPivot.rotation.set(-0.7, 0, 0.14);
+        this.model.weaponPivot.rotation.set(-0.72, 0, -0.14);
+        this.model.club.rotation.set(1.9, 0, DEFAULT_CLUB_ROT.z);
+        this.model.shadowDisc.scale.setScalar(1.18 - progress * 0.18);
+        this.model.eyeMat.color.setHex(0x8be2ff);
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.RECOVER;
+          this.stateTimer = TROLL.recoverDuration;
+          this.attackDelayTimer = randomAttackDelay();
+        }
+        break;
+      }
+
+      // --- Attack 2: Hold Weapon Overhead & Slam Ground Twice (with upper-body motion) ---
+      case TrollState.DOUBLE_SLAM_WINDUP: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamWindupDuration);
+        const ease = 1 - Math.pow(1 - Math.min(1, progress * 1.25), 2);
+        const tremble = Math.sin(this.animTime * 38) * 0.04 * progress;
+
+        if (progress < 0.3) {
+          this.facing = lerpAngle(this.facing, angleToPlayer, 6.0 * dt);
+        }
+
+        // Rear entire upper body back while hoisting weapon high overhead
+        this.model.body.position.y = 0.04 * ease;
+        this.model.body.rotation.x = 0;
+        this.model.upperBody.position.y = 0.66 + 0.03 * ease;
+        this.model.upperBody.rotation.set(
+          -0.42 * ease,
+          -0.22 * ease,
+          0.08 * ease + tremble * 0.5
+        );
+        this.model.head.rotation.set(-0.28 * ease, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.14 * ease;
+        this.model.rightLegPivot.rotation.x = 0.14 * ease;
+        this.model.leftArmPivot.rotation.set(-1.75 * ease, 0, 0.12);
+        this.model.weaponPivot.rotation.set(-2.55 * ease + tremble, 0, -0.12 * ease);
+        this.model.rightElbowPivot.rotation.set(
+          DEFAULT_RIGHT_ELBOW.x + 0.66 * ease,
+          0,
+          DEFAULT_RIGHT_ELBOW.z
+        );
+        this.model.club.rotation.set(
+          DEFAULT_CLUB_ROT.x - 0.88 * ease,
+          0,
+          DEFAULT_CLUB_ROT.z
+        );
+        this.model.eyeMat.color.setHex(progress > 0.65 ? 0xfff2a6 : 0x7fd8ff);
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.DOUBLE_SLAM_HIT1;
+          this.stateTimer = TROLL.doubleSlamHit1Duration;
+          this.hitChecked = false;
+          this.onHeavySwing?.(this);
+        }
+        break;
+      }
+
+      case TrollState.DOUBLE_SLAM_HIT1: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamHit1Duration);
+        const slamEase = 1 - Math.pow(1 - progress, 3);
+
+        // Crunch upper body violently downward with the 1st club slam
+        this.model.body.position.y = 0.04 - 0.11 * slamEase;
+        this.model.body.rotation.x = 0.05 * slamEase;
+        this.model.upperBody.position.y = 0.66 + 0.03 - 0.11 * slamEase;
+        this.model.upperBody.rotation.set(
+          -0.42 + 1.0 * slamEase,
+          -0.22 + 0.4 * slamEase,
+          0.08 - 0.14 * slamEase
+        );
+        this.model.head.rotation.set(-0.28 + 0.52 * slamEase, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.14 + 0.24 * slamEase;
+        this.model.rightLegPivot.rotation.x = 0.14 - 0.24 * slamEase;
+        this.model.leftArmPivot.rotation.set(-1.75 + 1.38 * slamEase, 0, 0.12);
+        this.model.weaponPivot.rotation.set(-2.55 + 1.85 * slamEase, 0, -0.12);
+        this.model.rightElbowPivot.rotation.set(0.3 - 0.46 * slamEase, 0, DEFAULT_RIGHT_ELBOW.z);
+        this.model.club.rotation.set(0.44 + 1.44 * slamEase, 0, DEFAULT_CLUB_ROT.z);
+        this.model.eyeMat.color.setHex(0xffffff);
+
+        if (!this.hitChecked && progress >= 0.56) {
+          this.hitChecked = true;
+          const impactX = this.x + Math.sin(this.facing) * TROLL.doubleSlamImpactForward;
+          const impactZ = this.z + Math.cos(this.facing) * TROLL.doubleSlamImpactForward;
+          this.onGroundSlam?.(this, {
+            impactX,
+            impactZ,
+            range: TROLL.doubleSlamRange,
+            arcHalfRad: TROLL.doubleSlamArcHalfRad,
+            impactRadius: TROLL.doubleSlamImpactRadius,
+            damage: TROLL.doubleSlamDamage,
+            knockback: TROLL.doubleSlamKnockback,
+            shake: TROLL.doubleSlamShake1,
+            isAoE: false,
+            isHeavy: false,
+          });
+        }
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.DOUBLE_SLAM_MID_RAISE;
+          this.stateTimer = TROLL.doubleSlamMidRaiseDuration;
+        }
+        break;
+      }
+
+      case TrollState.DOUBLE_SLAM_MID_RAISE: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamMidRaiseDuration);
+        const raiseEase = 1 - Math.pow(1 - progress, 2);
+
+        // Slight tracking between slams while heaving upper body & club back up overhead
+        if (progress < 0.72) {
+          this.facing = lerpAngle(this.facing, angleToPlayer, 3.2 * dt);
+        }
+
+        this.model.body.position.y = -0.07 + 0.12 * raiseEase;
+        this.model.body.rotation.x = 0.05 * (1 - raiseEase);
+        this.model.upperBody.position.y = 0.58 + 0.12 * raiseEase;
+        this.model.upperBody.rotation.set(
+          0.58 - 1.05 * raiseEase,
+          0.18 - 0.42 * raiseEase,
+          -0.06 + 0.16 * raiseEase
+        );
+        this.model.head.rotation.set(0.24 - 0.56 * raiseEase, 0, 0);
+        this.model.leftLegPivot.rotation.x = 0.1 - 0.28 * raiseEase;
+        this.model.rightLegPivot.rotation.x = -0.1 + 0.28 * raiseEase;
+        this.model.leftArmPivot.rotation.set(-0.37 - 1.5 * raiseEase, 0, 0.12);
+        this.model.weaponPivot.rotation.set(-0.7 - 1.98 * raiseEase, 0, -0.12);
+        this.model.rightElbowPivot.rotation.set(-0.16 + 0.48 * raiseEase, 0, DEFAULT_RIGHT_ELBOW.z);
+        this.model.club.rotation.set(1.88 - 1.48 * raiseEase, 0, DEFAULT_CLUB_ROT.z);
+        this.model.eyeMat.color.setHex(progress > 0.55 ? 0xfff2a6 : 0x7fd8ff);
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.DOUBLE_SLAM_HIT2;
+          this.stateTimer = TROLL.doubleSlamHit2Duration;
+          this.hitChecked = false;
+          this.onHeavySwing?.(this);
+        }
+        break;
+      }
+
+      case TrollState.DOUBLE_SLAM_HIT2: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamHit2Duration);
+        const slamEase = 1 - Math.pow(1 - progress, 3);
+
+        // Second even heavier downward crunch of the upper body and club
+        this.model.body.position.y = 0.05 - 0.15 * slamEase;
+        this.model.body.rotation.x = 0.07 * slamEase;
+        this.model.upperBody.position.y = 0.7 - 0.14 * slamEase;
+        this.model.upperBody.rotation.set(
+          -0.47 + 1.12 * slamEase,
+          -0.24 + 0.48 * slamEase,
+          0.1 - 0.18 * slamEase
+        );
+        this.model.head.rotation.set(-0.32 + 0.6 * slamEase, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.18 + 0.3 * slamEase;
+        this.model.rightLegPivot.rotation.x = 0.18 - 0.3 * slamEase;
+        this.model.leftArmPivot.rotation.set(-1.87 + 1.45 * slamEase, 0, 0.12);
+        this.model.weaponPivot.rotation.set(-2.68 + 2.02 * slamEase, 0, -0.12);
+        this.model.rightElbowPivot.rotation.set(0.32 - 0.5 * slamEase, 0, DEFAULT_RIGHT_ELBOW.z);
+        this.model.club.rotation.set(0.4 + 1.54 * slamEase, 0, DEFAULT_CLUB_ROT.z);
+        this.model.eyeMat.color.setHex(0xffffff);
+
+        if (!this.hitChecked && progress >= 0.5) {
+          this.hitChecked = true;
+          const impactX = this.x + Math.sin(this.facing) * TROLL.doubleSlamImpactForward;
+          const impactZ = this.z + Math.cos(this.facing) * TROLL.doubleSlamImpactForward;
+          this.onGroundSlam?.(this, {
+            impactX,
+            impactZ,
+            range: TROLL.doubleSlamRange,
+            arcHalfRad: TROLL.doubleSlamArcHalfRad,
+            impactRadius: TROLL.doubleSlamImpactRadius + 0.15,
+            damage: TROLL.doubleSlamDamage,
+            knockback: TROLL.doubleSlamKnockback * 1.15,
+            shake: TROLL.doubleSlamShake2,
+            isAoE: false,
+            isHeavy: true,
+          });
+        }
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.RECOVER;
+          this.stateTimer = TROLL.recoverDuration;
+          this.attackDelayTimer = randomAttackDelay();
+        }
+        break;
+      }
+
+      // --- Attack 3: Wind Up to the Side & Wide Arc Sweep ---
+      case TrollState.WIDE_WINDUP: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.wideWindupDuration);
+        const ease = 1 - Math.pow(1 - Math.min(1, progress * 1.25), 2);
+        const tremble = Math.sin(this.animTime * 36) * 0.03 * progress;
+
+        if (progress < 0.3) {
+          this.facing = lerpAngle(this.facing, angleToPlayer, 5.5 * dt);
+        }
+
+        // Twist upper body sharply to the right (-X) and draw the club wide out to the side
+        this.model.body.position.y = -0.05 * ease;
+        this.model.body.rotation.x = 0.04 * ease;
+        this.model.upperBody.position.y = 0.66;
+        this.model.upperBody.rotation.set(
+          0.14 * ease,
+          -0.94 * ease + tremble,
+          -0.12 * ease
+        );
+        this.model.head.rotation.set(0.04 * ease, 0.56 * ease, 0);
+        this.model.leftLegPivot.rotation.x = 0.2 * ease;
+        this.model.rightLegPivot.rotation.x = -0.22 * ease;
+        this.model.leftArmPivot.rotation.set(-0.55 * ease, 0.45 * ease, 0.28 * ease);
+        this.model.weaponPivot.rotation.set(
+          -1.26 * ease,
+          -0.78 * ease,
+          -0.84 * ease
+        );
+        this.model.rightElbowPivot.rotation.set(-0.22, 0, 0.24);
+        this.model.club.rotation.set(Math.PI * 0.48, 0, -0.35 * ease);
+        this.model.eyeMat.color.setHex(progress > 0.65 ? 0xfff2a6 : 0x7fd8ff);
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.WIDE_SWING;
+          this.stateTimer = TROLL.wideSwingDuration;
+          this.hitChecked = false;
+          this.onHeavySwing?.(this);
+        }
+        break;
+      }
+
+      case TrollState.WIDE_SWING: {
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / TROLL.wideSwingDuration);
+        const sweep = 1 - Math.pow(1 - Math.min(1, progress * 1.18), 3);
+
+        // Whip upper body and heavy club in a sweeping wide arc from right (-X) to left (+X)
+        this.model.body.position.y = -0.05 + 0.07 * Math.sin(progress * Math.PI);
+        this.model.body.rotation.x = 0.08 * Math.sin(progress * Math.PI);
+        this.model.upperBody.position.y = 0.66;
+        this.model.upperBody.rotation.set(
+          0.14 + 0.22 * Math.sin(progress * Math.PI),
+          -0.94 + 1.98 * sweep,
+          -0.12 + 0.28 * sweep
+        );
+        this.model.head.rotation.set(0.05, 0.56 - 1.18 * sweep, 0);
+        this.model.leftLegPivot.rotation.x = 0.2 - 0.44 * sweep;
+        this.model.rightLegPivot.rotation.x = -0.22 + 0.44 * sweep;
+        this.model.leftArmPivot.rotation.set(
+          -0.55 + 0.9 * sweep,
+          0.45 - 0.85 * sweep,
+          0.28
+        );
+        this.model.weaponPivot.rotation.set(
+          -1.26 - 0.18 * Math.sin(progress * Math.PI),
+          -0.78 + 2.24 * sweep,
+          -0.84 + 1.18 * sweep
+        );
+        this.model.rightElbowPivot.rotation.set(-0.18, 0, 0.2);
+        this.model.club.rotation.set(Math.PI * 0.48, 0, -0.35 + 1.0 * sweep);
+        this.model.eyeMat.color.setHex(0xffffff);
+
+        // Slight heavy step into the wide cleave
+        if (dist > TROLL.preferredStandoff * 0.82 && progress < 0.65) {
+          const fX = Math.sin(this.facing);
+          const fZ = Math.cos(this.facing);
+          this.vx = fX * 2.1;
+          this.vz = fZ * 2.1;
+        }
+
+        if (!this.hitChecked && progress >= 0.4) {
+          this.hitChecked = true;
+          this.onWideArcHit?.(this, {
+            range: TROLL.wideArcRange,
+            arcHalfRad: TROLL.wideArcHalfRad,
+            damage: TROLL.wideArcDamage,
+            knockback: TROLL.wideArcKnockback,
+            shake: TROLL.wideArcShake,
+            isAoE: false,
+          });
+        }
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.RECOVER;
+          this.stateTimer = TROLL.recoverDuration;
+          this.attackDelayTimer = randomAttackDelay();
+        }
+        break;
+      }
+
+      case TrollState.RECOVER: {
+        this.stateTimer -= dt;
+        this.model.eyeMat.color.setHex(0x8be2ff);
+        this._relaxPose(dt, 6.5);
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.CHASE;
+        }
+        break;
+      }
+
+      case TrollState.STAGGER: {
+        this.stateTimer -= dt;
+        const k = Math.min(1, 14 * dt);
+        this.model.upperBody.rotation.x += (-0.24 - this.model.upperBody.rotation.x) * k;
+        this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
+        this.model.upperBody.rotation.z *= Math.exp(-10 * dt);
+        this.model.body.position.y *= Math.exp(-10 * dt);
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.CHASE;
+        }
+        break;
+      }
+
+      case TrollState.STUNNED: {
+        this.stateTimer -= dt;
+        const k = Math.min(1, 10 * dt);
+        this.model.body.position.y += (-0.1 - this.model.body.position.y) * k;
+        this.model.body.rotation.x *= Math.exp(-10 * dt);
+        this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
+        this.model.upperBody.rotation.x += (0.52 - this.model.upperBody.rotation.x) * k;
+        this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
+        this.model.upperBody.rotation.z *= Math.exp(-10 * dt);
+        this.model.head.rotation.x += (0.3 - this.model.head.rotation.x) * k;
+        this.model.head.rotation.y *= Math.exp(-10 * dt);
+        this.model.leftLegPivot.rotation.x *= Math.exp(-10 * dt);
+        this.model.rightLegPivot.rotation.x *= Math.exp(-10 * dt);
+        this.model.leftArmPivot.rotation.x += (0.28 - this.model.leftArmPivot.rotation.x) * k;
+        this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.weaponPivot.rotation.x += (0.32 - this.model.weaponPivot.rotation.x) * k;
+        this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+        this.model.shadowDisc.scale.set(1, 1, 1);
+        this.model.eyeMat.color.setHex(Math.sin(this.animTime * 8) > 0 ? 0xf5d66b : 0x5c5338);
+
+        if (this.stateTimer <= 0) {
+          this.state = TrollState.CHASE;
+        }
+        break;
+      }
+    }
+
+    // Apply movement + knockback decay
+    this.x += (this.vx + this.knockX) * dt;
+    this.z += (this.vz + this.knockZ) * dt;
+    const damp = Math.exp(-10 * dt);
+    this.knockX *= damp;
+    this.knockZ *= damp;
+
+    this.syncTransform();
+  }
+
+  _relaxPose(dt, speed = 7) {
+    const k = Math.min(1, speed * dt);
+    this.model.body.position.y += (0 - this.model.body.position.y) * k;
+    this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
+    this.model.body.rotation.z += (0 - this.model.body.rotation.z) * k;
+    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
+    this.model.upperBody.rotation.x += (0.08 - this.model.upperBody.rotation.x) * k;
+    this.model.upperBody.rotation.y += (0 - this.model.upperBody.rotation.y) * k;
+    this.model.upperBody.rotation.z += (0 - this.model.upperBody.rotation.z) * k;
+    this.model.head.rotation.x += (0 - this.model.head.rotation.x) * k;
+    this.model.head.rotation.y += (0 - this.model.head.rotation.y) * k;
+    this.model.leftLegPivot.rotation.x += (0 - this.model.leftLegPivot.rotation.x) * k;
+    this.model.rightLegPivot.rotation.x += (0 - this.model.rightLegPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.x += (-0.14 - this.model.leftArmPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.y += (0 - this.model.leftArmPivot.rotation.y) * k;
+    this.model.leftArmPivot.rotation.z += (0.08 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.x += (-0.16 - this.model.weaponPivot.rotation.x) * k;
+    this.model.weaponPivot.rotation.y += (0 - this.model.weaponPivot.rotation.y) * k;
+    this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+    this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
+    this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
+    this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
+    this.model.club.rotation.z += (DEFAULT_CLUB_ROT.z - this.model.club.rotation.z) * k;
+    const s = this.model.shadowDisc.scale.x + (1 - this.model.shadowDisc.scale.x) * k;
+    this.model.shadowDisc.scale.setScalar(s);
+  }
+
+  _animateIdle(dt) {
+    const k = Math.min(1, 8 * dt);
+    const breath = Math.sin(this.animTime * 1.9);
+    this.model.body.position.y += (breath * 0.035 - this.model.body.position.y) * k;
+    this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
+    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
+    this.model.upperBody.rotation.x += (0.08 + breath * 0.025 - this.model.upperBody.rotation.x) * k;
+    this.model.upperBody.rotation.y += (0 - this.model.upperBody.rotation.y) * k;
+    this.model.upperBody.rotation.z += (Math.sin(this.animTime * 0.95) * 0.02 - this.model.upperBody.rotation.z) * k;
+    this.model.head.rotation.x += (breath * 0.04 - this.model.head.rotation.x) * k;
+    this.model.head.rotation.y += (Math.sin(this.animTime * 1.1) * 0.07 - this.model.head.rotation.y) * k;
+    this.model.leftLegPivot.rotation.x *= Math.exp(-10 * dt);
+    this.model.rightLegPivot.rotation.x *= Math.exp(-10 * dt);
+    this.model.leftArmPivot.rotation.x += (-0.14 + Math.sin(this.animTime * 1.8) * 0.05 - this.model.leftArmPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
+    this.model.leftArmPivot.rotation.z += (0.08 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.x += (-0.16 - Math.sin(this.animTime * 1.8) * 0.05 - this.model.weaponPivot.rotation.x) * k;
+    this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
+    this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+    this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
+    this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
+    this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
+    this.model.club.rotation.z += (DEFAULT_CLUB_ROT.z - this.model.club.rotation.z) * k;
+    this.model.shadowDisc.scale.set(1, 1, 1);
+  }
+
+  _animateWalk(dt) {
+    const k = Math.min(1, 10 * dt);
+    const stride = this.animTime * 4.6;
+    const stepSin = Math.sin(stride);
+    const stepBob = Math.abs(stepSin);
+
+    this.model.body.position.y += (stepBob * 0.09 - this.model.body.position.y) * k;
+    this.model.body.rotation.x += (0.06 - this.model.body.rotation.x) * k;
+    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
+    this.model.upperBody.rotation.x += (0.14 + stepBob * 0.05 - this.model.upperBody.rotation.x) * k;
+    this.model.upperBody.rotation.y += (stepSin * 0.08 - this.model.upperBody.rotation.y) * k;
+    this.model.upperBody.rotation.z += (stepSin * 0.09 - this.model.upperBody.rotation.z) * k;
+    this.model.head.rotation.x += (-0.04 - this.model.head.rotation.x) * k;
+    this.model.head.rotation.y += (-stepSin * 0.06 - this.model.head.rotation.y) * k;
+    this.model.leftLegPivot.rotation.x = stepSin * 0.44;
+    this.model.rightLegPivot.rotation.x = -stepSin * 0.44;
+    this.model.leftArmPivot.rotation.x += (-0.18 - stepSin * 0.34 - this.model.leftArmPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
+    this.model.leftArmPivot.rotation.z += (0.08 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.x += (-0.2 + stepSin * 0.28 - this.model.weaponPivot.rotation.x) * k;
+    this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
+    this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+    this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
+    this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
+    this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
+    this.model.club.rotation.z += (DEFAULT_CLUB_ROT.z - this.model.club.rotation.z) * k;
+    this.model.shadowDisc.scale.set(1, 1, 1);
+  }
+
+  _animateDeath(dt) {
+    const k = Math.min(1, 5.5 * dt);
+    const damp = Math.exp(-7 * dt);
+
+    this.model.body.rotation.z *= damp;
+    this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * k;
+    this.model.body.position.y += (0.34 - this.model.body.position.y) * k;
+    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
+    this.model.upperBody.rotation.x *= damp;
+    this.model.upperBody.rotation.y *= damp;
+    this.model.upperBody.rotation.z *= damp;
+    this.model.head.rotation.x *= damp;
+    this.model.head.rotation.y *= damp;
+
+    this.model.leftLegPivot.rotation.x *= damp;
+    this.model.rightLegPivot.rotation.x *= damp;
+
+    this.model.leftArmPivot.rotation.x *= damp;
+    this.model.leftArmPivot.rotation.y *= damp;
+    this.model.leftArmPivot.rotation.z += (0.32 - this.model.leftArmPivot.rotation.z) * k;
+
+    this.model.weaponPivot.rotation.x *= damp;
+    this.model.weaponPivot.rotation.y += (1.15 - this.model.weaponPivot.rotation.y) * k;
+    this.model.weaponPivot.rotation.z *= damp;
+    this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
+
+    this.model.shadowDisc.position.z += (-0.85 - this.model.shadowDisc.position.z) * k;
+    const s = this.model.shadowDisc.scale.x + (1.15 - this.model.shadowDisc.scale.x) * k;
+    this.model.shadowDisc.scale.setScalar(s);
+    this.model.eyeMat.color.setHex(0x1f2830);
+  }
+}

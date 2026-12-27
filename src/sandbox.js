@@ -344,29 +344,54 @@ function animateModels(t) {
     archerGoblinModel.leftArmPivot.rotation.set(-0.6 - 0.35 * draw, 0.25 * draw, 0);
   }
 
-  // Ash-Blue Troll animation (heavy lumbering gait & double-arm slam)
+  // Ash-Blue Troll animation (heavy lumbering gait & overhead slam with upper-body motion)
   if (activeAnim === 'idle') {
     trollModel.body.position.y = Math.sin(t * 1.9) * 0.04;
-    trollModel.body.rotation.x = 0.08 + Math.sin(t * 1.9) * 0.02;
+    trollModel.body.rotation.x = 0;
+    trollModel.upperBody.rotation.set(0.08 + Math.sin(t * 1.9) * 0.025, 0, 0);
     trollModel.leftLegPivot.rotation.x = 0;
     trollModel.rightLegPivot.rotation.x = 0;
     trollModel.leftArmPivot.rotation.set(-0.14 + Math.sin(t * 1.8) * 0.05, 0, 0.08);
     trollModel.weaponPivot.rotation.set(-0.16 - Math.sin(t * 1.8) * 0.05, 0, -0.08);
+    trollModel.rightElbowPivot.rotation.set(-0.36, 0, 0.52);
+    trollModel.club.rotation.set(Math.PI * 0.42, 0, 0.14);
   } else if (activeAnim === 'walk') {
-    const stride = t * 6.5;
-    trollModel.body.position.y = Math.abs(Math.sin(stride)) * 0.1;
-    trollModel.body.rotation.x = 0.18;
-    trollModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.45;
-    trollModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.45;
-    trollModel.leftArmPivot.rotation.set(-Math.sin(stride) * 0.35, 0, 0.08);
-    trollModel.weaponPivot.rotation.set(Math.sin(stride) * 0.35, 0, -0.08);
+    const stride = t * 4.6;
+    trollModel.body.position.y = Math.abs(Math.sin(stride)) * 0.09;
+    trollModel.body.rotation.x = 0.06;
+    trollModel.upperBody.rotation.set(
+      0.14 + Math.abs(Math.sin(stride)) * 0.05,
+      Math.sin(stride) * 0.08,
+      Math.sin(stride) * 0.09
+    );
+    trollModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.44;
+    trollModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.44;
+    trollModel.leftArmPivot.rotation.set(-0.18 - Math.sin(stride) * 0.34, 0, 0.08);
+    trollModel.weaponPivot.rotation.set(-0.2 + Math.sin(stride) * 0.28, 0, -0.08);
+    trollModel.rightElbowPivot.rotation.set(-0.36, 0, 0.52);
+    trollModel.club.rotation.set(Math.PI * 0.42, 0, 0.14);
   } else if (activeAnim === 'attack') {
-    const p = (t * 1.1) % 1;
-    const slam = p < 0.45 ? -1.4 * (p / 0.45) : -1.4 + 2.1 * ((p - 0.45) / 0.55);
-    trollModel.body.position.y = 0;
-    trollModel.body.rotation.x = p < 0.45 ? -0.15 : 0.32;
-    trollModel.leftArmPivot.rotation.set(slam, 0, 0.08);
-    trollModel.weaponPivot.rotation.set(slam, 0, -0.08);
+    const p = (t * 0.85) % 1;
+    const isWindup = p < 0.55;
+    const u = isWindup ? p / 0.55 : (p - 0.55) / 0.45;
+    const ease = 1 - Math.pow(1 - u, 2);
+    trollModel.body.position.y = isWindup ? 0 : -0.06 * ease;
+    trollModel.body.rotation.x = 0;
+    trollModel.upperBody.rotation.set(
+      isWindup ? -0.38 * ease : -0.38 + 0.96 * ease,
+      isWindup ? -0.18 * ease : -0.18 + 0.36 * ease,
+      0
+    );
+    trollModel.leftLegPivot.rotation.x = 0;
+    trollModel.rightLegPivot.rotation.x = 0;
+    trollModel.leftArmPivot.rotation.set(isWindup ? -1.65 * ease : -1.65 + 1.25 * ease, 0, 0.08);
+    trollModel.weaponPivot.rotation.set(isWindup ? -2.55 * ease : -2.55 + 1.85 * ease, 0, -0.08);
+    trollModel.rightElbowPivot.rotation.set(isWindup ? -0.36 + 0.65 * ease : 0.29 - 0.48 * ease, 0, 0.52);
+    trollModel.club.rotation.set(
+      isWindup ? Math.PI * 0.42 - 0.85 * ease : 0.47 + 1.42 * ease,
+      0,
+      0.14
+    );
   }
 
   // Bolgan wounded breathing animation

@@ -229,6 +229,15 @@ export function createTrollModel(textures) {
   }
   body.add(leftLegPivot, rightLegPivot);
 
+  // --- Upper body pivot at waist (y = 0.66) so slams & wide sweeps animate the entire torso/shoulders ---
+  const upperBody = new THREE.Group();
+  upperBody.position.set(0, 0.66, 0);
+  body.add(upperBody);
+
+  const upperBodyInner = new THREE.Group();
+  upperBodyInner.position.set(0, -0.66, 0);
+  upperBody.add(upperBodyInner);
+
   // --- Massive hunched barrel torso & heavy back hump ---
   const torsoGeo = createLoftedMeshGeometry(
     [
@@ -245,16 +254,16 @@ export function createTrollModel(textures) {
   const torso = new THREE.Mesh(torsoGeo, skinMat);
   torso.castShadow = true;
   torso.receiveShadow = true;
-  body.add(torso);
+  upperBodyInner.add(torso);
 
   // Pronounced hunched muscular back hump
   const hump = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 1), skinMat);
   hump.scale.set(1.18, 0.88, 0.96);
   hump.position.set(0, 1.42, -0.14);
   hump.castShadow = true;
-  body.add(hump);
+  upperBodyInner.add(hump);
 
-  // Rugged hide belt, buckle & tattered loincloth
+  // Rugged hide belt, buckle & tattered loincloth (anchored to lower pelvis on body)
   const beltGeo = createLoftedMeshGeometry(
     [
       { y: 0.62, z: 0.0, rx: 0.44, rz: 0.345 },
@@ -348,7 +357,7 @@ export function createTrollModel(textures) {
     eye.position.set(side * 0.12, 0.02, 0.28);
     head.add(eye);
   }
-  body.add(head);
+  upperBodyInner.add(head);
 
   // --- Signature extra-long bent muscular arms with elbows + heavy wooden club ---
   const clubWoodMat = new THREE.MeshStandardMaterial({
@@ -363,7 +372,7 @@ export function createTrollModel(textures) {
   leftArmPivot.position.set(0.55, 1.32, 0.04);
   const leftArmBuilt = buildLongTrollArm(skinMat, darkHideMat, boneMat, 1, 0.56, 0.68);
   leftArmPivot.add(leftArmBuilt.armGroup);
-  body.add(leftArmPivot);
+  upperBodyInner.add(leftArmPivot);
 
   const weaponPivot = new THREE.Group();
   weaponPivot.position.set(-0.55, 1.32, 0.04);
@@ -375,7 +384,7 @@ export function createTrollModel(textures) {
   club.rotation.set(Math.PI * 0.42, 0, 0.14);
   rightArmBuilt.handMount.add(club);
   weaponPivot.add(rightArmBuilt.armGroup);
-  body.add(weaponPivot);
+  upperBodyInner.add(weaponPivot);
 
   // World-space mini HP bar above troll head
   const hpBarGroup = new THREE.Group();
@@ -405,10 +414,16 @@ export function createTrollModel(textures) {
   return {
     root,
     body,
+    upperBody,
+    head,
+    shadowDisc,
     leftLegPivot,
     rightLegPivot,
     leftArmPivot,
     weaponPivot,
+    leftElbowPivot: leftArmBuilt.elbowPivot,
+    rightElbowPivot: rightArmBuilt.elbowPivot,
+    club,
     eyeMat,
     hpBarGroup,
     hpFill,

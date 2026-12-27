@@ -19,6 +19,7 @@ export function checkMeleeArcHit(attacker, target, maxRange, halfArcRad) {
 
 // Detect simultaneous attacking swings between player & enemy -> steel clash + mutual recoil!
 export function checkSwordClash(player, enemy) {
+  if (enemy.canClash === false) return false;
   if (!player.isSwinging() || !enemy.isAttacking()) return false;
   if (player.swingHitChecked || enemy.strikeHitChecked) return false;
   const dx = enemy.x - player.x;
@@ -115,6 +116,53 @@ export function resolveGoblinAttack(goblin, player, hooks) {
   hooks.onPlayerHit?.(player, dmg, killed);
 
   // Rank 5 Armor skill: 15% chance to heal 10% after being attacked
+  if (!killed && player.alive) {
+    const healSkill = player.getHealOnHitSkill ? player.getHealOnHitSkill() : null;
+    if (healSkill && Math.random() < healSkill.chance) {
+      const before = player.hp;
+      player.hp = Math.min(player.maxHp, player.hp + player.maxHp * healSkill.fraction);
+      const actualHeal = Math.round(player.hp - before);
+      hooks.onPlayerHeal?.(player, actualHeal);
+    }
+  }
+}
+
+export function resolveTrollAttack(troll, player, hooks, attack) {
+  if (!troll.alive || !player.alive) return;
+
+  let hit = false;
+  if (attack.isAoE) {
+    const dist = Math.hypot(player.x - attack.impactX, player.z - attack.impactZ);
+    hit = dist <= attack.range + player.radius * 0.5;
+  } else {
+    hit = checkMeleeArcHit(troll, player, attack.range, attack.arcHalfRad);
+    if (!hit && attack.impactRadius && attack.impactX !== undefined && attack.impactZ !== undefined) {
+      const impactDist = Math.hypot(player.x - attack.impactX, player.z - attack.impactZ);
+      hit = impactDist <= attack.impactRadius + player.radius * 0.5;
+    }
+  }
+
+  if (!hit) return;
+
+  if (player.isInvulnerable()) {
+    hooks.onPlayerDodged?.(player);
+    return;
+  }
+
+  const blockChance = player.getBlockChance ? player.getBlockChance() : 0;
+  if (blockChance > 0 && Math.random() < blockChance) {
+    troll.applyKnockback(troll.x - player.x, troll.z - player.z, CLASH.recoilGoblin * 0.35);
+    hooks.onPlayerBlocked?.(player, troll);
+    return;
+  }
+
+  const dmg = player.mitigateDamage ? player.mitigateDamage(attack.damage) : attack.damage;
+  const killed = player.damage(dmg);
+  const originX = attack.isAoE ? attack.impactX : troll.x;
+  const originZ = attack.isAoE ? attack.impactZ : troll.z;
+  player.applyKnockback(player.x - originX, player.z - originZ, attack.knockback);
+  hooks.onPlayerHit?.(player, dmg, killed);
+
   if (!killed && player.alive) {
     const healSkill = player.getHealOnHitSkill ? player.getHealOnHitSkill() : null;
     if (healSkill && Math.random() < healSkill.chance) {

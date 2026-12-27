@@ -628,4 +628,96 @@ export class GothicAudio {
       osc.stop(t + 0.36);
     });
   }
+
+  playTrollRoar() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.linearRampToValueAtTime(142, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(54, now + 0.55);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(160, now + 0.55);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+    osc.connect(filter).connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.6);
+  }
+
+  playTrollSlam(isHeavy = false) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Layer pitched-down impact buffer if loaded for extra punch
+    this._playBuffer('hit', isHeavy ? 0.9 : 0.72, isHeavy ? 0.48 : 0.58);
+
+    // Deep earth-shaking sub-bass impact drop
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isHeavy ? 115 : 95, now);
+    osc.frequency.exponentialRampToValueAtTime(26, now + (isHeavy ? 0.42 : 0.28));
+
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(isHeavy ? 0.48 : 0.34, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.45 : 0.3));
+
+    osc.connect(subGain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + (isHeavy ? 0.48 : 0.32));
+
+    // Low rumble crunch
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(isHeavy ? 0.38 : 0.24);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(isHeavy ? 340 : 280, now);
+    lp.frequency.exponentialRampToValueAtTime(85, now + (isHeavy ? 0.36 : 0.22));
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(isHeavy ? 0.32 : 0.22, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.38 : 0.24));
+
+    src.connect(lp).connect(nGain).connect(this.ctx.destination);
+    src.start(now);
+  }
+
+  playTrollSwing() {
+    if (this.muted || !this.ctx) return;
+    if (this._playBuffer('swing2', 0.78, 0.52)) return;
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.32);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(540, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + 0.28);
+    filter.Q.value = 1.2;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+
+    src.connect(filter).connect(gain).connect(this.ctx.destination);
+    src.start(now);
+  }
+
+  playTrollDeath() {
+    if (this.muted || !this.ctx) return;
+    const key = Math.random() < 0.5 ? 'goblinDeath1' : 'goblinDeath2';
+    this._playBuffer(key, 0.82, 0.45);
+    this.playTrollSlam(true);
+  }
 }

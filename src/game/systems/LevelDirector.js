@@ -1,4 +1,4 @@
-import { CHEST, DEAD_BODY, FORK, GOBLIN, rollChestLoot, WORLD } from '../config.js';
+import { CHEST, DEAD_BODY, FORK, GOBLIN, rollChestLoot, TROLL, WORLD } from '../config.js';
 import { Bonfire } from '../world/Bonfire.js';
 import { CampBonfire } from '../world/CampBonfire.js';
 import { Chest } from '../world/Chest.js';
@@ -6,16 +6,19 @@ import { DeadBody } from '../world/DeadBody.js';
 import { LanternPost } from '../world/LanternPost.js';
 import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
+import { Troll } from '../entities/Troll.js';
 
 export class LevelDirector {
-  constructor({ scene, world, textures, createGoblinHooks }) {
+  constructor({ scene, world, textures, createGoblinHooks, createTrollHooks }) {
     this.scene = scene;
     this.world = world;
     this.textures = textures;
     this.createGoblinHooks = createGoblinHooks;
+    this.createTrollHooks = createTrollHooks;
 
     this.enemies = [];
     this.goblinPool = [];
+    this.trollPool = [];
     this.bonfires = [];
     this.campBonfires = [];
     this.chests = [];
@@ -37,7 +40,63 @@ export class LevelDirector {
     return goblin;
   }
 
+  getOrCreateTroll(slotIndex = 0) {
+    if (this.trollPool[slotIndex]) {
+      return this.trollPool[slotIndex];
+    }
+    const troll = new Troll(this.textures, 0, -18, `troll_${slotIndex + 1}`);
+    this.createTrollHooks?.(troll);
+    this.trollPool[slotIndex] = troll;
+    this.scene.add(troll.model.root);
+    return troll;
+  }
+
+  _hideAllPooledEnemies() {
+    for (const g of this.goblinPool) {
+      g.alive = false;
+      g.model.root.visible = false;
+    }
+    for (const t of this.trollPool) {
+      t.alive = false;
+      t.model.root.visible = false;
+    }
+  }
+
+  spawnTrollEncounter(level, playerZ) {
+    this._hideAllPooledEnemies();
+
+    const baseZ = playerZ - WORLD.encounterSpawnAhead;
+    const trollZ = baseZ - 1.1;
+    this.world.clearArea(0, trollZ, 2.5);
+
+    const troll = this.getOrCreateTroll(0);
+    troll.reset(0, trollZ);
+
+    const maxSpreadX = WORLD.halfWidth - 1.5;
+    const escortCount = TROLL.escortGoblinCount;
+    const escortCoords = [
+      { x: Math.max(-maxSpreadX, -2.35 - Math.random() * 0.9), z: baseZ + 0.45 - Math.random() * 0.5 },
+      { x: Math.min(maxSpreadX, 2.35 + Math.random() * 0.9), z: baseZ + 0.45 - Math.random() * 0.5 },
+      { x: (Math.random() - 0.5) * 3.0, z: trollZ - 1.85 - Math.random() * 0.65 },
+    ];
+
+    const escorts = [];
+    for (let i = 0; i < escortCount; i++) {
+      const pos = escortCoords[i % escortCoords.length];
+      const g = this.getOrCreateGoblin(i);
+      g.reset(pos.x, pos.z, this._pickGoblinVariant(level));
+      escorts.push(g);
+    }
+
+    this.enemies = [troll, ...escorts];
+    return this.enemies.length;
+  }
+
   spawnEncounter(level, playerZ) {
+    if (level === TROLL.spawnLevel) {
+      return this.spawnTrollEncounter(level, playerZ);
+    }
+
     let enemyCount;
     if (level >= GOBLIN.latePackStartLevel) {
       enemyCount =
@@ -74,22 +133,11 @@ export class LevelDirector {
       });
     }
 
-    for (const g of this.goblinPool) {
-      g.alive = false;
-      g.model.root.visible = false;
-    }
+    this._hideAllPooledEnemies();
 
     this.enemies = coords.map((pos, idx) => {
       const g = this.getOrCreateGoblin(idx);
-      let variant = 'normal';
-      if (level >= GOBLIN.archerStartLevel && Math.random() < GOBLIN.archerSpawnChance) {
-        variant = 'archer';
-      } else if (level >= GOBLIN.armoredStartLevel && Math.random() < GOBLIN.armoredSpawnChance) {
-        variant = 'armored';
-      } else if (level >= GOBLIN.redStartLevel && Math.random() < GOBLIN.redSpawnChance) {
-        variant = 'red';
-      }
-      g.reset(pos.x, pos.z, variant);
+      g.reset(pos.x, pos.z, this._pickGoblinVariant(level));
       return g;
     });
 
@@ -154,10 +202,7 @@ export class LevelDirector {
     this.lanternPosts.push(lanternPost);
 
     // Ensure no lingering enemies appear inside the fork lanes
-    for (const g of this.goblinPool) {
-      g.alive = false;
-      g.model.root.visible = false;
-    }
+    this._hideAllPooledEnemies();
     this.enemies = [];
 
     this.activeFork = {
@@ -176,10 +221,7 @@ export class LevelDirector {
   }
 
   spawnForkDestination(outcome, level, playerZ) {
-    for (const g of this.goblinPool) {
-      g.alive = false;
-      g.model.root.visible = false;
-    }
+    this._hideAllPooledEnemies();
     this.enemies = [];
 
     if (outcome === 'chest') {
@@ -473,10 +515,7 @@ export class LevelDirector {
   }
 
   clearAll() {
-    for (const g of this.goblinPool) {
-      g.alive = false;
-      g.model.root.visible = false;
-    }
+    this._hideAllPooledEnemies();
     this.enemies = [];
 
     for (const b of this.bonfires) {

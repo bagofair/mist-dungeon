@@ -321,7 +321,8 @@ export class Player extends Entity {
       }
     }
     this.lockTarget = nearestEnemy !== null && nearestDist <= PLAYER.lockOnRange ? nearestEnemy : null;
-    this.targetInRange = nearestEnemy !== null && nearestDist <= PLAYER.attackRange;
+    const extraReach = nearestEnemy ? Math.max(0, nearestEnemy.radius - 0.42) * 0.6 : 0;
+    this.targetInRange = nearestEnemy !== null && nearestDist <= PLAYER.attackRange + extraReach;
 
     // Movement & dash kinematics
     if (this.dashTimer > 0) {

@@ -462,6 +462,77 @@ export class Effects {
     }
   }
 
+  spawnGroundSlam(x, z, radius = 2.6, intensity = 1.0) {
+    // Expanding shockwave rings on the forest floor (reuses ripple pool)
+    const ringCount = intensity >= 1.1 ? 3 : 2;
+    const baseEndScale = (radius / 0.19) * 0.92;
+    for (let ring = 0; ring < ringCount; ring++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: ring === 0 ? 0xd8cbb8 : ring === 1 ? 0x8f8070 : 0x5c5247,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.rippleGeo, mat);
+      mesh.position.set(x, 0.036 + ring * 0.004, z);
+      mesh.scale.setScalar(0.65);
+      mesh.visible = ring === 0;
+      this.scene.add(mesh);
+      this.ripples.push({
+        mesh,
+        mat,
+        life: -ring * 0.075,
+        maxLife: 0.42 + ring * 0.08,
+        startScale: 0.65,
+        endScale: baseEndScale * (1 - ring * 0.16),
+        peakOpacity: (ring === 0 ? 0.78 : 0.56) * Math.min(1.15, intensity),
+      });
+    }
+
+    // Chunky dirt & rock debris burst
+    const debrisCount = Math.round(12 * intensity);
+    this.spawnBurst(x, 0.22, z, 0x6b5f50, debrisCount, 5.2 * intensity, 4.4 * intensity);
+    this.spawnBurst(x, 0.18, z, 0x998e7e, Math.round(7 * intensity), 3.9 * intensity, 3.2 * intensity);
+
+    if (intensity >= 1.05) {
+      this._triggerSparkFlash(x, 0.35, z, 2.4, 1.15);
+    }
+  }
+
+  spawnTrollWideArc(x, z, facing, radius = 3.2) {
+    const innerR = Math.max(1.0, radius * 0.48);
+    const outerR = radius;
+    const arcGeo = new THREE.RingGeometry(innerR, outerR, 28, 1, -1.85, 3.7);
+    arcGeo.rotateX(-Math.PI / 2);
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xc9d7e0,
+      transparent: true,
+      opacity: 0.68,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(arcGeo, mat);
+    mesh.position.set(x, 1.05, z);
+    // Align ring center (+X in RingGeometry) along (sin(facing), cos(facing))
+    mesh.rotation.y = facing - Math.PI / 2;
+    this.scene.add(mesh);
+    this.ghosts.push({
+      mesh,
+      mat,
+      isClashRing: true,
+      isWideArc: true,
+      life: 0,
+      maxLife: 0.26,
+    });
+
+    // Dust kicked up along the sweep
+    const fX = Math.sin(facing);
+    const fZ = Math.cos(facing);
+    this.spawnBurst(x + fX * 1.4, 0.55, z + fZ * 1.4, 0x91887c, 9, 4.6, 2.2);
+  }
+
   spawnFloatingText(camera, containerRect, x, y, z, text, kind = 'enemy') {
     if (this.immersiveMode || !this.fxLayer || !containerRect.width) return;
     this.tempVec.set(x, y, z);
@@ -630,7 +701,11 @@ export class Effects {
         continue;
       }
       const t = g.life / g.maxLife;
-      if (g.isClashRing) {
+      if (g.isWideArc) {
+        g.mat.opacity = 0.68 * (1 - t * t);
+        const s = 0.92 + t * 0.22;
+        g.mesh.scale.set(s, 1, s);
+      } else if (g.isClashRing) {
         g.mat.opacity = 0.95 * (1 - t);
         const s = 1 + t * 3.8;
         g.mesh.scale.set(s, s, s);

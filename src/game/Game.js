@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA, CHEST, CLASH, FORK, GOBLIN, PLAYER, WEATHER, WORLD } from './config.js';
+import { CAMERA, CHEST, CLASH, FORK, GOBLIN, PLAYER, TROLL, WEATHER, WORLD } from './config.js';
 import {
   getTextureAssetCount,
   getUiImageAssetCount,
@@ -13,7 +13,12 @@ import { Arrow } from './entities/Arrow.js';
 import { BottomControls } from './input/BottomControls.js';
 import { Effects } from './systems/Effects.js';
 import { resolveEntityPair, resolveWorldBounds } from './systems/Collision.js';
-import { checkSwordClash, resolveGoblinAttack, resolvePlayerSwordSwing } from './systems/Combat.js';
+import {
+  checkSwordClash,
+  resolveGoblinAttack,
+  resolvePlayerSwordSwing,
+  resolveTrollAttack,
+} from './systems/Combat.js';
 import { LevelDirector } from './systems/LevelDirector.js';
 import { clearSave, loadPrefs, loadSave, writePrefs, writeSave } from './save.js';
 import { BOON_POOL, buildDiaryEntry, formatOrdinal } from './data/boons.js';
@@ -218,6 +223,7 @@ export class Game {
       world: this.world,
       textures: this.textures,
       createGoblinHooks: (goblin) => this._wireGoblinHooks(goblin),
+      createTrollHooks: (troll) => this._wireTrollHooks(troll),
     });
 
     this._bindHudButtons();
@@ -552,7 +558,8 @@ export class Game {
       const dirX = enemy.x - this.player.x;
       const dirZ = enemy.z - this.player.z;
       const isHeavy = isCrit || isInstantKill;
-      this.effects.spawnBlood(enemy.x, 0.88, enemy.z, {
+      const isTroll = enemy.kind === 'troll';
+      this.effects.spawnBlood(enemy.x, isTroll ? 1.32 : 0.88, enemy.z, {
         count: isInstantKill ? 18 : isCrit ? 15 : isPhantom ? 9 : 11,
         speed: isHeavy ? 4.4 : 3.5,
         spreadY: isHeavy ? 3.5 : 2.7,
@@ -577,7 +584,7 @@ export class Game {
         this.camera,
         rect,
         enemy.x,
-        1.65,
+        isTroll ? 2.45 : 1.65,
         enemy.z,
         isInstantKill ? 'EXECUTE!' : isCrit ? `${dmg}!` : `${dmg}`,
         isInstantKill || isCrit ? 'crit' : 'enemy'
@@ -585,7 +592,15 @@ export class Game {
 
       if (stunned) {
         this.audio.playStun();
-        this.effects.spawnFloatingText(this.camera, rect, enemy.x, 2.05, enemy.z, 'STUNNED', 'callout');
+        this.effects.spawnFloatingText(
+          this.camera,
+          rect,
+          enemy.x,
+          isTroll ? 2.85 : 2.05,
+          enemy.z,
+          'STUNNED',
+          'callout'
+        );
       }
 
       if (killed) {
@@ -649,6 +664,66 @@ export class Game {
     };
   }
 
+  _buildEnemyAttackHooks(attacker, { hitShake = 0.38, hitstop = 0.04 } = {}) {
+    return {
+      onPlayerDodged: (player) => {
+        const rect = this.dom.frame.getBoundingClientRect();
+        this.effects.spawnFloatingText(this.camera, rect, player.x, 1.9, player.z, 'Dodge', 'callout');
+      },
+      onPlayerBlocked: (player, enemy) => {
+        player.iFrameTimer = Math.max(player.iFrameTimer, 0.22);
+        this.audio.playSwordClash();
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.16);
+        const midX = (player.x + enemy.x) * 0.5;
+        const midZ = (player.z + enemy.z) * 0.5;
+        this.effects.spawnClashSparks(midX, 0.95, midZ);
+        const rect = this.dom.frame.getBoundingClientRect();
+        this.effects.spawnFloatingText(this.camera, rect, player.x, 1.95, player.z, 'BLOCKED', 'callout');
+      },
+      onPlayerHit: (player, dmg, killed) => {
+        this.audio.playPlayerHurt();
+        this.hitstopTimer = Math.max(this.hitstopTimer, hitstop);
+        this.shakeIntensity = Math.max(this.shakeIntensity, hitShake);
+        this.effects.spawnBlood(player.x, 0.95, player.z, {
+          count: 13,
+          speed: 3.8,
+          spreadY: 2.9,
+          dirX: player.x - attacker.x,
+          dirZ: player.z - attacker.z,
+          arcSpread: 1.7,
+          stainChance: 0.22,
+          stainScale: 0.8,
+        });
+        this.effects.spawnSparks(player.x, 0.98, player.z, {
+          count: 8,
+          speed: 5.6,
+          spreadY: 2.8,
+          flashIntensity: 1.6,
+          flareScale: 0.48,
+        });
+
+        const rect = this.dom.frame.getBoundingClientRect();
+        this.effects.spawnFloatingText(this.camera, rect, player.x, 1.85, player.z, `-${dmg}`, 'player');
+
+        if (killed) {
+          this._handlePlayerDeath();
+        } else {
+          this._saveProgress();
+        }
+      },
+      onPlayerHeal: (player, actualHeal) => {
+        if (actualHeal <= 0) return;
+        this.audio.playPotionDrink();
+        this.effects.spawnBurst(player.x, 0.95, player.z, 0x62d472, 10, 3.6, 2.8);
+        const rect = this.dom.frame.getBoundingClientRect();
+        this.effects.spawnFloatingText(this.camera, rect, player.x, 2.15, player.z, `+${actualHeal} HP`, 'heal');
+        this.menu.updateHud(this.player);
+        this._saveProgress();
+      },
+    };
+  }
+
   _wireGoblinHooks(goblin) {
     goblin.onAggro = (g) => {
       this.audio.playGoblinAggro();
@@ -661,63 +736,7 @@ export class Game {
         this._handleSwordClash(g);
         return;
       }
-      resolveGoblinAttack(g, this.player, {
-        onPlayerDodged: (player) => {
-          const rect = this.dom.frame.getBoundingClientRect();
-          this.effects.spawnFloatingText(this.camera, rect, player.x, 1.9, player.z, 'Dodge', 'callout');
-        },
-        onPlayerBlocked: (player, attacker) => {
-          player.iFrameTimer = Math.max(player.iFrameTimer, 0.22);
-          this.audio.playSwordClash();
-          this.hitstopTimer = 0.032;
-          this.shakeIntensity = Math.max(this.shakeIntensity, 0.16);
-          const midX = (player.x + attacker.x) * 0.5;
-          const midZ = (player.z + attacker.z) * 0.5;
-          this.effects.spawnClashSparks(midX, 0.95, midZ);
-          const rect = this.dom.frame.getBoundingClientRect();
-          this.effects.spawnFloatingText(this.camera, rect, player.x, 1.95, player.z, 'BLOCKED', 'callout');
-        },
-        onPlayerHit: (player, dmg, killed) => {
-          this.audio.playPlayerHurt();
-          this.hitstopTimer = 0.04;
-          this.shakeIntensity = Math.max(this.shakeIntensity, 0.38);
-          this.effects.spawnBlood(player.x, 0.95, player.z, {
-            count: 13,
-            speed: 3.8,
-            spreadY: 2.9,
-            dirX: player.x - g.x,
-            dirZ: player.z - g.z,
-            arcSpread: 1.7,
-            stainChance: 0.22,
-            stainScale: 0.8,
-          });
-          this.effects.spawnSparks(player.x, 0.98, player.z, {
-            count: 8,
-            speed: 5.6,
-            spreadY: 2.8,
-            flashIntensity: 1.6,
-            flareScale: 0.48,
-          });
-
-          const rect = this.dom.frame.getBoundingClientRect();
-          this.effects.spawnFloatingText(this.camera, rect, player.x, 1.85, player.z, `-${dmg}`, 'player');
-
-          if (killed) {
-            this._handlePlayerDeath();
-          } else {
-            this._saveProgress();
-          }
-        },
-        onPlayerHeal: (player, actualHeal) => {
-          if (actualHeal <= 0) return;
-          this.audio.playPotionDrink();
-          this.effects.spawnBurst(player.x, 0.95, player.z, 0x62d472, 10, 3.6, 2.8);
-          const rect = this.dom.frame.getBoundingClientRect();
-          this.effects.spawnFloatingText(this.camera, rect, player.x, 2.15, player.z, `+${actualHeal} HP`, 'heal');
-          this.menu.updateHud(this.player);
-          this._saveProgress();
-        },
-      });
+      resolveGoblinAttack(g, this.player, this._buildEnemyAttackHooks(g));
     };
 
     goblin.onShootArrow = (g) => {
@@ -727,6 +746,47 @@ export class Game {
       this.scene.add(arrow.mesh);
       this.arrows.push(arrow);
       this.audio.playSwordSwing(1);
+    };
+  }
+
+  _wireTrollHooks(troll) {
+    troll.onAggro = (t) => {
+      this.audio.playTrollRoar();
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.26);
+      const rect = this.dom.frame.getBoundingClientRect();
+      this.effects.spawnFloatingText(this.camera, rect, t.x, 2.65, t.z, '!', 'callout');
+    };
+
+    troll.onHeavySwing = () => {
+      this.audio.playTrollSwing();
+    };
+
+    troll.onGroundSlam = (t, attack) => {
+      this.audio.playTrollSlam(attack.isHeavy);
+      this.shakeIntensity = Math.max(this.shakeIntensity, attack.shake);
+      this.effects.spawnGroundSlam(
+        attack.impactX,
+        attack.impactZ,
+        attack.isAoE ? attack.range : 2.1,
+        attack.isHeavy ? 1.25 : 0.85
+      );
+      resolveTrollAttack(
+        t,
+        this.player,
+        this._buildEnemyAttackHooks(t, { hitShake: Math.max(0.5, attack.shake), hitstop: 0.055 }),
+        attack
+      );
+    };
+
+    troll.onWideArcHit = (t, attack) => {
+      this.shakeIntensity = Math.max(this.shakeIntensity, attack.shake);
+      this.effects.spawnTrollWideArc(t.x, t.z, t.facing, attack.range);
+      resolveTrollAttack(
+        t,
+        this.player,
+        this._buildEnemyAttackHooks(t, { hitShake: 0.48, hitstop: 0.048 }),
+        attack
+      );
     };
   }
 
@@ -1004,7 +1064,11 @@ export class Game {
           this.player.z - WORLD.bonfireAhead,
           this.interactedBodyIds
         );
-      } else if (this.level >= FORK.startLevel && Math.random() < FORK.spawnChance) {
+      } else if (
+        this.level !== TROLL.spawnLevel &&
+        this.level >= FORK.startLevel &&
+        Math.random() < FORK.spawnChance
+      ) {
         this.levelDirector.spawnForkEvent(this.level, this.player.z);
         this.levelState = 'fork';
         this.forwardLimitZ = -Infinity;
@@ -1130,14 +1194,27 @@ export class Game {
   }
 
   onEnemyDefeated(enemy) {
-    this.audio.playGoblinDeath();
-    this.effects.spawnBlood(enemy.x, 0.72, enemy.z, {
-      count: 20,
-      speed: 4.0,
-      spreadY: 3.4,
-      stainChance: 0.3,
-      stainScale: 0.95,
-    });
+    if (enemy.kind === 'troll') {
+      this.audio.playTrollDeath();
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.6);
+      this.effects.spawnBlood(enemy.x, 1.2, enemy.z, {
+        count: 30,
+        speed: 4.8,
+        spreadY: 4.0,
+        stainChance: 0.35,
+        stainScale: 1.25,
+      });
+      this.effects.spawnGroundSlam(enemy.x, enemy.z, 2.2, 0.9);
+    } else {
+      this.audio.playGoblinDeath();
+      this.effects.spawnBlood(enemy.x, 0.72, enemy.z, {
+        count: 20,
+        speed: 4.0,
+        spreadY: 3.4,
+        stainChance: 0.3,
+        stainScale: 0.95,
+      });
+    }
 
     if (
       (this.levelState === 'combat' || this.levelState === 'fork') &&
@@ -1731,13 +1808,14 @@ export class Game {
       this.camera.updateProjectionMatrix();
     }
 
-    // Impact shake decay
+    // Impact shake decay (heavier slams linger slightly longer for earth-shaking feel)
     let shakeX = 0;
     let shakeY = 0;
     if (this.shakeIntensity > 0.005) {
       shakeX = (Math.random() - 0.5) * this.shakeIntensity;
       shakeY = (Math.random() - 0.5) * this.shakeIntensity;
-      this.shakeIntensity *= Math.exp(-16 * dt);
+      const shakeDecay = this.shakeIntensity > 0.42 ? 8.5 : 16;
+      this.shakeIntensity *= Math.exp(-shakeDecay * dt);
     } else {
       this.shakeIntensity = 0;
     }
@@ -1940,7 +2018,8 @@ export class Game {
             const dmg = Math.max(1, Math.round(this.player.getAttackDamage() * mult));
             const killed = enemy.damage(dmg, false);
             this.audio.playHit(false);
-            this.effects.spawnBlood(enemy.x, 0.88, enemy.z, {
+            const isTroll = enemy.kind === 'troll';
+            this.effects.spawnBlood(enemy.x, isTroll ? 1.32 : 0.88, enemy.z, {
               count: 10,
               speed: 3.6,
               spreadY: 2.5,
@@ -1960,21 +2039,33 @@ export class Game {
               });
             }
             const rect = this.dom.frame.getBoundingClientRect();
-            this.effects.spawnFloatingText(this.camera, rect, enemy.x, 1.65, enemy.z, `${dmg}`, 'enemy');
+            this.effects.spawnFloatingText(
+              this.camera,
+              rect,
+              enemy.x,
+              isTroll ? 2.45 : 1.65,
+              enemy.z,
+              `${dmg}`,
+              'enemy'
+            );
             if (killed) this.onEnemyDefeated(enemy);
           }
         }
       } else {
-        resolveEntityPair(this.player, enemy, 0.28, 0.72, moveVec);
+        const isTroll = enemy.kind === 'troll';
+        resolveEntityPair(this.player, enemy, isTroll ? 0.82 : 0.28, isTroll ? 0.18 : 0.72, moveVec);
       }
       resolveWorldBounds(enemy, obstacles, this.levelDirector.getWalkHalfWidthAtZ(enemy.z));
       enemy.syncTransform();
     }
 
-    // Keep multiple goblins from overlapping each other
+    // Keep multiple enemies from overlapping each other (goblins yield to heavy troll)
     for (let i = 0; i < this.enemies.length; i++) {
       for (let j = i + 1; j < this.enemies.length; j++) {
-        resolveEntityPair(this.enemies[i], this.enemies[j], 0.5, 0.5);
+        const a = this.enemies[i];
+        const b = this.enemies[j];
+        const wA = a.kind === 'troll' && b.kind !== 'troll' ? 0.15 : b.kind === 'troll' && a.kind !== 'troll' ? 0.85 : 0.5;
+        resolveEntityPair(a, b, wA, 1 - wA);
       }
     }
 
@@ -1990,7 +2081,8 @@ export class Game {
     // Final non-overlap pass after world/obstacle clamping
     if (!canDashThrough) {
       for (const enemy of this.enemies) {
-        resolveEntityPair(this.player, enemy, 0.28, 0.72, moveVec);
+        const isTroll = enemy.kind === 'troll';
+        resolveEntityPair(this.player, enemy, isTroll ? 0.82 : 0.28, isTroll ? 0.18 : 0.72, moveVec);
         resolveWorldBounds(enemy, obstacles, this.levelDirector.getWalkHalfWidthAtZ(enemy.z));
         enemy.syncTransform();
       }

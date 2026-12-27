@@ -154,6 +154,62 @@ export const GOBLIN = {
   archerArrowMaxDist: 16.0,
 };
 
+export const TROLL = {
+  spawnLevel: 39, // Right before the 4th purifying bonfire (level 40)
+  escortGoblinCount: 3, // Accompanied by 3 random goblins
+  maxHp: 950, // Heavy mini-boss HP pool
+  radius: 0.78,
+  moveSpeed: 1.75, // Slow, heavy lumbering approach
+  aggroRadius: 9.5,
+  leashRadius: 18.0,
+  preferredStandoff: 2.15,
+  knockbackResistance: 0.22,
+
+  attackDelayMin: 0.85,
+  attackDelayMax: 1.55,
+  recoverDuration: 0.65,
+  staggerDuration: 0.22,
+  stunDuration: 1.0,
+
+  // Attack 1: Jump to slam ground (screen shakes)
+  jumpMinRange: 2.0,
+  jumpMaxRange: 7.2,
+  jumpCooldown: 3.4,
+  jumpWindupDuration: 0.58,
+  jumpAirDuration: 0.62,
+  jumpLandDuration: 0.36,
+  jumpHeight: 2.35,
+  jumpSlamRadius: 2.85,
+  jumpSlamDamage: 30,
+  jumpSlamKnockback: 6.2,
+  jumpSlamShake: 0.95,
+
+  // Attack 2: Overhead windup + double ground slam (with upper-body motion)
+  doubleSlamTriggerRange: 3.15,
+  doubleSlamWindupDuration: 0.68,
+  doubleSlamHit1Duration: 0.24,
+  doubleSlamMidRaiseDuration: 0.44,
+  doubleSlamHit2Duration: 0.28,
+  doubleSlamRange: 3.15,
+  doubleSlamArcHalfRad: 0.85,
+  doubleSlamImpactForward: 1.8,
+  doubleSlamImpactRadius: 1.4,
+  doubleSlamDamage: 24,
+  doubleSlamKnockback: 4.5,
+  doubleSlamShake1: 0.48,
+  doubleSlamShake2: 0.64,
+
+  // Attack 3: Side windup + wide arc sweep
+  wideTriggerRange: 3.35,
+  wideWindupDuration: 0.65,
+  wideSwingDuration: 0.34,
+  wideArcRange: 3.35,
+  wideArcHalfRad: 1.85, // ~212° sweeping wide cleave
+  wideArcDamage: 26,
+  wideArcKnockback: 5.8,
+  wideArcShake: 0.38,
+};
+
 export const CLASH = {
   range: 2.48,
   recoilPlayer: 2.8,
