@@ -721,7 +721,10 @@ export class Game {
           this.audio.playChestOpen();
           this.effects.spawnBurst(chest.x, 0.55, chest.z, 0xffcf70, 14, 4.0, 3.0);
 
-          if (chest.isForkChest && this.levelState === 'fork') {
+          if (
+            chest.isForkChest &&
+            (this.levelState === 'fork' || this.levelState === 'fork_chest')
+          ) {
             this.level += 1;
             this.levelState = 'travel';
             this.forwardLimitZ = -Infinity;
@@ -900,6 +903,65 @@ export class Game {
         this.menu.updateHud(this.player);
         this._saveProgress();
       }
+    } else if (this.levelState === 'fork' && this.levelDirector.activeFork) {
+      const fork = this.levelDirector.activeFork;
+      if (!fork.triggered && this.player.z <= fork.triggerZ) {
+        fork.triggered = true;
+        const chosen = this.player.x < 0 ? fork.leftOutcome : fork.rightOutcome;
+        this._transitionForkDestination(chosen);
+      }
+    }
+  }
+
+  _transitionForkDestination(outcome) {
+    this.controls.setEnabled(false);
+
+    const applyAndFadeIn = () => {
+      if (!this.player.alive) return;
+
+      this.levelDirector.clearAll();
+      this._clearArrows();
+      this._puddleState.clear();
+
+      // Move player to the start of a fresh area while keeping stats, boons, gear, and lantern timer
+      this.player.x = 0;
+      this.player.z = 0;
+      this.player.vx = 0;
+      this.player.vz = 0;
+      this.player.facing = 0;
+      this.player.syncTransform();
+
+      this.progressZ = 0;
+      this.forwardLimitZ = -Infinity;
+      this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
+      this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+
+      this.world.reset(Date.now() & 0xffffffff);
+      const lanternFrac = this.player.getLanternFraction();
+      this.world.update(0, this.elapsed, this.camTarget, this.player, lanternFrac);
+      this._syncAtmosphere();
+
+      this.levelDirector.spawnForkDestination(outcome, this.level, this.player.z);
+      this.levelState = outcome === 'chest' ? 'fork_chest' : 'combat';
+
+      this.menu.updateHud(this.player);
+      this.dom.introFade?.classList.add('fade-out');
+
+      window.setTimeout(() => {
+        if (!this.player.alive) return;
+        this.controls.setEnabled(true);
+        this.showToast(
+          outcome === 'chest' ? 'A quiet clearing...' : 'A goblin camp!',
+          1.55
+        );
+      }, 360);
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(applyAndFadeIn, 660);
+    } else {
+      applyAndFadeIn();
     }
   }
 
@@ -1257,8 +1319,11 @@ export class Game {
   }
 
   _updateCamera(dt) {
-    const panLimitX = Math.max(0, WORLD.halfWidth - 3.6);
-    const targetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * 0.7));
+    const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
+    const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
+    const panLimitX = Math.max(0, activeHalfW - (isWidened ? 3.2 : 3.6));
+    const followFactor = isWidened ? 0.9 : 0.7;
+    const targetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * followFactor));
     const camAnchorZ = Math.max(this.progressZ, this.player.z - 2.5);
     const targetZ = camAnchorZ + CAMERA.lookAheadZ;
 

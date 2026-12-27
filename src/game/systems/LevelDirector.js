@@ -17,6 +17,7 @@ export class LevelDirector {
     this.campBonfires = [];
     this.chests = [];
     this.forkDividers = [];
+    this.activeFork = null;
     this.activeBonfire = null;
   }
 
@@ -117,33 +118,68 @@ export class LevelDirector {
     const zEnd = zStart - FORK.dividerLength;
     const midZ = (zStart + zEnd) * 0.5;
 
-    // Randomly pick which side gets the goblin camp vs the safe guaranteed chest
+    // Randomly assign hidden outcomes (player can't see what lies ahead until entering a path)
     const campOnLeft = Math.random() < 0.5;
-    const campX = campOnLeft ? -FORK.laneCenterX : FORK.laneCenterX;
-    const chestX = campOnLeft ? FORK.laneCenterX : -FORK.laneCenterX;
+    const leftX = -FORK.laneCenterX;
+    const rightX = FORK.laneCenterX;
 
     // Clear both lanes and the fork entrances so procedural trees/rocks never plug either road
     for (const zSample of [zStart + 0.8, zStart - 1.8, midZ, zEnd + 1.8, zEnd - 0.8]) {
-      this.world.clearArea(campX, zSample, 2.5);
-      this.world.clearArea(chestX, zSample, 2.5);
+      this.world.clearArea(leftX, zSample, 2.5);
+      this.world.clearArea(rightX, zSample, 2.5);
     }
     this.world.clearArea(0, zStart + 1.4, 2.2);
     this.world.clearArea(0, zEnd - 1.4, 2.2);
 
-    // Dense central tree wall + widened outer forest walls for roomy left and right paths
+    // Organic tapered central grove + widened outer forest walls for roomy left & right paths
     const divider = this.world.buildTreeWall(0, zStart, zEnd, FORK.extraHalfWidth, FORK.taperLength);
     this.scene.add(divider.group);
     this.forkDividers.push(divider);
 
-    // Branch 1: Goblin camp with a red campfire and guards
-    const campFire = new CampBonfire(this.textures, campX, midZ);
-    this.scene.add(campFire.group);
-    this.campBonfires.push(campFire);
-
+    // Ensure no lingering enemies appear inside the fork lanes
     for (const g of this.goblinPool) {
       g.alive = false;
       g.model.root.visible = false;
     }
+    this.enemies = [];
+
+    this.activeFork = {
+      zStart,
+      zEnd,
+      midZ,
+      triggerZ: zStart - FORK.entryTriggerOffset,
+      leftOutcome: campOnLeft ? 'camp' : 'chest',
+      rightOutcome: campOnLeft ? 'chest' : 'camp',
+      triggered: false,
+    };
+
+    return this.activeFork;
+  }
+
+  spawnForkDestination(outcome, level, playerZ) {
+    for (const g of this.goblinPool) {
+      g.alive = false;
+      g.model.root.visible = false;
+    }
+    this.enemies = [];
+
+    if (outcome === 'chest') {
+      const chestZ = playerZ - 8.5;
+      this.world.clearArea(0, chestZ, 2.8);
+      const loot = rollChestLoot(level);
+      const chest = new Chest(this.textures, 0, chestZ, loot, 'lantern_pole');
+      chest.isForkChest = true;
+      this.scene.add(chest.group);
+      this.chests.push(chest);
+      return { outcome: 'chest', chest };
+    }
+
+    // Camp outcome: red camp bonfire guarded by 5+ goblins
+    const campZ = playerZ - 11.5;
+    this.world.clearArea(0, campZ, 3.8);
+    const campFire = new CampBonfire(this.textures, 0, campZ);
+    this.scene.add(campFire.group);
+    this.campBonfires.push(campFire);
 
     const enemyCount =
       FORK.campMinEnemies +
@@ -151,21 +187,15 @@ export class LevelDirector {
 
     this.enemies = Array.from({ length: enemyCount }, (_, idx) => {
       const g = this.getOrCreateGoblin(idx);
-      const angle = (idx / enemyCount) * Math.PI * 2 + 0.4;
-      const gx = campX + Math.cos(angle) * 1.45;
-      const gz = midZ + Math.sin(angle) * 1.55;
+      const angle = (idx / enemyCount) * Math.PI * 2 + 0.35;
+      const ring = idx % 2 === 0 ? 1.85 : 2.35;
+      const gx = Math.cos(angle) * ring;
+      const gz = campZ + Math.sin(angle) * (ring * 0.9);
       g.reset(gx, gz, this._pickGoblinVariant(level));
       return g;
     });
 
-    // Branch 2: Safe guaranteed chest with a glowing lantern pole and zero enemies
-    const loot = rollChestLoot(level);
-    const chest = new Chest(this.textures, chestX, midZ, loot, 'lantern_pole');
-    chest.isForkChest = true;
-    this.scene.add(chest.group);
-    this.chests.push(chest);
-
-    return { campSide: campOnLeft ? 'left' : 'right', enemyCount, chest, divider, zEnd };
+    return { outcome: 'camp', enemyCount, campFire };
   }
 
   spawnBonfire(playerZ, hasWoundedMan) {
@@ -369,5 +399,6 @@ export class LevelDirector {
       d.dispose();
     }
     this.forkDividers = [];
+    this.activeFork = null;
   }
 }

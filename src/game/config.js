@@ -561,12 +561,13 @@ export const FORK = {
   startLevel: 3, // Don't trigger during the opening tutorial levels
   spawnChance: 0.14, // Low chance to replace a normal encounter with a forked road
   spawnAhead: 17.5, // South edge of the divider ahead of the player (off-screen)
-  dividerLength: 10.5, // Length of the dense tree wall separating left & right paths
+  dividerLength: 10.5, // Length of the central grove separating left & right paths
+  entryTriggerOffset: 2.6, // Distance past divider south edge before fading into chosen path
   extraHalfWidth: 2.2, // Widen trail edges on both sides so forked lanes feel roomy
   taperLength: 3.0, // Smooth widening ramp before/after the divider
   laneCenterX: 4.5, // Left lane at -4.5, right lane at +4.5 (widened halfWidth = 8.4)
-  campMinEnemies: 2,
-  campMaxEnemies: 4,
+  campMinEnemies: 5,
+  campMaxEnemies: 6,
 };
 
 export const WEATHER = {

@@ -694,21 +694,49 @@ export class ForestWorld {
     const trees = [];
 
     const rng = mulberry32((this.seed ^ Math.imul(Math.round(minZ * 10), 0x85ebca6b)) >>> 0);
-    const rows = Math.max(6, Math.ceil(length / 1.15));
+    const rocks = [];
 
-    // Central dense double-row pine wall dividing left and right lanes
-    for (let i = 0; i <= rows; i++) {
-      const baseZ = minZ + (i / rows) * length;
-      for (const side of [-1, 1]) {
-        const jitterX = (rng() - 0.5) * 0.24;
-        const x = centerX + side * (0.36 + rng() * 0.16) + jitterX;
-        const z = baseZ + (rng() - 0.5) * 0.28;
-        const scale = 0.88 + rng() * 0.34;
-        const rotY = rng() * Math.PI * 2;
-        const tint = 0.68 + rng() * 0.28;
-        trees.push({ x, z, scale, rotY, tint });
-        obstacles.push({ x, z, radius: 0.44 * scale, kind: 'tree' });
+    // Organic tapered woodland grove separating left & right paths (wider in middle, soft at ends)
+    const groveCount = Math.max(16, Math.round(length * 2.1));
+    for (let i = 0; i < groveCount; i++) {
+      const u = i === 0 ? 0.04 : i === groveCount - 1 ? 0.96 : 0.05 + rng() * 0.9;
+      const z = minZ + u * length;
+      const envelope = Math.sin(u * Math.PI); // 0 at ends -> 1 at middle
+      const maxSpread = 0.25 + envelope * 1.15;
+      const x = centerX + (rng() * 2 - 1) * maxSpread;
+
+      // Avoid piling trunks directly on top of each other
+      if (obstacles.some((o) => o.kind === 'tree' && Math.hypot(o.x - x, o.z - z) < 0.72)) {
+        continue;
       }
+
+      const scale = 0.72 + rng() * 0.56 + envelope * 0.12;
+      const rotY = rng() * Math.PI * 2;
+      const tint = 0.64 + rng() * 0.34;
+      trees.push({ x, z, scale, rotY, tint });
+      obstacles.push({ x, z, radius: 0.42 * scale, kind: 'tree' });
+    }
+
+    // Add a couple of anchor pines near the south entrance tip so the fork splits clearly
+    for (const tipOffset of [0.15, 0.95]) {
+      const z = maxZ - tipOffset;
+      const x = centerX + (rng() - 0.5) * 0.35;
+      const scale = 0.84 + rng() * 0.22;
+      trees.push({ x, z, scale, rotY: rng() * Math.PI * 2, tint: 0.7 + rng() * 0.24 });
+      obstacles.push({ x, z, radius: 0.42 * scale, kind: 'tree' });
+    }
+
+    // Tuck low mossy rocks along the grove edges so it blends naturally into the forest floor
+    const rockTarget = 5;
+    for (let i = 0; i < rockTarget; i++) {
+      const u = 0.08 + (i / rockTarget) * 0.84 + (rng() - 0.5) * 0.08;
+      const z = minZ + u * length;
+      const envelope = Math.sin(u * Math.PI);
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = centerX + side * (0.35 + envelope * 0.85 + rng() * 0.35);
+      const scale = 0.55 + rng() * 0.45;
+      rocks.push({ x, z, scale, rotX: (rng() - 0.5) * 0.35, rotY: rng() * Math.PI * 2 });
+      obstacles.push({ x, z, radius: 0.38 * scale, kind: 'rock' });
     }
 
     // If widening the fork area, carve the inner side boundary trees and place shifted outer borders
@@ -770,6 +798,22 @@ export class ForestWorld {
       group.add(inst);
     }
 
+    let rockInst = null;
+    if (rocks.length > 0) {
+      rockInst = new THREE.InstancedMesh(this.rockGeo, this.rockMat, rocks.length);
+      rockInst.castShadow = true;
+      rockInst.receiveShadow = true;
+      rocks.forEach((ro, i) => {
+        dummy.position.set(ro.x, ro.scale * 0.24, ro.z);
+        dummy.rotation.set(ro.rotX, ro.rotY, 0);
+        dummy.scale.set(ro.scale * 1.1, ro.scale * 0.72, ro.scale);
+        dummy.updateMatrix();
+        rockInst.setMatrixAt(i, dummy.matrix);
+      });
+      rockInst.instanceMatrix.needsUpdate = true;
+      group.add(rockInst);
+    }
+
     return {
       group,
       obstacles,
@@ -784,6 +828,7 @@ export class ForestWorld {
         cone1Inst.dispose();
         cone2Inst.dispose();
         cone3Inst.dispose();
+        rockInst?.dispose();
       },
     };
   }
