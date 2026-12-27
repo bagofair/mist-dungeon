@@ -1845,7 +1845,7 @@ export class Game {
     const canDashThrough = this.player.isDashing() && this.player.boons.dashAttack > 0;
 
     for (const enemy of this.enemies) {
-      enemy.update(rawDt, this.player, this.camera, obstacles);
+      enemy.update(rawDt, this.player, this.camera, obstacles, this.enemies);
 
       if (checkSwordClash(this.player, enemy)) {
         this._handleSwordClash(enemy);

@@ -1,7 +1,18 @@
+import * as THREE from 'three';
 import { CLASH, GOBLIN } from '../config.js';
 import { Entity, lerpAngle } from './Entity.js';
 import { createGoblinModel } from '../models/goblinModel.js';
 import { hasLineOfSight } from '../systems/Collision.js';
+
+const _projVec = new THREE.Vector3();
+
+function isOutOfScreenBottom(x, z, player, camera) {
+  if (camera && camera.projectionMatrix && camera.matrixWorldInverse) {
+    _projVec.set(x, 0.85, z).project(camera);
+    return _projVec.y < GOBLIN.archerOffScreenNdcY;
+  }
+  return z - player.z > GOBLIN.archerOffScreenFallbackZ;
+}
 
 export const GoblinState = {
   IDLE: 'idle',
@@ -16,6 +27,7 @@ export const GoblinState = {
   STUNNED: 'stunned',
   ARCHER_WINDUP: 'archer_windup',
   ARCHER_STEP: 'archer_step',
+  CHEER: 'cheer',
   DEAD: 'dead',
 };
 
@@ -69,6 +81,8 @@ export class Goblin extends Entity {
     this.evadeDirZ = 1;
     this.stepDirX = 0;
     this.stepDirZ = 1;
+    this.archerRepositioningToTop = false;
+    this.cheerCooldown = 0;
     this.clashCount = 0;
     this.clashStunThreshold = randomClashThreshold();
     this.idleLookTimer = 1.6;
@@ -108,6 +122,8 @@ export class Goblin extends Entity {
     this.leapCooldown = 0.5;
     this.aggroed = false;
     this.hunting = false;
+    this.archerRepositioningToTop = false;
+    this.cheerCooldown = 0;
     this.strikeHitChecked = false;
     this.strikeClashed = false;
     this.clashCount = 0;
@@ -230,7 +246,7 @@ export class Goblin extends Entity {
     return killed;
   }
 
-  update(dt, player, camera, obstacles = []) {
+  update(dt, player, camera, obstacles = [], enemies = []) {
     this.animTime += dt;
     this.updateFlash(dt);
 
@@ -254,6 +270,9 @@ export class Goblin extends Entity {
     if (this.shieldBlockTimer > 0) {
       this.shieldBlockTimer = Math.max(0, this.shieldBlockTimer - dt);
     }
+    if (this.cheerCooldown > 0) {
+      this.cheerCooldown = Math.max(0, this.cheerCooldown - dt);
+    }
 
     const dx = player.x - this.x;
     const dz = player.z - this.z;
@@ -269,6 +288,7 @@ export class Goblin extends Entity {
       this.state = GoblinState.IDLE;
       this.aggroed = false;
       this.hunting = false;
+      this.archerRepositioningToTop = false;
       this.model.setArrowNocked(false, 0);
     }
 
@@ -327,35 +347,49 @@ export class Goblin extends Entity {
           break;
         }
 
-        // Goblin Archer: always prioritize holding a shooting position at the top of the screen (north / -Z)
+        // Goblin Archer: organically get away from the player in any direction to shoot arrows;
+        // only run to the top of the player (north / -Z) if left out of screen by the player running forward.
         if (this.variant === 'archer') {
           const topOffset = player.z - this.z; // > 0 means archer is above (north of) player
-          const isBelowPlayer = topOffset < GOBLIN.archerMinTopOffset;
-          const isTooFar = dist > GOBLIN.archerMaxRange;
+          if (isOutOfScreenBottom(this.x, this.z, player, camera)) {
+            this.archerRepositioningToTop = true;
+          }
 
-          if (isBelowPlayer || isTooFar) {
-            let targetX = player.x;
-            const targetZ = player.z - GOBLIN.archerPreferredOffset;
-
-            // If overtaking the player from directly below, steer laterally so we flank cleanly around them
-            if (topOffset < 1.5 && Math.abs(dx) < 1.8) {
-              const flankSign = this.x < player.x ? -1 : this.x > player.x ? 1 : player.x >= 0 ? -1 : 1;
-              targetX = player.x + flankSign * 2.4;
-            }
-
-            const toX = targetX - this.x;
-            const toZ = targetZ - this.z;
-            const toLen = Math.hypot(toX, toZ);
-            if (toLen > 0.001) {
-              const moveX = toX / toLen;
-              const moveZ = toZ / toLen;
-              this.vx = moveX * GOBLIN.archerChaseSpeed;
-              this.vz = moveZ * GOBLIN.archerChaseSpeed;
-              this.facing = lerpAngle(this.facing, Math.atan2(moveX, moveZ), 11 * dt);
-              this._animateRun(1.0);
+          if (this.archerRepositioningToTop) {
+            if (topOffset >= GOBLIN.archerMinTopOffset && dist <= GOBLIN.archerMaxRange) {
+              this.archerRepositioningToTop = false;
             } else {
-              this._animateIdle();
+              let targetX = player.x;
+              const targetZ = player.z - GOBLIN.archerPreferredOffset;
+
+              // If overtaking the player from directly below, steer laterally so we flank cleanly around them
+              if (topOffset < 1.5 && Math.abs(dx) < 1.8) {
+                const flankSign = this.x < player.x ? -1 : this.x > player.x ? 1 : player.x >= 0 ? -1 : 1;
+                targetX = player.x + flankSign * 2.4;
+              }
+
+              const toX = targetX - this.x;
+              const toZ = targetZ - this.z;
+              const toLen = Math.hypot(toX, toZ);
+              if (toLen > 0.001) {
+                const moveX = toX / toLen;
+                const moveZ = toZ / toLen;
+                this.vx = moveX * GOBLIN.archerChaseSpeed;
+                this.vz = moveZ * GOBLIN.archerChaseSpeed;
+                this.facing = lerpAngle(this.facing, Math.atan2(moveX, moveZ), 11 * dt);
+                this._animateRun(1.0);
+              } else {
+                this._animateIdle();
+              }
+              break;
             }
+          }
+
+          if (dist > GOBLIN.archerMaxRange) {
+            this.vx = dirX * GOBLIN.archerChaseSpeed;
+            this.vz = dirZ * GOBLIN.archerChaseSpeed;
+            this.facing = lerpAngle(this.facing, angleToPlayer, 11 * dt);
+            this._animateRun(1.0);
             break;
           }
 
@@ -369,23 +403,41 @@ export class Goblin extends Entity {
               this.state = GoblinState.ARCHER_STEP;
               this.stateTimer = randomArcherStepDuration();
             };
-            const pickAwayNorth = () => {
-              // Retreat away from player while keeping north (-Z) bias so we stay at the top of the screen
-              const backX = -dirX * 0.45;
-              const backZ = Math.min(-0.6, -dirZ);
-              const backLen = Math.hypot(backX, backZ) || 1;
-              this.stepDirX = backX / backLen;
-              this.stepDirZ = backZ / backLen;
+            const pickAwayOrganic = () => {
+              // Retreat away from player in any direction with natural angular variation,
+              // trying alternate angles if an obstacle blocks the immediate step.
+              const baseAngle = Math.atan2(-dirX, -dirZ);
+              const offsets = [
+                (Math.random() - 0.5) * 1.1,
+                0.85,
+                -0.85,
+                1.45,
+                -1.45,
+              ];
+              let chosenX = -dirX;
+              let chosenZ = -dirZ;
+              for (const off of offsets) {
+                const ang = baseAngle + off;
+                const cx = Math.sin(ang);
+                const cz = Math.cos(ang);
+                if (hasLineOfSight(this.x, this.z, this.x + cx * 1.4, this.z + cz * 1.4, obstacles)) {
+                  chosenX = cx;
+                  chosenZ = cz;
+                  break;
+                }
+              }
+              this.stepDirX = chosenX;
+              this.stepDirZ = chosenZ;
               this.state = GoblinState.ARCHER_STEP;
               this.stateTimer = randomArcherStepDuration();
             };
 
             if (!hasLos) {
               if (roll < 0.75) pickSideways();
-              else pickAwayNorth();
+              else pickAwayOrganic();
             } else if (dist < GOBLIN.archerMinRange) {
-              if (roll < 0.5) pickAwayNorth();
-              else if (roll < 0.75) pickSideways();
+              if (roll < 0.65) pickAwayOrganic();
+              else if (roll < 0.85) pickSideways();
               else {
                 this.state = GoblinState.ARCHER_WINDUP;
                 this.stateTimer = GOBLIN.archerWindupDuration;
@@ -404,6 +456,41 @@ export class Goblin extends Entity {
             this._animateIdle();
           }
           break;
+        }
+
+        // If at least 3 other enemies are already targeting the player, extra melee goblins
+        // have a chance to stay back and cheer (3 little jumps) before resuming their attack.
+        if (
+          this.cheerCooldown <= 0 &&
+          this.attackDelayTimer <= 0 &&
+          dist >= GOBLIN.retreatDistance &&
+          dist <= GOBLIN.cheerMaxDist &&
+          enemies.length > GOBLIN.cheerMinOtherAttackers
+        ) {
+          let otherTargeting = 0;
+          for (const other of enemies) {
+            if (
+              other !== this &&
+              other.alive &&
+              other.aggroed &&
+              other.state !== GoblinState.CHEER &&
+              other.state !== GoblinState.DEAD
+            ) {
+              otherTargeting += 1;
+            }
+          }
+          if (otherTargeting >= GOBLIN.cheerMinOtherAttackers) {
+            if (Math.random() < GOBLIN.cheerChance) {
+              this.state = GoblinState.CHEER;
+              this.stateTimer = GOBLIN.cheerDuration;
+              this.cheerCooldown =
+                GOBLIN.cheerCooldownMin +
+                Math.random() * (GOBLIN.cheerCooldownMax - GOBLIN.cheerCooldownMin);
+              this.facing = angleToPlayer;
+              break;
+            }
+            this.cheerCooldown = 1.0;
+          }
         }
 
         // Anti-overlap spacing + attack / Red Goblin evade jump (prioritized when close enough to attack)
@@ -631,16 +718,20 @@ export class Goblin extends Entity {
       }
 
       case GoblinState.STUNNED: {
-        // 1-second dazed stun after 2 or 3 blade clashes
+        // 1-second dazed stun after 2 or 3 blade clashes: bow forward with arms slack
         this.stateTimer -= dt;
-        const wobble = Math.sin(this.animTime * 22);
-        this.model.body.rotation.x = -0.26 + Math.cos(this.animTime * 11) * 0.08;
-        this.model.body.rotation.z = wobble * 0.22;
-        this.model.body.position.y = -0.05;
-        this.model.weaponPivot.rotation.x = 1.45;
-        this.model.weaponPivot.rotation.y = 0.4;
-        // Flickering dimmed yellow eyes to signal vulnerability
-        this.model.eyeMat.color.setHex(wobble > 0 ? 0xf5d66b : 0x5c5338);
+        const k = Math.min(1, 14 * dt);
+        this.model.body.rotation.x += (0.58 - this.model.body.rotation.x) * k;
+        this.model.body.rotation.z *= Math.exp(-14 * dt);
+        this.model.body.position.y += (-0.14 - this.model.body.position.y) * k;
+        this.model.leftLegPivot.rotation.x *= Math.exp(-14 * dt);
+        this.model.rightLegPivot.rotation.x *= Math.exp(-14 * dt);
+        this.model.leftArmPivot.rotation.x += (0.35 - this.model.leftArmPivot.rotation.x) * k;
+        this.model.leftArmPivot.rotation.y *= Math.exp(-14 * dt);
+        this.model.weaponPivot.rotation.x += (0.55 - this.model.weaponPivot.rotation.x) * k;
+        this.model.weaponPivot.rotation.y += (0.2 - this.model.weaponPivot.rotation.y) * k;
+        // Softly pulsing dimmed yellow eyes to signal vulnerability
+        this.model.eyeMat.color.setHex(Math.sin(this.animTime * 8) > 0 ? 0xf5d66b : 0x5c5338);
 
         if (this.stateTimer <= 0) {
           this.model.body.rotation.z = 0;
@@ -683,8 +774,12 @@ export class Goblin extends Entity {
 
       case GoblinState.ARCHER_STEP: {
         this.stateTimer -= dt;
-        const topOffset = player.z - this.z;
-        if (topOffset < GOBLIN.archerMinTopOffset || dist > GOBLIN.archerMaxRange) {
+        if (isOutOfScreenBottom(this.x, this.z, player, camera)) {
+          this.archerRepositioningToTop = true;
+          this.state = GoblinState.CHASE;
+          break;
+        }
+        if (dist > GOBLIN.archerMaxRange) {
           this.state = GoblinState.CHASE;
           break;
         }
@@ -699,10 +794,47 @@ export class Goblin extends Entity {
         }
         break;
       }
+
+      case GoblinState.CHEER: {
+        // Stay in place and do 3 little excited jumps with raised arms before attacking again
+        this.vx = 0;
+        this.vz = 0;
+        this.stateTimer -= dt;
+        const progress = 1 - Math.max(0, this.stateTimer / GOBLIN.cheerDuration);
+        const hop = Math.abs(Math.sin(progress * GOBLIN.cheerJumpCount * Math.PI));
+
+        this.facing = lerpAngle(this.facing, angleToPlayer, 8 * dt);
+        this.model.body.position.y = hop * GOBLIN.cheerJumpHeight;
+        this.model.body.rotation.x = -0.06 * hop;
+        this.model.body.rotation.z = 0;
+        this.model.leftLegPivot.rotation.x = 0.22 * hop;
+        this.model.rightLegPivot.rotation.x = 0.22 * hop;
+        this.model.leftArmPivot.rotation.x = -1.05 - 0.35 * hop;
+        this.model.leftArmPivot.rotation.y = 0;
+        this.model.weaponPivot.rotation.x = -0.95 - 0.35 * hop;
+        this.model.weaponPivot.rotation.y = -0.2;
+        this.model.eyeMat.color.setHex(0xffc94d);
+
+        if (this.stateTimer <= 0) {
+          this.model.body.position.y = 0;
+          this.model.body.rotation.x = 0;
+          this.model.leftLegPivot.rotation.x = 0;
+          this.model.rightLegPivot.rotation.x = 0;
+          this.model.leftArmPivot.rotation.x = 0;
+          this.model.weaponPivot.rotation.x = 0;
+          this.state = GoblinState.CHASE;
+          this.attackDelayTimer = randomAttackDelay() * 0.6;
+        }
+        break;
+      }
     }
 
     // Shield arm animation for Armored Goblin (guard stance & active shield block)
-    if (this.variant === 'armored') {
+    if (
+      this.variant === 'armored' &&
+      this.state !== GoblinState.CHEER &&
+      this.state !== GoblinState.STUNNED
+    ) {
       const targetX = this.shieldBlockTimer > 0 ? -0.95 : -0.26;
       const targetY = this.shieldBlockTimer > 0 ? 0.55 : 0.22;
       this.model.leftArmPivot.rotation.x += (targetX - this.model.leftArmPivot.rotation.x) * Math.min(1, 18 * dt);

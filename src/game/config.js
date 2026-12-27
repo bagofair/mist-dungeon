@@ -104,6 +104,16 @@ export const GOBLIN = {
   latePackMinEnemies: 3,
   latePackMaxEnemies: 6,
 
+  // Crowd cheer behavior (non-archer goblins when 3+ other enemies already target the player)
+  cheerMinOtherAttackers: 3,
+  cheerChance: 0.55,
+  cheerMaxDist: 6.5,
+  cheerJumpCount: 3,
+  cheerDuration: 1.14, // 3 hops (~0.38s each)
+  cheerJumpHeight: 0.38,
+  cheerCooldownMin: 3.2,
+  cheerCooldownMax: 5.0,
+
   // Red Goblin variant (spawns from level 5 onwards)
   redStartLevel: 5,
   redSpawnChance: 0.42,
@@ -129,8 +139,10 @@ export const GOBLIN = {
   archerAggroRadius: 9.0,
   archerMinRange: 3.4,
   archerMaxRange: 8.5,
-  archerPreferredOffset: 6.2, // preferred distance north (-Z, top of screen) of player
-  archerMinTopOffset: 2.5, // minimum distance north of player before repositioning above
+  archerPreferredOffset: 6.2, // target distance north (-Z, top of screen) when catching up from off-screen
+  archerMinTopOffset: 2.5, // minimum distance north of player considered "at the top of player"
+  archerOffScreenNdcY: -1.0, // camera NDC Y below which archer has left the bottom of the screen
+  archerOffScreenFallbackZ: 5.8, // fallback world Z behind player if no camera is provided
   archerActionDelayMin: 0.55,
   archerActionDelayMax: 1.45,
   archerWindupDuration: 1.0,
