@@ -52,6 +52,7 @@ export class Game {
     this.hasDiedOnce = false;
     this._deathFocusActive = false;
     this._deathOrbitAngle = 0;
+    this._deathOrbitRadius = 0;
     this._deathBodyPos = new THREE.Vector3();
     this._deathBlackout = 0;
     this._deathBlackoutTarget = 0;
@@ -1179,8 +1180,12 @@ export class Game {
     this._deathBlackoutTarget = 1;
     this._deathFocusActive = true;
     this._deathOrbitAngle = Math.atan2(
-      this.camPos.x - this.player.x,
-      this.camPos.z - this.player.z
+      this.camPos.x - this.camTarget.x,
+      this.camPos.z - this.camTarget.z
+    );
+    this._deathOrbitRadius = Math.hypot(
+      this.camPos.x - this.camTarget.x,
+      this.camPos.z - this.camTarget.z
     );
     this._syncPlayerOnlyLayer();
 
@@ -1602,17 +1607,21 @@ export class Game {
     let lerpRate = CAMERA.followLerp;
 
     if (this._deathFocusActive) {
-      this._deathOrbitAngle += dt * 0.32;
-      const orbitRadius = CAMERA.offsetZ * 0.56;
+      this._deathOrbitAngle += dt * 0.35;
+      const targetRadius = CAMERA.offsetZ * 0.56;
+      this._deathOrbitRadius += (targetRadius - this._deathOrbitRadius) * Math.min(1, 1.5 * dt);
+
       this.player.model.root.updateMatrixWorld(true);
       this.player.model.upperBody.getWorldPosition(this._deathBodyPos);
-      targetX = this._deathBodyPos.x;
-      targetZ = this._deathBodyPos.z;
-      desiredPosX = targetX + Math.sin(this._deathOrbitAngle) * orbitRadius;
-      desiredPosY = CAMERA.offsetY * 0.52;
-      desiredPosZ = targetZ + Math.cos(this._deathOrbitAngle) * orbitRadius;
+
+      const focusAlpha = Math.min(1, 2.4 * dt);
+      this.camTarget.x += (this._deathBodyPos.x - this.camTarget.x) * focusAlpha;
+      this.camTarget.z += (this._deathBodyPos.z - this.camTarget.z) * focusAlpha;
+
+      this.camPos.x = this.camTarget.x + Math.sin(this._deathOrbitAngle) * this._deathOrbitRadius;
+      this.camPos.y += (CAMERA.offsetY * 0.52 - this.camPos.y) * Math.min(1, 1.5 * dt);
+      this.camPos.z = this.camTarget.z + Math.cos(this._deathOrbitAngle) * this._deathOrbitRadius;
       lookAtY = this._deathBodyPos.y;
-      lerpRate = 1.15;
     } else {
       const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
       const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
@@ -1626,23 +1635,18 @@ export class Game {
       }
       targetZ = camAnchorZ + CAMERA.lookAheadZ;
 
+      const alpha = Math.min(1, lerpRate * dt);
+      this.camTarget.x += (targetX - this.camTarget.x) * alpha;
+      this.camTarget.z += (targetZ - this.camTarget.z) * alpha;
+
       desiredPosX = this.camTarget.x + CAMERA.offsetX;
       desiredPosY = CAMERA.offsetY;
       desiredPosZ = this.camTarget.z + CAMERA.offsetZ;
+
+      this.camPos.x += (desiredPosX - this.camPos.x) * alpha;
+      this.camPos.y += (desiredPosY - this.camPos.y) * alpha;
+      this.camPos.z += (desiredPosZ - this.camPos.z) * alpha;
     }
-
-    const alpha = Math.min(1, lerpRate * dt);
-    this.camTarget.x += (targetX - this.camTarget.x) * alpha;
-    this.camTarget.z += (targetZ - this.camTarget.z) * alpha;
-
-    if (!this._deathFocusActive) {
-      desiredPosX = this.camTarget.x + CAMERA.offsetX;
-      desiredPosZ = this.camTarget.z + CAMERA.offsetZ;
-    }
-
-    this.camPos.x += (desiredPosX - this.camPos.x) * alpha;
-    this.camPos.y += (desiredPosY - this.camPos.y) * alpha;
-    this.camPos.z += (desiredPosZ - this.camPos.z) * alpha;
 
     // Subtle FOV punch during quick-swipe dash
     const targetFov = CAMERA.fov + (this.player.isDashing() ? CAMERA.dashFovBoost : 0);
