@@ -1,7 +1,9 @@
-import { CHEST, FORK, GOBLIN, rollChestLoot, WORLD } from '../config.js';
+import { CHEST, DEAD_BODY, FORK, GOBLIN, rollChestLoot, WORLD } from '../config.js';
 import { Bonfire } from '../world/Bonfire.js';
 import { CampBonfire } from '../world/CampBonfire.js';
 import { Chest } from '../world/Chest.js';
+import { DeadBody } from '../world/DeadBody.js';
+import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
 
 export class LevelDirector {
@@ -16,6 +18,7 @@ export class LevelDirector {
     this.bonfires = [];
     this.campBonfires = [];
     this.chests = [];
+    this.deadBodies = [];
     this.forkDividers = [];
     this.activeFork = null;
     this.activeBonfire = null;
@@ -307,6 +310,64 @@ export class LevelDirector {
     }
   }
 
+  maybeSpawnDeadBody(level, playerZ, targetZ, interactedBodyIds, chance = DEAD_BODY.spawnChance) {
+    if (level < DEAD_BODY.startLevel) return null;
+    if (Math.random() >= chance) return null;
+
+    const character = pickRandomUnseenFallenSoldier(interactedBodyIds);
+    if (!character) return null;
+
+    const worldObs = this.world.getObstacles();
+    const maxX = WORLD.halfWidth - DEAD_BODY.radius - 0.6;
+
+    const isClearSpot = (bx, bz) => {
+      if (
+        worldObs.some(
+          (obs) => Math.hypot(obs.x - bx, obs.z - bz) < obs.radius + DEAD_BODY.radius + 0.55
+        )
+      ) {
+        return false;
+      }
+      if (
+        this.bonfires.some((b) => Math.hypot(b.x - bx, b.z - bz) < b.radius + DEAD_BODY.radius + 1.4)
+      ) {
+        return false;
+      }
+      if (
+        this.campBonfires.some(
+          (cb) => Math.hypot(cb.x - bx, cb.z - bz) < cb.radius + DEAD_BODY.radius + 1.2
+        )
+      ) {
+        return false;
+      }
+      if (
+        this.chests.some((c) => Math.hypot(c.x - bx, c.z - bz) < c.radius + DEAD_BODY.radius + 1.3)
+      ) {
+        return false;
+      }
+      if (
+        this.deadBodies.some((d) => Math.hypot(d.x - bx, d.z - bz) < d.radius + DEAD_BODY.radius + 2.5)
+      ) {
+        return false;
+      }
+      return true;
+    };
+
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const bx = (Math.random() - 0.5) * 2 * maxX;
+      const bz = targetZ + (Math.random() - 0.5) * 11;
+      if (bz > playerZ - 11.5) continue;
+      if (!isClearSpot(bx, bz)) continue;
+
+      const body = new DeadBody(this.textures, bx, bz, character);
+      this.scene.add(body.group);
+      this.deadBodies.push(body);
+      return body;
+    }
+
+    return null;
+  }
+
   getWalkHalfWidthAtZ(z) {
     let halfW = WORLD.halfWidth;
     for (const d of this.forkDividers) {
@@ -345,6 +406,7 @@ export class LevelDirector {
     for (const cb of this.campBonfires) cb.update(elapsed);
     if (dt !== null) {
       for (const c of this.chests) c.update(dt, elapsed);
+      for (const d of this.deadBodies) d.update(dt, elapsed);
     }
   }
 
@@ -354,6 +416,13 @@ export class LevelDirector {
         this.scene.remove(this.chests[i].group);
         this.chests[i].dispose();
         this.chests.splice(i, 1);
+      }
+    }
+    for (let i = this.deadBodies.length - 1; i >= 0; i--) {
+      if (this.deadBodies[i].z > progressZ + maxDist) {
+        this.scene.remove(this.deadBodies[i].group);
+        this.deadBodies[i].dispose();
+        this.deadBodies.splice(i, 1);
       }
     }
     for (let i = this.bonfires.length - 1; i >= 0; i--) {
@@ -403,6 +472,12 @@ export class LevelDirector {
       c.dispose();
     }
     this.chests = [];
+
+    for (const d of this.deadBodies) {
+      this.scene.remove(d.group);
+      d.dispose();
+    }
+    this.deadBodies = [];
 
     for (const d of this.forkDividers) {
       this.scene.remove(d.group);

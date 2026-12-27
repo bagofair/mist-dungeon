@@ -13,6 +13,7 @@ import { LevelDirector } from './systems/LevelDirector.js';
 import { clearSave, loadPrefs, loadSave, writePrefs, writeSave } from './save.js';
 import { BOON_POOL, buildDiaryEntry } from './data/boons.js';
 import { cloneEquipment, sanitizeEquipment } from './data/equipment.js';
+import { VALID_FALLEN_IDS } from './data/fallenSoldiers.js';
 import { DialogueController } from './ui/DialogueController.js';
 import { MenuController } from './ui/MenuController.js';
 
@@ -54,6 +55,7 @@ export class Game {
     this._fadeMat = null;
     this.bonfireCheckpoint = null;
     this.diaryEntries = [];
+    this.interactedBodyIds = new Set();
     this.arrows = [];
 
     // Vertical level progression
@@ -286,6 +288,7 @@ export class Game {
       boons: { ...this.player.boons },
       equipment: cloneEquipment(this.player.equipment),
       diaryEntries: this.diaryEntries,
+      interactedBodyIds: Array.from(this.interactedBodyIds),
       seenFirstBonfire: this.seenFirstBonfire,
       seenSecondBonfire: this.seenSecondBonfire,
       seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
@@ -322,6 +325,12 @@ export class Game {
     }
 
     this.player.equipment = sanitizeEquipment(saved.equipment);
+
+    this.interactedBodyIds = new Set(
+      Array.isArray(saved.interactedBodyIds)
+        ? saved.interactedBodyIds.filter((id) => typeof id === 'string' && VALID_FALLEN_IDS.has(id))
+        : []
+    );
 
     if (Array.isArray(saved.diaryEntries)) {
       this.diaryEntries = saved.diaryEntries.filter(
@@ -814,6 +823,39 @@ export class Game {
     this.levelDirector.pruneBehind(this.progressZ);
   }
 
+  _updateDeadBodies(dt) {
+    for (const body of this.levelDirector.deadBodies) {
+      body.update(dt, this.elapsed);
+    }
+
+    if (
+      !this.player.alive ||
+      this.pendingChestLoot ||
+      this.pendingBonfire ||
+      this.statusMenuOpen ||
+      this.dialogue.isActive ||
+      !this.controls.enabled
+    ) {
+      return;
+    }
+
+    for (const body of this.levelDirector.deadBodies) {
+      if (body.interacted) continue;
+      const dist = Math.hypot(this.player.x - body.x, this.player.z - body.z);
+      if (dist <= body.interactRadius) {
+        body.interact();
+        this.interactedBodyIds.add(body.id);
+        this._saveProgress();
+        this.dialogue.play([body.data.dialogue], () => {
+          if (this.player.alive) {
+            this.controls.setEnabled(true);
+          }
+        });
+        break;
+      }
+    }
+  }
+
   _syncAtmosphere() {
     if (!this.world || !this.scene?.fog) return;
     this.scene.fog.color.copy(this.world.fogColor);
@@ -893,6 +935,12 @@ export class Game {
         this.levelState = 'rest';
         this.forwardLimitZ = -Infinity;
         this.levelDirector.maybeSpawnChest(this.level, this.player.z, this.player.z - WORLD.bonfireAhead);
+        this.levelDirector.maybeSpawnDeadBody(
+          this.level,
+          this.player.z,
+          this.player.z - WORLD.bonfireAhead,
+          this.interactedBodyIds
+        );
       } else if (this.level >= FORK.startLevel && Math.random() < FORK.spawnChance) {
         this.levelDirector.spawnForkEvent(this.level, this.player.z);
         this.levelState = 'fork';
@@ -907,6 +955,12 @@ export class Game {
           this.player.z,
           this.player.z - WORLD.encounterSpawnAhead,
           chestChance
+        );
+        this.levelDirector.maybeSpawnDeadBody(
+          this.level,
+          this.player.z,
+          this.player.z - WORLD.encounterSpawnAhead,
+          this.interactedBodyIds
         );
       }
       this.menu.updateHud(this.player);
@@ -1259,6 +1313,7 @@ export class Game {
     this.pendingChestLoot = null;
     this._pendingAfterRestDialogue = null;
     this.diaryEntries = [];
+    this.interactedBodyIds.clear();
     this._clearArrows();
     this.statusMenuOpen = false;
 
@@ -1739,6 +1794,7 @@ export class Game {
     this._updateLevelFlow();
     this._updateArrows(rawDt, obstacles);
     this._updateChests(rawDt);
+    this._updateDeadBodies(rawDt);
     this._updateLanternRefills(rawDt);
     this._updatePuddleRipples(rawDt);
     this._updateFootsteps(rawDt, moveVec);

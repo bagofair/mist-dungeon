@@ -9,6 +9,8 @@ import {
 } from './game/models/goblinModel.js';
 import { createTrollModel } from './game/models/trollModel.js';
 import { createWoundedManModel } from './game/models/woundedManModel.js';
+import { createDeadSoldierModel } from './game/models/deadSoldierModel.js';
+import { createDeadScoutModel } from './game/models/deadScoutModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -87,6 +89,10 @@ let armoredGoblinModel = null;
 let archerGoblinModel = null;
 let trollModel = null;
 let bolganModel = null;
+let deadSoldierAModel = null;
+let deadSoldierBModel = null;
+let deadScoutAModel = null;
+let deadScoutBModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -102,7 +108,11 @@ function applyModelLayout() {
     !armoredGoblinModel ||
     !archerGoblinModel ||
     !trollModel ||
-    !bolganModel
+    !bolganModel ||
+    !deadSoldierAModel ||
+    !deadSoldierBModel ||
+    !deadScoutAModel ||
+    !deadScoutBModel
   )
     return;
 
@@ -113,6 +123,10 @@ function applyModelLayout() {
   archerGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'archerGoblin';
   trollModel.root.visible = activeModelMode === 'all' || activeModelMode === 'troll';
   bolganModel.root.visible = activeModelMode === 'all' || activeModelMode === 'bolgan';
+  deadSoldierAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadSoldierA';
+  deadSoldierBModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadSoldierB';
+  deadScoutAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutA';
+  deadScoutBModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutB';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
@@ -123,13 +137,17 @@ function applyModelLayout() {
   trollModel.hpBarGroup.visible = false;
 
   if (activeModelMode === 'all') {
-    playerModel.root.position.set(-3.4, 0, 0);
-    goblinModel.root.position.set(-2.3, 0, 0);
-    redGoblinModel.root.position.set(-1.2, 0, 0);
-    armoredGoblinModel.root.position.set(-0.05, 0, 0);
-    archerGoblinModel.root.position.set(1.1, 0, 0);
-    trollModel.root.position.set(2.45, 0, 0);
-    bolganModel.root.position.set(3.85, 0, 0.1);
+    playerModel.root.position.set(-3.4, 0, -0.5);
+    goblinModel.root.position.set(-2.3, 0, -0.5);
+    redGoblinModel.root.position.set(-1.2, 0, -0.5);
+    armoredGoblinModel.root.position.set(-0.05, 0, -0.5);
+    archerGoblinModel.root.position.set(1.1, 0, -0.5);
+    trollModel.root.position.set(2.45, 0, -0.5);
+    bolganModel.root.position.set(3.85, 0, -0.4);
+    deadSoldierAModel.root.position.set(-2.2, 0, 1.6);
+    deadSoldierBModel.root.position.set(-0.7, 0, 1.6);
+    deadScoutAModel.root.position.set(0.85, 0, 1.6);
+    deadScoutBModel.root.position.set(2.35, 0, 1.6);
   } else {
     playerModel.root.position.set(0, 0, 0);
     goblinModel.root.position.set(0, 0, 0);
@@ -138,18 +156,30 @@ function applyModelLayout() {
     archerGoblinModel.root.position.set(0, 0, 0);
     trollModel.root.position.set(0, 0, 0);
     bolganModel.root.position.set(0, 0, 0);
+    deadSoldierAModel.root.position.set(0, 0, 0);
+    deadSoldierBModel.root.position.set(0, 0, 0);
+    deadScoutAModel.root.position.set(0, 0, 0);
+    deadScoutBModel.root.position.set(0, 0, 0);
   }
 }
 
 function setCameraPreset(preset) {
-  const targetY = activeModelMode === 'troll' ? 1.05 : activeModelMode === 'bolgan' ? 0.5 : 0.85;
+  const isCorpse = activeModelMode.startsWith('dead');
+  const targetY =
+    activeModelMode === 'troll'
+      ? 1.05
+      : activeModelMode === 'bolgan'
+        ? 0.5
+        : isCorpse
+          ? 0.25
+          : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
       ? 1.75
       : activeModelMode === 'troll'
         ? 1.15
-        : activeModelMode === 'bolgan'
+        : activeModelMode === 'bolgan' || isCorpse
           ? 0.65
           : 0.85;
 
@@ -174,6 +204,10 @@ function updateWireframe() {
     archerGoblinModel,
     trollModel,
     bolganModel,
+    deadSoldierAModel,
+    deadSoldierBModel,
+    deadScoutAModel,
+    deadScoutBModel,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -380,6 +414,10 @@ async function init() {
   archerGoblinModel = createArcherGoblinModel(textures);
   trollModel = createTrollModel(textures);
   bolganModel = createWoundedManModel(textures);
+  deadSoldierAModel = createDeadSoldierModel(textures, 0);
+  deadSoldierBModel = createDeadSoldierModel(textures, 1);
+  deadScoutAModel = createDeadScoutModel(textures, 0);
+  deadScoutBModel = createDeadScoutModel(textures, 1);
 
   scene.add(
     playerModel.root,
@@ -388,7 +426,11 @@ async function init() {
     armoredGoblinModel.root,
     archerGoblinModel.root,
     trollModel.root,
-    bolganModel.root
+    bolganModel.root,
+    deadSoldierAModel.root,
+    deadSoldierBModel.root,
+    deadScoutAModel.root,
+    deadScoutBModel.root
   );
   applyModelLayout();
   setCameraPreset('front');

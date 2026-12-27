@@ -457,6 +457,13 @@ export const CHEST = {
   potionHealFraction: 0.5,
 };
 
+export const DEAD_BODY = {
+  startLevel: 21,
+  spawnChance: 0.35,
+  radius: 0.52,
+  interactRadius: 1.85,
+};
+
 export function getRarityInfo(rank) {
   return EQUIPMENT.rarities.find((r) => r.rank === rank) || EQUIPMENT.rarities[1];
 }
