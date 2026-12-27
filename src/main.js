@@ -59,6 +59,8 @@ const dom = {
   loadingSub: document.getElementById('loading-sub'),
   loadingBarFill: document.getElementById('loading-bar-fill'),
   loadingPct: document.getElementById('loading-pct'),
+  titleError: document.getElementById('title-error'),
+  titleErrorMsg: document.getElementById('title-error-msg'),
 };
 
 if (dom.titleScreen) {
@@ -100,9 +102,18 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+dom.titleError?.addEventListener('pointerdown', (e) => e.stopPropagation());
+
 const game = new Game(dom);
 game.init().catch((err) => {
   console.error("Failed to initialize Cursed Trail: Wylom's Domain:", err);
-  const sub = dom.loadingOverlay.querySelector('.loading-sub');
-  if (sub) sub.textContent = 'Failed to load dungeon assets. Check console.';
+  const msg = err?.stack || err?.message || String(err);
+  if (dom.titleError && dom.titleErrorMsg) {
+    dom.titleErrorMsg.textContent = msg;
+    dom.titleError.classList.remove('hidden');
+    dom.loadingOverlay?.classList.add('loaded');
+  } else {
+    const sub = dom.loadingOverlay?.querySelector('.loading-sub');
+    if (sub) sub.textContent = 'Failed to load dungeon assets. Check console.';
+  }
 });
