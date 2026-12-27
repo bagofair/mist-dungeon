@@ -1152,6 +1152,8 @@ body {
 
 .death-revive-btn {
   min-width: 140px;
+  margin-top: auto;
+  margin-bottom: 12%;
   padding: 10px 22px;
   font-size: 12px;
   letter-spacing: 0.18em;
