@@ -125,8 +125,10 @@ export class Game {
       opacity: 0,
       depthTest: false,
       depthWrite: false,
+      toneMapped: false,
     });
     const fadeQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this._fadeMat);
+    fadeQuad.position.z = -0.5;
     fadeQuad.frustumCulled = false;
     this._fadeScene.add(fadeQuad);
 
@@ -1483,7 +1485,7 @@ export class Game {
 
     if (this._deathFocusActive) {
       targetX = this.player.x;
-      targetZ = this.player.z;
+      targetZ = this.player.z - 0.95;
       desiredPosX = this.player.x;
       desiredPosY = CAMERA.offsetY * 0.56;
       desiredPosZ = this.player.z + CAMERA.offsetZ * 0.58;
@@ -1637,12 +1639,15 @@ export class Game {
     // Pass 3: render ONLY the player model on top so they remain lit and in focus on pure black
     this._syncPlayerOnlyLayer();
     const prevFog = this.scene.fog;
+    const prevBg = this.scene.background;
     this.scene.fog = null;
+    this.scene.background = null;
     this.camera.layers.set(PLAYER_ONLY_LAYER);
     this.renderer.clearDepth();
     this.renderer.render(this.scene, this.camera);
     this.camera.layers.set(0);
     this.scene.fog = prevFog;
+    this.scene.background = prevBg;
     this.renderer.autoClear = true;
   }
 
@@ -1655,7 +1660,7 @@ export class Game {
     this.menu.updateToast(rawDt);
 
     if (this._deathBlackout !== this._deathBlackoutTarget) {
-      const rate = this._deathBlackoutTarget > this._deathBlackout ? 0.42 : 2.5;
+      const rate = this._deathBlackoutTarget > this._deathBlackout ? 0.22 : 2.5;
       if (this._deathBlackout < this._deathBlackoutTarget) {
         this._deathBlackout = Math.min(this._deathBlackoutTarget, this._deathBlackout + rawDt * rate);
       } else {
