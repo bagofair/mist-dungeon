@@ -147,7 +147,7 @@ export class LevelDirector {
       zStart,
       zEnd,
       midZ,
-      triggerZ: zStart - FORK.entryTriggerOffset,
+      triggerZ: zEnd + 0.6,
       leftOutcome: campOnLeft ? 'camp' : 'chest',
       rightOutcome: campOnLeft ? 'chest' : 'camp',
       triggered: false,

@@ -133,8 +133,8 @@ export class CampBonfire {
       this.flames.push({ mesh: lick, baseScale: 0.82, baseY: 0.44 });
     }
 
-    // Warm red-orange firelight
-    this.light = new THREE.PointLight(0xff421f, 7.2, 9.5, 1.5);
+    // Warm red-orange firelight (emits infinitely)
+    this.light = new THREE.PointLight(0xff4c24, 9.8, 12.5, 1.4);
     this.light.position.set(0, 0.95, 0);
     this.group.add(this.light);
   }
@@ -146,7 +146,7 @@ export class CampBonfire {
       f.mesh.scale.set(s, s * (1 + pulse * 0.95), s);
       f.mesh.rotation.y = time * (idx % 2 === 0 ? 1.8 : -1.4);
     });
-    this.light.intensity = 7.2 + pulse * 2.2;
+    this.light.intensity = 9.8 + pulse * 2.6;
   }
 
   dispose() {

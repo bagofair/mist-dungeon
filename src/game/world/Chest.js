@@ -223,7 +223,7 @@ export class Chest {
     this.lanternPivot.add(basePlate);
     this._track(basePlateGeo);
 
-    this.poleLight = new THREE.PointLight(0xffb454, 4.8, 7.5, 1.5);
+    this.poleLight = new THREE.PointLight(0xffb85c, 7.2, 10.8, 1.4);
     this.poleLight.position.set(0, -0.4, 0);
     this.lanternPivot.add(this.poleLight);
 
@@ -253,7 +253,7 @@ export class Chest {
 
     if (this.lanternPivot && this.poleLight) {
       this.lanternPivot.rotation.z = Math.sin(time * 2.1 + this.x) * 0.05;
-      this.poleLight.intensity = 4.6 + Math.sin(time * 9.5 + this.z) * 0.55;
+      this.poleLight.intensity = 7.2 + Math.sin(time * 9.5 + this.z) * 0.7;
     }
   }
 

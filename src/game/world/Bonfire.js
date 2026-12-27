@@ -108,7 +108,7 @@ export class Bonfire {
       this.flames.push({ mesh: lick, baseScale: 0.45, baseY: 1.34 });
     }
 
-    this.light = new THREE.PointLight(0x38a6ff, 3.2, 9.5, 1.5);
+    this.light = new THREE.PointLight(0x38a6ff, 6.2, 12.5, 1.4);
     this.light.position.set(0, 1.65, 0);
     this.group.add(this.light);
   }
@@ -130,7 +130,7 @@ export class Bonfire {
       f.mesh.position.y = f.baseY + (f.baseScale - 0.5) * 0.18;
       f.mesh.rotation.y = time * (idx % 2 === 0 ? 1.5 : -1.2);
     });
-    const targetIntensity = this.used ? 10.5 + pulse * 2.8 : 3.2 + pulse * 0.8;
+    const targetIntensity = this.used ? 12.0 + pulse * 2.8 : 6.2 + pulse * 1.1;
     this.light.intensity += (targetIntensity - this.light.intensity) * 0.15;
     this.woundedMan?.update(time);
   }

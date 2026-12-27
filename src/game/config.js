@@ -62,10 +62,10 @@ export const PLAYER = {
   // Hip lantern light duration (seconds) & fire-source refill radius
   lanternDuration: 60,
   lanternRefillRadius: 2.6,
-  lanternFogBaseDensity: 0.026,
-  lanternFogDarkDensity: 0.044,
-  lanternFogBaseColor: '#242d34',
-  lanternFogDarkColor: '#0e1319',
+  lanternFogBaseDensity: 0.028,
+  lanternFogDarkDensity: 0.032,
+  lanternFogBaseColor: '#1b232c',
+  lanternFogDarkColor: '#141b22',
 };
 
 export const GOBLIN = {

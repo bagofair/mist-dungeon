@@ -78,9 +78,16 @@ export class ForestWorld {
       uTime: { value: 0 },
       uPlayerPos: { value: new THREE.Vector3(0, 0, 0) },
       uLanternStrength: { value: 1.0 },
-      uAmbientScale: { value: 1.0 },
+      uLanternRadius: { value: 9.0 },
+      uAmbientScale: { value: 0.62 },
       uFogColor: { value: this.fogBaseColor.clone() },
       uFogDensity: { value: PLAYER.lanternFogBaseDensity },
+      uExtraLights: {
+        value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 1, 0)),
+      },
+      uExtraLightColors: {
+        value: Array.from({ length: 6 }, () => new THREE.Color(0xffb454)),
+      },
     };
 
     this.raining = false;
@@ -149,9 +156,12 @@ export class ForestWorld {
       fragmentShader: /* glsl */ `
         uniform vec3 uPlayerPos;
         uniform float uLanternStrength;
+        uniform float uLanternRadius;
         uniform float uAmbientScale;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
+        uniform vec4 uExtraLights[6];
+        uniform vec3 uExtraLightColors[6];
 
         varying vec2 vUv;
         varying float vTint;
@@ -165,11 +175,24 @@ export class ForestWorld {
           vec3 tipColor = mix(tipA, tipB, vTint);
 
           vec3 col = mix(rootColor, tipColor, smoothstep(0.0, 0.95, vUv.y)) * uAmbientScale;
+          float bladeMask = 0.4 + 0.6 * vUv.y;
 
-          // Subtle warm lantern highlight around the knight
+          // Shrinking warm radial lantern light around the knight
           float distToPlayer = length(vWorldPos.xz - uPlayerPos.xz);
-          float lantern = exp(-distToPlayer * distToPlayer * 0.065);
-          col += vec3(0.12, 0.09, 0.045) * lantern * uLanternStrength * (0.35 + 0.65 * vUv.y);
+          float lanternFalloff = 1.0 / max(1.0, uLanternRadius * uLanternRadius * 0.28);
+          float lantern = exp(-distToPlayer * distToPlayer * lanternFalloff);
+          col += vec3(0.22, 0.16, 0.08) * lantern * uLanternStrength * bladeMask;
+
+          // Infinite radial lights from lamp posts, enemy campfires, and pedestal bonfires
+          for (int i = 0; i < 6; i++) {
+            vec4 lt = uExtraLights[i];
+            if (lt.w > 0.001) {
+              float d = length(vWorldPos.xz - lt.xy);
+              float k = 1.0 / max(1.0, lt.z * lt.z * 0.24);
+              float glow = exp(-d * d * k) * lt.w;
+              col += uExtraLightColors[i] * glow * 0.22 * bladeMask;
+            }
+          }
 
           // Exponential squared fog matching scene.fog
           float distToCam = length(cameraPosition - vWorldPos);
@@ -294,33 +317,47 @@ export class ForestWorld {
   }
 
   _initRain() {
-    const count = WEATHER.rainDropCount;
-    const positions = new Float32Array(count * 6);
-    this._rainDrops = [];
-    for (let i = 0; i < count; i++) {
-      const drop = {
-        rx: (Math.random() - 0.5) * 24,
-        y: Math.random() * 13,
-        rz: (Math.random() - 0.5) * 26,
-        speed: 17 + Math.random() * 7,
-        len: 0.72 + Math.random() * 0.45,
-      };
-      this._rainDrops.push(drop);
-    }
+    const createLayer = (count, isNear) => {
+      const positions = new Float32Array(count * 6);
+      const colors = new Float32Array(count * 6);
+      const drops = [];
+      for (let i = 0; i < count; i++) {
+        drops.push({
+          rx: (Math.random() - 0.5) * (isNear ? 22 : 28),
+          y: Math.random() * 14,
+          rz: (Math.random() - 0.5) * (isNear ? 24 : 30),
+          speed: isNear ? 24 + Math.random() * 8 : 16 + Math.random() * 6,
+          len: isNear ? 1.15 + Math.random() * 0.65 : 0.72 + Math.random() * 0.42,
+        });
+        const ci = i * 6;
+        // Soft fading tail (top vertex) -> crisp cool droplet tip (bottom vertex)
+        colors[ci] = isNear ? 0.16 : 0.1;
+        colors[ci + 1] = isNear ? 0.2 : 0.13;
+        colors[ci + 2] = isNear ? 0.25 : 0.17;
+        colors[ci + 3] = isNear ? 0.78 : 0.52;
+        colors[ci + 4] = isNear ? 0.88 : 0.62;
+        colors[ci + 5] = isNear ? 0.98 : 0.74;
+      }
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.rainMat = new THREE.LineBasicMaterial({
-      color: 0xaec6d8,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    this.rainLines = new THREE.LineSegments(geo, this.rainMat);
-    this.rainLines.frustumCulled = false;
-    this.rainLines.visible = false;
-    this.group.add(this.rainLines);
-    this._rainPositions = positions;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.LineSegments(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.group.add(mesh);
+      return { mesh, mat, positions, drops, isNear, maxOpacity: isNear ? 0.36 : 0.2 };
+    };
+
+    const nearCount = Math.round(WEATHER.rainDropCount * 0.6);
+    const farCount = Math.round(WEATHER.rainDropCount * 0.85);
+    this._rainLayers = [createLayer(farCount, false), createLayer(nearCount, true)];
   }
 
   setRaining(active) {
@@ -859,13 +896,29 @@ export class ForestWorld {
     return this._puddlesCache;
   }
 
-  update(dt, time, focus, playerPos, lanternFraction = 1) {
+  setExtraLights(lights) {
+    const posArr = this.grassUniforms.uExtraLights.value;
+    const colArr = this.grassUniforms.uExtraLightColors.value;
+    for (let i = 0; i < posArr.length; i++) {
+      const l = lights && lights[i];
+      if (l) {
+        posArr[i].set(l.x, l.z, l.radius, l.strength);
+        colArr[i].setHex(l.color);
+      } else {
+        posArr[i].set(0, 0, 1, 0);
+      }
+    }
+  }
+
+  update(dt, time, focus, playerPos, lanternFraction = 1, maxGenerateZ = null) {
     const focusZ = focus ? focus.z : 0;
     const focusX = focus ? focus.x : 0;
 
     // Stream vertical chunks ahead (-Z) and dispose far behind (+Z)
     const startIdx = Math.max(-1, this._chunkIndexForZ(focusZ + WORLD.generateBehind));
-    const endIdx = this._chunkIndexForZ(focusZ - WORLD.generateAhead);
+    const rawEndZ = focusZ - WORLD.generateAhead;
+    const clampedEndZ = maxGenerateZ !== null ? Math.max(rawEndZ, maxGenerateZ) : rawEndZ;
+    const endIdx = this._chunkIndexForZ(clampedEndZ);
 
     for (let idx = startIdx; idx <= endIdx; idx++) {
       if (!this.chunks.has(idx)) {
@@ -895,62 +948,70 @@ export class ForestWorld {
     const vis = Math.pow(frac, 0.72);
     const lowSputter = frac > 0 && frac < 0.25 ? 0.14 * Math.sin(time * 27) : 0;
     const flicker = frac > 0 ? 1 + 0.055 * Math.sin(time * 9.5) + lowSputter : 0;
-    const strength = Math.max(0, Math.pow(frac, 0.75) * flicker);
+    const strength = Math.max(0, Math.pow(frac, 0.7) * flicker);
+    const lanternRadius = frac > 0 ? 2.6 + 8.4 * Math.pow(frac, 0.65) : 0.01;
 
     // Smoothly fade rain in/out
     const targetRain = this.raining ? 1 : 0;
     this.rainIntensity += (targetRain - this.rainIntensity) * Math.min(1, dt * 1.4);
 
-    // Lower lantern shrinks view distance and darkens surroundings (never pitch black)
-    this.fogColor.copy(this.fogDarkColor).lerp(this.fogBaseColor, vis);
+    // Readable dark-by-default atmosphere (never pitch black when lantern goes out)
+    this.fogColor.copy(this.fogDarkColor).lerp(this.fogBaseColor, 0.35 + 0.65 * vis);
     this.fogDensity =
       PLAYER.lanternFogDarkDensity +
       (PLAYER.lanternFogBaseDensity - PLAYER.lanternFogDarkDensity) * vis +
       0.004 * this.rainIntensity;
     this.grassUniforms.uFogColor.value.copy(this.fogColor);
     this.grassUniforms.uFogDensity.value = this.fogDensity;
-    this.grassUniforms.uAmbientScale.value = 0.28 + 0.72 * vis;
+    this.grassUniforms.uAmbientScale.value = 0.62;
     this.grassUniforms.uLanternStrength.value = strength;
+    this.grassUniforms.uLanternRadius.value = lanternRadius;
 
-    this.hemi.intensity = 0.34 + 1.01 * vis;
-    this.moonLight.intensity = 0.46 + 1.29 * vis;
-    this.mistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, vis);
-    this.lowMistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, vis);
+    this.hemi.intensity = 0.78 + 0.18 * vis;
+    this.moonLight.intensity = 0.92 + 0.25 * vis;
+    this.mistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, 0.55 + 0.25 * vis);
+    this.lowMistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, 0.55 + 0.25 * vis);
 
-    if (this.rainLines) {
+    if (this._rainLayers) {
       const showRain = this.rainIntensity > 0.01;
-      this.rainLines.visible = showRain;
-      if (showRain) {
-        this.rainMat.opacity = 0.34 * this.rainIntensity;
-        const pos = this._rainPositions;
-        const drops = this._rainDrops;
+      for (const layer of this._rainLayers) {
+        layer.mesh.visible = showRain;
+        if (!showRain) continue;
+        layer.mat.opacity = layer.maxOpacity * this.rainIntensity;
+        const pos = layer.positions;
+        const drops = layer.drops;
+        const spreadX = layer.isNear ? 22 : 28;
+        const spreadZ = layer.isNear ? 24 : 30;
         for (let i = 0; i < drops.length; i++) {
           const d = drops[i];
           d.y -= d.speed * dt;
+          d.rx -= 3.2 * dt;
+          d.rz += 0.9 * dt;
           if (d.y < 0) {
-            d.y = 12 + Math.random() * 2;
-            d.rx = (Math.random() - 0.5) * 24;
-            d.rz = (Math.random() - 0.5) * 26;
+            d.y = 13 + Math.random() * 2.5;
+            d.rx = (Math.random() - 0.5) * spreadX + 2.0;
+            d.rz = (Math.random() - 0.5) * spreadZ;
           }
           const x = focusX + d.rx;
           const z = focusZ + d.rz;
           const idx = i * 6;
-          pos[idx] = x;
-          pos[idx + 1] = d.y;
-          pos[idx + 2] = z;
-          pos[idx + 3] = x - 0.14 * d.len;
-          pos[idx + 4] = d.y - d.len;
-          pos[idx + 5] = z + 0.06 * d.len;
+          // Tail (top) -> tip (bottom) aligned with wind velocity
+          pos[idx] = x + 0.14 * d.len;
+          pos[idx + 1] = d.y + d.len;
+          pos[idx + 2] = z - 0.04 * d.len;
+          pos[idx + 3] = x;
+          pos[idx + 4] = d.y;
+          pos[idx + 5] = z;
         }
-        this.rainLines.geometry.attributes.position.needsUpdate = true;
+        layer.mesh.geometry.attributes.position.needsUpdate = true;
       }
     }
 
     if (playerPos) {
       this.grassUniforms.uPlayerPos.value.set(playerPos.x, 0, playerPos.z);
       this.lanternLight.position.set(playerPos.x, 2.2, playerPos.z);
-      this.lanternLight.intensity = frac > 0 ? 7.8 * strength : 0;
-      this.lanternLight.distance = frac > 0 ? 3.2 + 7.3 * Math.pow(frac, 0.65) : 0.01;
+      this.lanternLight.intensity = frac > 0 ? 11.2 * strength : 0;
+      this.lanternLight.distance = frac > 0 ? 3.5 + 10.5 * Math.pow(frac, 0.7) : 0.01;
     }
 
     // Drift mist layers & wrap around focusZ

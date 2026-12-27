@@ -824,15 +824,11 @@ export class Game {
   }
 
   _rollRainForLevel() {
-    const wasRaining = this.rainLevelsRemaining > 0;
     if (this.rainLevelsRemaining > 0) {
       this.rainLevelsRemaining -= 1;
     }
     if (this.rainLevelsRemaining === 0 && Math.random() < WEATHER.rainChance) {
       this.rainLevelsRemaining = WEATHER.rainMinLevels;
-      if (!wasRaining) {
-        this.showToast('Rain begins to fall', 1.6);
-      }
     }
     this.world.setRaining(this.rainLevelsRemaining > 0);
   }
@@ -950,10 +946,6 @@ export class Game {
       window.setTimeout(() => {
         if (!this.player.alive) return;
         this.controls.setEnabled(true);
-        this.showToast(
-          outcome === 'chest' ? 'A quiet clearing...' : 'A goblin camp!',
-          1.55
-        );
       }, 360);
     };
 
@@ -1324,7 +1316,11 @@ export class Game {
     const panLimitX = Math.max(0, activeHalfW - (isWidened ? 3.2 : 3.6));
     const followFactor = isWidened ? 0.9 : 0.7;
     const targetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * followFactor));
-    const camAnchorZ = Math.max(this.progressZ, this.player.z - 2.5);
+    let camAnchorZ = Math.max(this.progressZ, this.player.z - 2.5);
+    if (this.levelState === 'fork' && this.levelDirector.activeFork) {
+      // Hold camera steady near the fork so the player walks all the way to the top before fading out
+      camAnchorZ = Math.max(this.levelDirector.activeFork.midZ + 3.2, camAnchorZ);
+    }
     const targetZ = camAnchorZ + CAMERA.lookAheadZ;
 
     this.camTarget.x += (targetX - this.camTarget.x) * Math.min(1, CAMERA.followLerp * dt);
@@ -1360,6 +1356,72 @@ export class Game {
     this.camera.lookAt(this.camTarget.x, 0.5, this.camTarget.z);
   }
 
+  _getMaxGenerateZ() {
+    if (this.levelState === 'fork' && this.levelDirector.activeFork) {
+      return this.levelDirector.activeFork.zEnd - 4.0;
+    }
+    return null;
+  }
+
+  _updateExtraLights() {
+    const sources = [];
+    for (const b of this.levelDirector.bonfires) {
+      sources.push({
+        x: b.x,
+        z: b.z,
+        radius: 8.5,
+        strength: b.used ? 1.25 : 0.72,
+        color: 0x4fc3f7,
+        dist: Math.hypot(b.x - this.player.x, b.z - this.player.z),
+      });
+    }
+    for (const cb of this.levelDirector.campBonfires) {
+      sources.push({
+        x: cb.x,
+        z: cb.z,
+        radius: 8.5,
+        strength: 1.05,
+        color: 0xff6b35,
+        dist: Math.hypot(cb.x - this.player.x, cb.z - this.player.z),
+      });
+    }
+    for (const c of this.levelDirector.chests) {
+      if (c.variety !== 'lantern_pole') continue;
+      sources.push({
+        x: c.x,
+        z: c.z,
+        radius: 6.8,
+        strength: 0.85,
+        color: 0xffbe64,
+        dist: Math.hypot(c.x - this.player.x, c.z - this.player.z),
+      });
+    }
+    if (sources.length > 6) {
+      sources.sort((a, b) => a.dist - b.dist);
+      sources.length = 6;
+    }
+    this.world.setExtraLights(sources);
+  }
+
+  _updateToastPosition() {
+    const el = this.dom.toastEl;
+    if (!el || this.menu.toastTimer <= 0 || !this.camera || !this.dom.frame) return;
+    const rect = this.dom.frame.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    this._hpProjVec.set(this.player.x, 2.35, this.player.z);
+    this._hpProjVec.project(this.camera);
+    if (this._hpProjVec.z > 1) return;
+
+    const rawX = (this._hpProjVec.x * 0.5 + 0.5) * rect.width;
+    const rawY = (-this._hpProjVec.y * 0.5 + 0.5) * rect.height;
+    const padX = Math.min(88, rect.width * 0.25);
+    const x = Math.max(padX, Math.min(rect.width - padX, rawX));
+    const y = Math.max(46, Math.min(rect.height - 60, rawY));
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+  }
+
   _loop() {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(() => this._loop());
@@ -1369,27 +1431,31 @@ export class Game {
     this.menu.updateToast(rawDt);
 
     const lanternFrac = this.player.getLanternFraction();
+    const maxGenZ = this._getMaxGenerateZ();
+    this._updateExtraLights();
 
     // Crisp hitstop freeze-frame for weighty sword impacts
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
-      this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player, lanternFrac);
+      this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player, lanternFrac, maxGenZ);
       this._syncAtmosphere();
       this.levelDirector.updateVisuals(rawDt * 0.4, this.elapsed);
       this._updateCamera(rawDt * 0.4);
       this._updateEnemyHpBars();
+      this._updateToastPosition();
       this.renderer.render(this.scene, this.camera);
       return;
     }
 
     // Pause combat while the player inspects a wooden chest or the Player Status UI
     if (this.pendingChestLoot || this.statusMenuOpen) {
-      this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
+      this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac, maxGenZ);
       this._syncAtmosphere();
       this.levelDirector.updateVisuals(rawDt, this.elapsed);
       this.effects.update(rawDt);
       this._updateCamera(rawDt);
       this._updateEnemyHpBars();
+      this._updateToastPosition();
       this.menu.updateHud(this.player);
       this.renderer.render(this.scene, this.camera);
       return;
@@ -1397,9 +1463,10 @@ export class Game {
 
     const moveVec = this.controls.getMoveVector();
 
-    this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac);
+    this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac, maxGenZ);
     this._syncAtmosphere();
     this.levelDirector.updateVisuals(null, this.elapsed);
+    this._updateToastPosition();
 
     this.player.update(rawDt, moveVec, this.enemies, this.controls.enabled);
 
