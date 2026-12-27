@@ -102,6 +102,7 @@ export class Player extends Entity {
     this.model.arcMat.opacity = 0;
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
+    this.model.upperBody.rotation.set(0, 0, 0);
     this.model.lanternPivot.rotation.set(0, 0, 0);
     this.model.swordSwingPivot.rotation.set(0, 0.24 * this.restSide, 0);
     this.model.sword.rotation.set(0.24, 0, -0.1 * this.restSide);
@@ -427,8 +428,12 @@ export class Player extends Entity {
       eased = -0.1 + 1.1 * (1 - Math.pow(1 - t, 3));
     }
 
-    const startYaw = -1.52 * this.swingDirection;
-    const endYaw = 1.48 * this.swingDirection;
+    // Pivot upper body slightly with the swing: coil back on windup, whip through into follow-through
+    const swingNorm = (eased + 0.1) / 1.1; // 0 (coil) -> 1 (follow-through)
+    this.model.upperBody.rotation.y = (-0.28 + 0.62 * swingNorm) * this.swingDirection;
+
+    const startYaw = -1.28 * this.swingDirection;
+    const endYaw = 1.24 * this.swingDirection;
     this.model.swordSwingPivot.rotation.y = startYaw + (endYaw - startYaw) * eased;
     this.model.swordSwingPivot.rotation.x = -0.08 + Math.sin(progress * Math.PI) * 0.18;
     this.model.swordSwingPivot.rotation.z = -0.12 * this.swingDirection * (1 - progress * 0.5);
@@ -458,6 +463,7 @@ export class Player extends Entity {
     const t = this.recoilTimer / CLASH.recoilDuration;
     // Kick greatsword upward and back on steel-on-steel rebound
     const recoilYaw = -0.85 * this.swingDirection * t + (0.24 * -this.swingDirection) * (1 - t);
+    this.model.upperBody.rotation.y += (-0.18 * this.swingDirection * t - this.model.upperBody.rotation.y) * Math.min(1, 18 * dt);
     this.model.swordSwingPivot.rotation.y += (recoilYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 20 * dt);
     this.model.swordSwingPivot.rotation.x += (-0.36 * t - this.model.swordSwingPivot.rotation.x) * Math.min(1, 20 * dt);
     this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
@@ -473,6 +479,7 @@ export class Player extends Entity {
     const targetBladePitch = 0.24 + Math.sin(this.animTime * 1.9) * 0.02;
     const targetBladeRoll = -0.1 * this.restSide;
 
+    this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
     this.model.swordSwingPivot.rotation.y += (restYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 9 * dt);
     this.model.swordSwingPivot.rotation.x += (restPitch - this.model.swordSwingPivot.rotation.x) * Math.min(1, 9 * dt);
     this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
@@ -543,6 +550,7 @@ export class Player extends Entity {
   _animateDeath(dt) {
     this.model.body.rotation.x += (-1.38 - this.model.body.rotation.x) * Math.min(1, 7 * dt);
     this.model.body.position.y += (-0.28 - this.model.body.position.y) * Math.min(1, 7 * dt);
+    this.model.upperBody.rotation.y *= Math.exp(-8 * dt);
     this.model.arcMat.opacity = 0;
     this.model.rangeRingMat.opacity = 0;
   }

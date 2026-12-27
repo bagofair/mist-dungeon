@@ -247,6 +247,10 @@ export function createPlayerModel(textures) {
   }
   body.add(leftLegPivot, rightLegPivot);
 
+  // Upper body pivot (allows torso, head, cloak, arms & sword to twist during swings while legs stay planted)
+  const upperBody = new THREE.Group();
+  body.add(upperBody);
+
   // --- Compact chunky torso (surcoat cuirass + riveted gorget + belt + scalloped fauld skirt) ---
   const torsoGeo = createLoftedMeshGeometry(
     [
@@ -262,7 +266,7 @@ export function createPlayerModel(textures) {
   const torso = new THREE.Mesh(torsoGeo, cloakMat);
   torso.castShadow = true;
   torso.receiveShadow = true;
-  body.add(torso);
+  upperBody.add(torso);
 
   // Riveted steel gorget collar around neck/chest top
   const gorgetGeo = createLoftedMeshGeometry(
@@ -275,8 +279,8 @@ export function createPlayerModel(textures) {
   );
   const gorget = new THREE.Mesh(gorgetGeo, trimSteelMat);
   gorget.castShadow = true;
-  body.add(gorget);
-  addRivetRing(body, 0.272, 0.85, 8, ironMat, -Math.PI * 0.42, Math.PI * 0.42, 0.015);
+  upperBody.add(gorget);
+  addRivetRing(upperBody, 0.272, 0.85, 8, ironMat, -Math.PI * 0.42, Math.PI * 0.42, 0.015);
 
   // Scalloped steel-trimmed bottom hem/fauld around the crimson tunic skirt
   const hemBandGeo = createLoftedMeshGeometry(
@@ -288,8 +292,8 @@ export function createPlayerModel(textures) {
   );
   const hemBand = new THREE.Mesh(hemBandGeo, trimSteelMat);
   hemBand.castShadow = true;
-  body.add(hemBand);
-  addRivetRing(body, 0.325, 0.315, 12, ironMat, 0, Math.PI * 2, 0.016);
+  upperBody.add(hemBand);
+  addRivetRing(upperBody, 0.325, 0.315, 12, ironMat, 0, Math.PI * 2, 0.016);
 
   // Thick leather belt with brass/iron buckle & side pouch
   const beltGeo = createLoftedMeshGeometry(
@@ -300,15 +304,15 @@ export function createPlayerModel(textures) {
     12
   );
   const belt = new THREE.Mesh(beltGeo, leatherMat);
-  body.add(belt);
+  upperBody.add(belt);
 
   const buckleFrame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.105, 0.04), trimSteelMat);
   buckleFrame.position.set(0, 0.545, 0.242);
-  body.add(buckleFrame);
+  upperBody.add(buckleFrame);
 
   const buckleInner = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.052, 0.046), leatherMat);
   buckleInner.position.set(0, 0.545, 0.242);
-  body.add(buckleInner);
+  upperBody.add(buckleInner);
 
   // Hanging leather belt straps (front-left & front-right like figurine)
   for (const side of [-1, 1]) {
@@ -316,14 +320,14 @@ export function createPlayerModel(textures) {
     strap.position.set(side * 0.125, 0.41, 0.245);
     strap.rotation.z = side * 0.12;
     strap.rotation.x = -0.14;
-    body.add(strap);
+    upperBody.add(strap);
   }
 
   // Leather belt pouch on knight's right hip
   const pouch = new THREE.Mesh(new THREE.DodecahedronGeometry(0.078, 1), leatherMat);
   pouch.scale.set(0.85, 1.0, 1.05);
   pouch.position.set(0.30, 0.49, 0.05);
-  body.add(pouch);
+  upperBody.add(pouch);
 
   // Layered riveted gothic pauldrons on both shoulders
   for (const side of [-1, 1]) {
@@ -343,7 +347,7 @@ export function createPlayerModel(textures) {
     rivet.position.set(side * 0.08, 0.06, 0.13);
 
     pauldronGroup.add(topPlate, rimBand, rivet);
-    body.add(pauldronGroup);
+    upperBody.add(pauldronGroup);
   }
 
   // --- Chibi-Gothic Greathelm (half-scale, seated snugly on gorget) ---
@@ -423,7 +427,7 @@ export function createPlayerModel(textures) {
     head.add(r);
   }
 
-  body.add(head);
+  upperBody.add(head);
 
   // --- Tattered crimson cloak draped cleanly behind torso back ---
   const cloakPivot = new THREE.Group();
@@ -467,13 +471,13 @@ export function createPlayerModel(textures) {
   const cloakMesh = new THREE.Mesh(cloakGeo, cloakMat);
   cloakMesh.castShadow = true;
   cloakPivot.add(cloakMesh);
-  body.add(cloakPivot);
+  upperBody.add(cloakPivot);
 
   // --- Hip-mounted gothic iron lantern on knight's left belt ---
   const lanternHook = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 6), ironMat);
   lanternHook.rotation.z = Math.PI / 2;
   lanternHook.position.set(-0.29, 0.54, 0.08);
-  body.add(lanternHook);
+  upperBody.add(lanternHook);
 
   const lanternPivot = new THREE.Group();
   lanternPivot.position.set(-0.35, 0.53, 0.11);
@@ -517,17 +521,17 @@ export function createPlayerModel(textures) {
   lanternFlame.position.y = -0.16;
   lanternPivot.add(lanternFlame);
 
-  body.add(lanternPivot);
+  upperBody.add(lanternPivot);
 
   // --- Dynamic connected arms anchored to the fixed shoulder sockets ---
   const rightArmPivot = createDynamicArm(new THREE.Vector3(0.285, 0.82, 0.02), armorMat, trimSteelMat, leatherMat);
   const leftArmPivot = createDynamicArm(new THREE.Vector3(-0.285, 0.82, 0.02), armorMat, trimSteelMat, leatherMat);
-  body.add(rightArmPivot, leftArmPivot);
+  upperBody.add(rightArmPivot, leftArmPivot);
 
   // --- Two-handed gothic greatsword pivot in front of compact chest ---
   const swordSwingPivot = new THREE.Group();
   swordSwingPivot.position.set(0, 0.72, 0.18);
-  body.add(swordSwingPivot);
+  upperBody.add(swordSwingPivot);
 
   const sword = new THREE.Group();
   sword.position.set(0, -0.06, 0.25);
@@ -664,6 +668,7 @@ export function createPlayerModel(textures) {
   return {
     root,
     body,
+    upperBody,
     leftLegPivot,
     rightLegPivot,
     leftArmPivot,
