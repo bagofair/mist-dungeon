@@ -13,6 +13,11 @@ const SFX_PATHS = {
   walk: `${BASE}audio/walk.m4a${VERSION_QS}`,
   walkWet: `${BASE}audio/walk_wet.m4a${VERSION_QS}`,
   clashShield: `${BASE}audio/clash_shield.m4a${VERSION_QS}`,
+  chestOpen: `${BASE}audio/chest_open.m4a${VERSION_QS}`,
+  menuUiOpen: `${BASE}audio/menu_ui_open.m4a${VERSION_QS}`,
+  startGame: `${BASE}audio/start_game.m4a${VERSION_QS}`,
+  playerDead: `${BASE}audio/player_dead.m4a${VERSION_QS}`,
+  theme: `${BASE}audio/theme.m4a${VERSION_QS}`,
 };
 
 export function getAudioAssetCount() {
@@ -27,6 +32,10 @@ export class GothicAudio {
     this.buffers = {};
     this._rawPromises = {};
     this._decoding = false;
+    this._themeDesired = false;
+    this._themeVolume = 0.35;
+    this._themeSource = null;
+    this._themeGain = null;
     this._preloadRaw();
   }
 
@@ -62,6 +71,9 @@ export class GothicAudio {
         this.ctx.decodeAudioData(arr.slice(0))
           .then((decoded) => {
             this.buffers[key] = decoded;
+            if (key === 'theme' && this._themeDesired && !this._themeSource && !this.muted) {
+              this._startThemeLoop();
+            }
           })
           .catch(() => {});
       });
@@ -79,10 +91,21 @@ export class GothicAudio {
       this.ctx.resume().catch(() => {});
     }
     this._decodeAll();
+    if (this._themeDesired && !this._themeSource && this.buffers.theme) {
+      this._startThemeLoop();
+    }
   }
 
   toggleMute() {
     this.muted = !this.muted;
+    if (this.muted) {
+      this._stopThemeNode(0.05);
+    } else {
+      this.unlock();
+      if (this._themeDesired && !this._themeSource && this.buffers.theme) {
+        this._startThemeLoop();
+      }
+    }
     return this.muted;
   }
 
@@ -436,6 +459,8 @@ export class GothicAudio {
 
   playChestOpen() {
     if (this.muted || !this.ctx) return;
+    if (this._playBuffer('chestOpen', 0.7)) return;
+
     const now = this.ctx.currentTime;
 
     // Wooden latch creak
@@ -472,6 +497,75 @@ export class GothicAudio {
       osc.start(t);
       osc.stop(t + 0.45);
     });
+  }
+
+  playMenuOpen() {
+    if (this.muted || !this.ctx) return;
+    this._playBuffer('menuUiOpen', 0.55);
+  }
+
+  playStartGame() {
+    if (this.muted || !this.ctx) return;
+    this._playBuffer('startGame', 0.75);
+  }
+
+  playPlayerDead() {
+    if (this.muted || !this.ctx) return;
+    this._playBuffer('playerDead', 0.75);
+  }
+
+  playTheme(volume = 0.35) {
+    this._themeVolume = volume;
+    this._themeDesired = true;
+    if (this.muted || !this.ctx) return;
+    if (!this._themeSource && this.buffers.theme) {
+      this._startThemeLoop();
+    }
+  }
+
+  stopTheme(fadeSeconds = 0.45) {
+    this._themeDesired = false;
+    this._stopThemeNode(fadeSeconds);
+  }
+
+  _startThemeLoop() {
+    if (this.muted || !this.ctx || !this.buffers.theme || this._themeSource) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.buffers.theme;
+    src.loop = true;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(this._themeVolume, now + 0.6);
+
+    src.connect(gain).connect(this.ctx.destination);
+    src.start(now);
+
+    this._themeSource = src;
+    this._themeGain = gain;
+  }
+
+  _stopThemeNode(fadeSeconds = 0.3) {
+    const src = this._themeSource;
+    const gain = this._themeGain;
+    this._themeSource = null;
+    this._themeGain = null;
+    if (!src || !this.ctx) return;
+
+    try {
+      const now = this.ctx.currentTime;
+      if (gain && fadeSeconds > 0) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + fadeSeconds);
+        src.stop(now + fadeSeconds + 0.03);
+      } else {
+        src.stop(now);
+      }
+    } catch {
+      // Ignore if already stopped
+    }
   }
 
   playPotionDrink() {

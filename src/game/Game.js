@@ -268,6 +268,8 @@ export class Game {
 
     if (!this.dom.titleScreen) {
       this._startGameFlow(resumed);
+    } else {
+      this.audio.playTheme();
     }
   }
 
@@ -455,6 +457,7 @@ export class Game {
     }
     if (this.menu.openStatusMenu(this.player, this.controls)) {
       this.statusMenuOpen = true;
+      this.audio.playMenuOpen();
     }
   }
 
@@ -513,6 +516,7 @@ export class Game {
 
       this.dom.introFade?.classList.add('fade-out');
       window.setTimeout(() => {
+        this.audio.playMenuOpen();
         this.menu.openDiaryMenu(this.diaryEntries, this.controls, () => this._resumeAfterDiary());
       }, 650);
     };
@@ -1160,6 +1164,8 @@ export class Game {
     this.statusMenuOpen = false;
     this.menu.hideAllOverlays();
     this._clearDeathSequence();
+    this.audio.playPlayerDead();
+    this.audio.playTheme();
 
     const screen = this.dom.deathScreen;
     if (!screen) {
@@ -1223,6 +1229,7 @@ export class Game {
   }
 
   reviveAtBonfire() {
+    this.audio.stopTheme();
     const isFirstRevive = !this.seenFirstRevive;
     this.hasDiedOnce = true;
     this.seenFirstRevive = true;
@@ -1393,6 +1400,10 @@ export class Game {
   }
 
   _bindHudButtons() {
+    this.dom.titleScreen?.addEventListener('pointerdown', () => {
+      this.audio.unlock();
+    });
+
     this.dom.theEndScreen?.addEventListener('pointerdown', () => {
       this.audio.unlock();
       this._returnToTitleFromEnd();
@@ -1400,11 +1411,15 @@ export class Game {
 
     this.dom.btnContinue?.addEventListener('click', () => {
       this.audio.unlock();
+      this.audio.stopTheme();
+      this.audio.playStartGame();
       this._startGameFlow(true);
     });
 
     this.dom.btnNewGame?.addEventListener('click', () => {
       this.audio.unlock();
+      this.audio.stopTheme();
+      this.audio.playStartGame();
       this.hasDiedOnce = false;
       this.seenIntro = false;
       this.seenFirstClear = false;
@@ -1457,6 +1472,7 @@ export class Game {
 
     this.dom.btnDiary?.addEventListener('click', () => {
       this.audio.unlock();
+      this.audio.playMenuOpen();
       this.menu.openDiaryMenu(this.diaryEntries, this.controls, () => this._resumeAfterDiary());
     });
 
