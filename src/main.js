@@ -99,7 +99,7 @@ document.addEventListener('visibilitychange', () => {
 
 const game = new Game(dom);
 game.init().catch((err) => {
-  console.error('Failed to initialize Mist Dungeon:', err);
+  console.error("Failed to initialize Cursed Trail: Wylom's Domain:", err);
   const sub = dom.loadingOverlay.querySelector('.loading-sub');
   if (sub) sub.textContent = 'Failed to load dungeon assets. Check console.';
 });
