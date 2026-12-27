@@ -67,6 +67,8 @@ export class ForestWorld {
     this._obstaclesDirty = true;
     this._puddlesCache = [];
     this._puddlesDirty = true;
+    this._bushesCache = [];
+    this._bushesDirty = true;
     this.fogBaseColor = new THREE.Color(PLAYER.lanternFogBaseColor);
     this.fogDarkColor = new THREE.Color(PLAYER.lanternFogDarkColor);
     this.fogColor = this.fogBaseColor.clone();
@@ -275,15 +277,15 @@ export class ForestWorld {
     ];
 
     this.ravenBodyMat = new THREE.MeshStandardMaterial({
-      color: 0x161a20,
-      roughness: 0.46,
-      metalness: 0.24,
+      color: 0x262d38,
+      roughness: 0.42,
+      metalness: 0.28,
       flatShading: true,
     });
 
     this.ravenBeakMat = new THREE.MeshStandardMaterial({
-      color: 0x383c42,
-      roughness: 0.55,
+      color: 0x737b86,
+      roughness: 0.5,
       metalness: 0.2,
       flatShading: true,
     });
@@ -318,16 +320,17 @@ export class ForestWorld {
     this.petalGeo = new THREE.DodecahedronGeometry(0.068, 0);
 
     // Shared raven geometries
-    this.ravenBodyGeo = new THREE.ConeGeometry(0.11, 0.34, 5);
+    this.ravenBodyGeo = new THREE.ConeGeometry(0.125, 0.38, 5);
     this.ravenBodyGeo.rotateX(Math.PI * 0.42);
-    this.ravenHeadGeo = new THREE.DodecahedronGeometry(0.072, 0);
-    this.ravenBeakGeo = new THREE.ConeGeometry(0.024, 0.11, 4);
+    this.ravenHeadGeo = new THREE.DodecahedronGeometry(0.082, 0);
+    this.ravenBeakGeo = new THREE.ConeGeometry(0.028, 0.13, 4);
     this.ravenBeakGeo.rotateX(Math.PI * 0.5);
-    this.ravenTailGeo = new THREE.BoxGeometry(0.11, 0.02, 0.18);
-    this.ravenWingGeo = new THREE.BoxGeometry(0.28, 0.022, 0.14);
-    this.ravenWingGeo.translate(0.14, 0, 0);
-    this.ravenWingRightGeo = new THREE.BoxGeometry(0.28, 0.022, 0.14);
-    this.ravenWingRightGeo.translate(-0.14, 0, 0);
+    this.ravenTailGeo = new THREE.BoxGeometry(0.12, 0.022, 0.2);
+    this.ravenWingGeo = new THREE.BoxGeometry(0.32, 0.024, 0.16);
+    this.ravenWingGeo.translate(0.16, 0, 0);
+    this.ravenWingRightGeo = new THREE.BoxGeometry(0.32, 0.024, 0.16);
+    this.ravenWingRightGeo.translate(-0.16, 0, 0);
+    this.ravenLegGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.16, 4);
   }
 
   _initLighting() {
@@ -571,17 +574,17 @@ export class ForestWorld {
   _buildBush(rng, x, z, chunkGroup) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
-    const scale = 0.78 + rng() * 0.52;
+    const scale = 1.25 + rng() * 0.45;
     group.scale.setScalar(scale);
 
-    const lobeCount = 3 + Math.floor(rng() * 3);
+    const lobeCount = 4 + Math.floor(rng() * 3);
     for (let i = 0; i < lobeCount; i++) {
       const lobe = new THREE.Mesh(this.bushLobeGeo, this.bushMat);
       const angle = (i / lobeCount) * Math.PI * 2 + rng() * 0.5;
-      const dist = i === 0 ? 0 : 0.24 + rng() * 0.18;
-      const ls = i === 0 ? 1.05 : 0.65 + rng() * 0.38;
-      lobe.scale.set(ls * (0.9 + rng() * 0.25), ls * (0.68 + rng() * 0.25), ls);
-      lobe.position.set(Math.cos(angle) * dist, ls * 0.22, Math.sin(angle) * dist);
+      const dist = i === 0 ? 0 : 0.25 + rng() * 0.16;
+      const ls = i === 0 ? 1.12 : 0.8 + rng() * 0.32;
+      lobe.scale.set(ls * (0.94 + rng() * 0.2), ls * (0.72 + rng() * 0.22), ls);
+      lobe.position.set(Math.cos(angle) * dist, ls * 0.24, Math.sin(angle) * dist);
       lobe.rotation.set(rng() * 0.5, rng() * Math.PI * 2, rng() * 0.5);
       lobe.castShadow = true;
       lobe.receiveShadow = true;
@@ -589,7 +592,15 @@ export class ForestWorld {
     }
 
     chunkGroup.add(group);
-    return group;
+    return {
+      x,
+      z,
+      radius: 0.56 * scale,
+      baseScale: scale,
+      group,
+      rustle: 0,
+      phase: rng() * Math.PI * 2,
+    };
   }
 
   _buildFlowerTuft(rng, x, z, chunkGroup) {
@@ -624,7 +635,10 @@ export class ForestWorld {
 
   _buildRaven(rng, x, z, chunkGroup) {
     const root = new THREE.Group();
-    root.position.set(x, 0.14, z);
+    const scale = 1.5 + rng() * 0.25;
+    const baseY = 0.24 * scale;
+    root.position.set(x, baseY, z);
+    root.scale.setScalar(scale);
     const baseYaw = rng() * Math.PI * 2;
     root.rotation.y = baseYaw;
 
@@ -633,23 +647,30 @@ export class ForestWorld {
     root.add(body);
 
     const tail = new THREE.Mesh(this.ravenTailGeo, this.ravenBodyMat);
-    tail.position.set(0, -0.02, -0.18);
+    tail.position.set(0, -0.02, -0.2);
     tail.rotation.x = 0.2;
     root.add(tail);
 
+    // Legs so the perched raven stands clearly above the forest floor
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(this.ravenLegGeo, this.ravenBeakMat);
+      leg.position.set(side * 0.045, -0.14, 0.01);
+      root.add(leg);
+    }
+
     const headPivot = new THREE.Group();
-    headPivot.position.set(0, 0.09, 0.14);
+    headPivot.position.set(0, 0.11, 0.16);
     const head = new THREE.Mesh(this.ravenHeadGeo, this.ravenBodyMat);
     head.castShadow = true;
     headPivot.add(head);
 
     const beak = new THREE.Mesh(this.ravenBeakGeo, this.ravenBeakMat);
-    beak.position.set(0, -0.01, 0.095);
+    beak.position.set(0, -0.01, 0.11);
     headPivot.add(beak);
     root.add(headPivot);
 
     const leftWingPivot = new THREE.Group();
-    leftWingPivot.position.set(0.06, 0.04, 0.02);
+    leftWingPivot.position.set(0.07, 0.045, 0.02);
     const leftWing = new THREE.Mesh(this.ravenWingGeo, this.ravenBodyMat);
     leftWing.castShadow = true;
     leftWingPivot.add(leftWing);
@@ -657,7 +678,7 @@ export class ForestWorld {
     root.add(leftWingPivot);
 
     const rightWingPivot = new THREE.Group();
-    rightWingPivot.position.set(-0.06, 0.04, 0.02);
+    rightWingPivot.position.set(-0.07, 0.045, 0.02);
     const rightWing = new THREE.Mesh(this.ravenWingRightGeo, this.ravenBodyMat);
     rightWing.castShadow = true;
     rightWingPivot.add(rightWing);
@@ -672,7 +693,8 @@ export class ForestWorld {
       leftWingPivot,
       rightWingPivot,
       x,
-      y: 0.14,
+      y: baseY,
+      baseY,
       z,
       baseYaw,
       phase: rng() * Math.PI * 2,
@@ -735,6 +757,7 @@ export class ForestWorld {
     const puddles = [];
     const clearZones = [];
     const decorProps = [];
+    const bushes = [];
     const ravens = [];
     const canPlaceObstacle = (x, z, r) => {
       // Never block the winding corridor
@@ -886,8 +909,9 @@ export class ForestWorld {
         const z = zMin + 0.8 + rng() * (C - 1.6);
         const inPuddle = puddles.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.4);
         if (inPuddle) continue;
-        const bushGroup = this._buildBush(rng, x, z, chunkGroup);
-        decorProps.push({ x, z, radius: 0.6, group: bushGroup });
+        const bush = this._buildBush(rng, x, z, chunkGroup);
+        bushes.push(bush);
+        decorProps.push(bush);
       }
 
       // Multiple flower tufts per chunk (2-5, non-blocking wildflower clumps)
@@ -910,6 +934,7 @@ export class ForestWorld {
           const inPuddle = puddles.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.3);
           if (inPuddle) continue;
           ravens.push(this._buildRaven(rng, x, z, chunkGroup));
+          clearZones.push({ x, z, r: 0.55 });
         }
       }
     } else {
@@ -918,8 +943,9 @@ export class ForestWorld {
         const side = i === 0 ? -1 : 1;
         const x = side * (WORLD.halfWidth - 0.75 - rng() * 0.6);
         const z = zMin + 2.0 + rng() * (C - 4.0);
-        const bushGroup = this._buildBush(rng, x, z, chunkGroup);
-        decorProps.push({ x, z, radius: 0.6, group: bushGroup });
+        const bush = this._buildBush(rng, x, z, chunkGroup);
+        bushes.push(bush);
+        decorProps.push(bush);
       }
     }
 
@@ -1036,6 +1062,7 @@ export class ForestWorld {
       obstacles,
       puddles,
       decorProps,
+      bushes,
       ravens,
       treeTransforms,
       treeMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
@@ -1094,7 +1121,10 @@ export class ForestWorld {
       if (chunk.decorProps) {
         for (const prop of chunk.decorProps) {
           if (Math.hypot(prop.x - x, prop.z - z) <= radius + prop.radius) {
-            prop.group.visible = false;
+            if (prop.group.visible) {
+              prop.group.visible = false;
+              this._bushesDirty = true;
+            }
           }
         }
       }
@@ -1323,6 +1353,22 @@ export class ForestWorld {
     return this._puddlesCache;
   }
 
+  getBushes() {
+    if (this._bushesDirty) {
+      this._bushesCache = [];
+      for (const chunk of this.chunks.values()) {
+        if (!chunk.bushes) continue;
+        for (const b of chunk.bushes) {
+          if (b.group.visible) {
+            this._bushesCache.push(b);
+          }
+        }
+      }
+      this._bushesDirty = false;
+    }
+    return this._bushesCache;
+  }
+
   setExtraLights(lights) {
     const posArr = this.grassUniforms.uExtraLights.value;
     const colArr = this.grassUniforms.uExtraLightColors.value;
@@ -1352,6 +1398,7 @@ export class ForestWorld {
         this.chunks.set(idx, this._buildChunk(idx));
         this._obstaclesDirty = true;
         this._puddlesDirty = true;
+        this._bushesDirty = true;
       }
     }
 
@@ -1361,6 +1408,7 @@ export class ForestWorld {
         this.chunks.delete(idx);
         this._obstaclesDirty = true;
         this._puddlesDirty = true;
+        this._bushesDirty = true;
       }
     }
 
@@ -1454,6 +1502,20 @@ export class ForestWorld {
 
     // Update ravens: idle head bob while perched, startle & fly away when player approaches
     for (const chunk of this.chunks.values()) {
+      if (chunk.bushes && chunk.bushes.length > 0) {
+        for (const b of chunk.bushes) {
+          if (b.rustle > 0.001) {
+            b.rustle = Math.max(0, b.rustle - dt * 2.6);
+            const shake = Math.sin(time * 28 + b.phase) * 0.1 * b.rustle;
+            b.group.rotation.z = shake;
+            b.group.rotation.x = Math.cos(time * 24 + b.phase) * 0.07 * b.rustle;
+          } else if (b.group.rotation.z !== 0 || b.group.rotation.x !== 0) {
+            b.group.rotation.z = 0;
+            b.group.rotation.x = 0;
+          }
+        }
+      }
+
       if (!chunk.ravens || chunk.ravens.length === 0) continue;
       for (const r of chunk.ravens) {
         if (r.state === 'gone') continue;
@@ -1462,7 +1524,7 @@ export class ForestWorld {
           const peck = Math.max(0, Math.sin(time * 2.3 + r.phase));
           r.headPivot.rotation.x = peck * 0.42;
           r.headPivot.rotation.y = Math.sin(time * 1.1 + r.phase * 1.7) * 0.35;
-          r.root.position.y = 0.14 + Math.max(0, Math.sin(time * 4.5 + r.phase)) * 0.015;
+          r.root.position.y = r.baseY + Math.max(0, Math.sin(time * 4.5 + r.phase)) * 0.022;
 
           if (playerPos) {
             const dist = Math.hypot(playerPos.x - r.x, playerPos.z - r.z);

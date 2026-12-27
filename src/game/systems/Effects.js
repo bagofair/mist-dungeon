@@ -5,6 +5,7 @@ import * as THREE from 'three';
 const BLOOD_COLORS = [0x4a0809, 0x380607, 0x590b0c, 0x2b0405];
 const BLOOD_DECAL_COLORS = [0x2e0506, 0x220405, 0x380708];
 const SPARK_COLORS = [0xfff6d1, 0xffd27a, 0xffa838, 0xff7b24];
+const LEAF_COLORS = [0x3d592e, 0x4b6b37, 0x2e4522, 0x597340, 0x62703d];
 const MAX_BLOOD_DECALS = 70;
 
 function createBloodSplatTexture(variant = 0) {
@@ -101,6 +102,7 @@ export class Effects {
     this.ghosts = [];
     this.ripples = [];
     this.phantomSlashes = [];
+    this.leaves = [];
 
     this.boxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.bloodDropGeo = new THREE.SphereGeometry(0.048, 6, 5);
@@ -114,6 +116,21 @@ export class Effects {
     this.phantomBladeGeo.translate(0, 0, 1.05);
     this.phantomArcGeo = new THREE.RingGeometry(1.15, 2.05, 18, 1, -1.15, 2.3);
     this.phantomArcGeo.rotateX(-Math.PI / 2);
+    this.leafGeo = new THREE.BufferGeometry();
+    this.leafGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(
+        new Float32Array([
+          0, 0, 0.095,
+          0.052, 0, 0,
+          0, 0, -0.095,
+          -0.052, 0, 0,
+        ]),
+        3
+      )
+    );
+    this.leafGeo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.leafGeo.computeVertexNormals();
 
     this.bloodTextures = [
       createBloodSplatTexture(0),
@@ -656,6 +673,86 @@ export class Effects {
       const s = r.startScale + (r.endScale - r.startScale) * eased;
       r.mesh.scale.setScalar(s);
       r.mat.opacity = r.peakOpacity * (1 - t) * (1 - t);
+    }
+
+    // Fluttering bush leaves that drift, tumble, and settle softly
+    for (let i = this.leaves.length - 1; i >= 0; i--) {
+      const lf = this.leaves[i];
+      lf.life += dt;
+      if (lf.life >= lf.maxLife) {
+        this.scene.remove(lf.mesh);
+        lf.mat.dispose();
+        this.leaves.splice(i, 1);
+        continue;
+      }
+
+      const t = lf.life / lf.maxLife;
+      lf.vy -= 3.6 * dt;
+      lf.vy = Math.max(-1.15, lf.vy);
+      const drag = Math.max(0.84, 1 - 2.4 * dt);
+      lf.vx *= drag;
+      lf.vz *= drag;
+
+      const flutter = Math.sin(lf.life * lf.flutterFreq + lf.phase) * lf.flutterAmp;
+      lf.mesh.position.x += (lf.vx + flutter) * dt;
+      lf.mesh.position.y = Math.max(0.04, lf.mesh.position.y + lf.vy * dt);
+      lf.mesh.position.z += (lf.vz + Math.cos(lf.life * lf.flutterFreq * 0.8 + lf.phase) * lf.flutterAmp * 0.6) * dt;
+
+      lf.mesh.rotation.x += lf.rx * dt;
+      lf.mesh.rotation.y += lf.ry * dt;
+      lf.mesh.rotation.z += lf.rz * dt;
+
+      lf.mat.opacity = t > 0.65 ? 0.92 * (1 - (t - 0.65) / 0.35) : 0.92;
+    }
+  }
+
+  spawnLeaves(x, y, z, options = {}) {
+    const count = options.count ?? 6;
+    const speed = options.speed ?? 2.3;
+    const spreadY = options.spreadY ?? 1.8;
+    const dirX = options.dirX ?? 0;
+    const dirZ = options.dirZ ?? 0;
+
+    for (let i = 0; i < count; i++) {
+      const color = LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)];
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(this.leafGeo, mat);
+      const scale = 0.85 + Math.random() * 0.85;
+      mesh.scale.set(scale, scale, scale * (0.9 + Math.random() * 0.35));
+      mesh.position.set(
+        x + (Math.random() - 0.5) * 0.65,
+        y + Math.random() * 0.35,
+        z + (Math.random() - 0.5) * 0.65
+      );
+      mesh.rotation.set(
+        Math.random() * Math.PI,
+        Math.random() * Math.PI * 2,
+        Math.random() * Math.PI
+      );
+
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.4 + Math.random() * 0.8) * speed;
+      this.scene.add(mesh);
+      this.leaves.push({
+        mesh,
+        mat,
+        vx: Math.cos(angle) * spd + dirX * 0.32,
+        vy: 1.05 + Math.random() * spreadY,
+        vz: Math.sin(angle) * spd + dirZ * 0.32,
+        rx: (Math.random() - 0.5) * 9,
+        ry: (Math.random() - 0.5) * 8,
+        rz: (Math.random() - 0.5) * 9,
+        flutterFreq: 7 + Math.random() * 6,
+        flutterAmp: 0.45 + Math.random() * 0.55,
+        phase: Math.random() * Math.PI * 2,
+        life: 0,
+        maxLife: 0.65 + Math.random() * 0.45,
+      });
     }
   }
 }

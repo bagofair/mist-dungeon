@@ -80,6 +80,7 @@ export class Game {
     this.controls = null;
     this.textures = null;
     this._puddleState = new Map();
+    this._bushState = new Map();
     this.immersiveMode = false;
     this._enemyHpBars = new Map();
     this._hpProjVec = new THREE.Vector3();
@@ -1088,6 +1089,7 @@ export class Game {
       this.levelDirector.clearAll();
       this._clearArrows();
       this._puddleState.clear();
+      this._bushState.clear();
 
       // Move player to the start of a fresh area while keeping stats, boons, gear, and lantern timer
       this.player.x = 0;
@@ -1461,6 +1463,7 @@ export class Game {
     this.rainLevelsRemaining = 0;
     this.world.setRaining(false);
     this._puddleState.clear();
+    this._bushState.clear();
     this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
     this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
     this.world.reset(Date.now() & 0xffffffff);
@@ -2012,6 +2015,7 @@ export class Game {
     this._updateDeadBodies(rawDt);
     this._updateLanternRefills(rawDt);
     this._updatePuddleRipples(rawDt);
+    this._updateBushLeaves(rawDt);
     this._updateFootsteps(rawDt, moveVec);
 
     this.effects.update(rawDt);
@@ -2273,6 +2277,55 @@ export class Game {
         state.inPuddle = true;
       } else {
         state.inPuddle = false;
+      }
+    }
+  }
+
+  _updateBushLeaves(dt) {
+    const bushes = this.world.getBushes();
+    if (bushes.length === 0) return;
+
+    const entities = [this.player, ...this.enemies];
+    for (const entity of entities) {
+      if (!entity.alive) continue;
+      let state = this._bushState.get(entity.id);
+      if (!state) {
+        state = { inBush: false, cooldown: 0 };
+        this._bushState.set(entity.id, state);
+      }
+
+      if (state.cooldown > 0) {
+        state.cooldown = Math.max(0, state.cooldown - dt);
+      }
+
+      let steppedBush = null;
+      for (const b of bushes) {
+        if (Math.hypot(entity.x - b.x, entity.z - b.z) <= b.radius + entity.radius * 0.45) {
+          steppedBush = b;
+          break;
+        }
+      }
+
+      if (steppedBush) {
+        const speed = Math.hypot(entity.vx, entity.vz);
+        const isPlayer = entity === this.player;
+        const dashing = isPlayer && this.player.isDashing();
+        const justEntered = !state.inBush;
+
+        if (justEntered || (speed > 0.35 && state.cooldown <= 0)) {
+          steppedBush.rustle = Math.max(steppedBush.rustle, dashing ? 1.0 : 0.72);
+          this.effects.spawnLeaves(entity.x, 0.48, entity.z, {
+            count: dashing ? 10 : justEntered ? 7 : 5,
+            speed: dashing ? 3.2 : 2.1,
+            spreadY: dashing ? 2.2 : 1.65,
+            dirX: entity.vx,
+            dirZ: entity.vz,
+          });
+          state.cooldown = dashing ? 0.12 : 0.32;
+        }
+        state.inBush = true;
+      } else {
+        state.inBush = false;
       }
     }
   }

@@ -87,6 +87,88 @@ export class LanternPost {
     this.group.add(brace);
     this._track(braceGeo);
 
+    // Weathered wooden crossroads signs pointing left (-X) and right (+X)
+    const signWoodMat = new THREE.MeshStandardMaterial({
+      map: textures.woodIron,
+      color: 0x86613e,
+      roughness: 0.88,
+      metalness: 0.06,
+      flatShading: true,
+    });
+    const signTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x2b211a,
+      roughness: 0.9,
+      metalness: 0.1,
+      flatShading: true,
+    });
+    this._disposables.push(signWoodMat, signTrimMat);
+
+    const createSignBoard = (dir) => {
+      // Pointed arrow-shaped plank extending from x=0 toward dir * 0.96 (strictly CCW winding)
+      const shape = new THREE.Shape();
+      const len = 0.72;
+      const tip = 0.96;
+      const halfH = 0.125;
+      if (dir > 0) {
+        shape.moveTo(-0.08, -halfH);
+        shape.lineTo(len, -halfH);
+        shape.lineTo(tip, 0);
+        shape.lineTo(len, halfH);
+        shape.lineTo(-0.08, halfH);
+      } else {
+        shape.moveTo(0.08, -halfH);
+        shape.lineTo(0.08, halfH);
+        shape.lineTo(-len, halfH);
+        shape.lineTo(-tip, 0);
+        shape.lineTo(-len, -halfH);
+      }
+      shape.closePath();
+
+      const boardGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.045,
+        bevelEnabled: false,
+      });
+      boardGeo.translate(0, 0, -0.0225);
+      this._track(boardGeo);
+
+      const signGroup = new THREE.Group();
+      const board = new THREE.Mesh(boardGeo, signWoodMat);
+      board.castShadow = true;
+      board.receiveShadow = true;
+      signGroup.add(board);
+
+      // Subtle dark carved lines on front & top face for readability from overhead camera
+      const etchGeo = new THREE.BoxGeometry(0.46, 0.028, 0.052);
+      this._track(etchGeo);
+      const etch1 = new THREE.Mesh(etchGeo, signTrimMat);
+      etch1.position.set(dir * 0.38, 0.032, 0);
+      signGroup.add(etch1);
+
+      const etch2 = new THREE.Mesh(etchGeo, signTrimMat);
+      etch2.scale.set(0.7, 1, 1);
+      etch2.position.set(dir * 0.33, -0.036, 0);
+      signGroup.add(etch2);
+
+      // Iron nail bolts anchoring plank to the post
+      const nailGeo = new THREE.BoxGeometry(0.04, 0.04, 0.065);
+      this._track(nailGeo);
+      const nail = new THREE.Mesh(nailGeo, ironMat);
+      nail.position.set(0, 0, 0.01);
+      signGroup.add(nail);
+
+      return signGroup;
+    };
+
+    const leftSign = createSignBoard(-1);
+    leftSign.position.set(-0.04, 1.82, 0.075);
+    leftSign.rotation.set(-0.12, 0.14, 0.06);
+    this.group.add(leftSign);
+
+    const rightSign = createSignBoard(1);
+    rightSign.position.set(0.04, 1.5, 0.075);
+    rightSign.rotation.set(-0.12, -0.14, -0.05);
+    this.group.add(rightSign);
+
     // Hanging lantern swaying gently
     this.lanternPivot = new THREE.Group();
     this.lanternPivot.position.set(0, 2.54, 0.56);
