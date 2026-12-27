@@ -629,15 +629,16 @@ export class Player extends Entity {
     this.model.rightArmPivot.rotation.z += (Math.PI / 2 - this.model.rightArmPivot.rotation.z) * k;
     this.model.rightArmPivot.scale.y += (0.48 - this.model.rightArmPivot.scale.y) * k;
 
-    // Drop sword flat beside the body rather than floating between both hands
+    // Drop sword flat on the ground cleanly beside the fallen body (no helmet/chest overlap)
     this.model.swordSwingPivot.rotation.x *= damp;
-    this.model.swordSwingPivot.rotation.y += (1.15 - this.model.swordSwingPivot.rotation.y) * k;
+    this.model.swordSwingPivot.rotation.y *= damp;
     this.model.swordSwingPivot.rotation.z *= damp;
-    this.model.sword.position.x += (0.18 - this.model.sword.position.x) * k;
-    this.model.sword.position.y += (-0.25 - this.model.sword.position.y) * k;
-    this.model.sword.position.z += (0.04 - this.model.sword.position.z) * k;
+    this.model.sword.position.x += (0.86 - this.model.sword.position.x) * k;
+    this.model.sword.position.y += (-0.08 - this.model.sword.position.y) * k;
+    this.model.sword.position.z += (-0.36 - this.model.sword.position.z) * k;
     this.model.sword.rotation.x *= damp;
-    this.model.sword.rotation.z += (0.25 - this.model.sword.rotation.z) * k;
+    this.model.sword.rotation.y *= damp;
+    this.model.sword.rotation.z += (-0.22 - this.model.sword.rotation.z) * k;
 
     // Shift & stretch shadow under the fallen torso/head/arms (toward -Z)
     this.model.shadowDisc.position.z += (-0.62 - this.model.shadowDisc.position.z) * k;
