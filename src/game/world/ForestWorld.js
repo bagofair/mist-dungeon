@@ -236,29 +236,6 @@ export class ForestWorld {
       polygonOffsetUnits: -2,
     });
 
-    this.dirtPathMat = new THREE.MeshStandardMaterial({
-      map: this.textures.forestFloor,
-      color: 0x6f573f,
-      roughness: 0.98,
-      metalness: 0.01,
-      transparent: true,
-      opacity: 0.92,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-
-    this.stonePathMat = new THREE.MeshStandardMaterial({
-      map: this.textures.mossyRock,
-      color: 0x868c84,
-      roughness: 0.92,
-      metalness: 0.06,
-      flatShading: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-
     this.rubbleMat = new THREE.MeshStandardMaterial({
       map: this.textures.mossyRock,
       color: 0x7a807d,
@@ -277,24 +254,24 @@ export class ForestWorld {
 
     this.bushMat = new THREE.MeshStandardMaterial({
       map: this.textures.pineFoliage,
-      color: 0x768c64,
-      roughness: 0.92,
-      metalness: 0.02,
-      flatShading: true,
+      color: 0x647a54,
+      roughness: 0.94,
+      metalness: 0.01,
+      flatShading: false,
     });
 
     this.flowerStemMat = new THREE.MeshStandardMaterial({
-      color: 0x2f4d26,
-      roughness: 0.92,
+      color: 0x22381c,
+      roughness: 0.94,
       metalness: 0.02,
       flatShading: true,
     });
 
     this.flowerPetalMats = [
-      new THREE.MeshStandardMaterial({ color: 0xcbd4cf, roughness: 0.8, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x9c86b8, roughness: 0.8, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0xc4a568, roughness: 0.8, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x7c9bc4, roughness: 0.8, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x5c6862, roughness: 0.92, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x4d3f5e, roughness: 0.92, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x6e5b38, roughness: 0.92, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x3d516b, roughness: 0.92, flatShading: true }),
     ];
 
     this.ravenBodyMat = new THREE.MeshStandardMaterial({
@@ -327,7 +304,6 @@ export class ForestWorld {
     this.rockGeo = new THREE.DodecahedronGeometry(0.55, 0);
 
     // Shared variety prop geometries
-    this.stoneSlabGeo = new THREE.BoxGeometry(1, 0.09, 1);
     this.rubbleBlockGeo = new THREE.BoxGeometry(0.62, 0.34, 0.42);
     this.rubblePillarGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.95, 6);
     this.rubbleChunkGeo = new THREE.DodecahedronGeometry(0.2, 0);
@@ -336,7 +312,7 @@ export class ForestWorld {
     this.stakeTipGeo = new THREE.ConeGeometry(0.04, 0.26, 5);
     this.stakeTipGeo.translate(0, 1.24, 0);
     this.crossBarGeo = new THREE.BoxGeometry(1.0, 0.075, 0.075);
-    this.bushLobeGeo = new THREE.DodecahedronGeometry(0.38, 0);
+    this.bushLobeGeo = new THREE.SphereGeometry(0.38, 12, 9);
     this.stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.28, 4);
     this.stemGeo.translate(0, 0.14, 0);
     this.petalGeo = new THREE.DodecahedronGeometry(0.068, 0);
@@ -496,78 +472,6 @@ export class ForestWorld {
     }
     uv.needsUpdate = true;
     return geo;
-  }
-
-  _buildDirtPath(rng, zMin, zMax, chunkGroup, disposables, clearZones) {
-    const segCount = 5 + Math.floor(rng() * 3);
-    const startX = (rng() - 0.5) * 2 * (WORLD.halfWidth - 2.2);
-    const driftX = (rng() - 0.5) * 4.4;
-    const pathLen = (zMax - zMin) * (0.65 + rng() * 0.25);
-    const startZ = zMax - (zMax - zMin - pathLen) * 0.5;
-    const phase = rng() * Math.PI * 2;
-
-    for (let i = 0; i < segCount; i++) {
-      const t = segCount > 1 ? i / (segCount - 1) : 0.5;
-      const x = startX + driftX * t + Math.sin(t * Math.PI * 2 + phase) * 0.7;
-      const z = startZ - pathLen * t;
-      const r = 0.95 + rng() * 0.55;
-      const geo = new THREE.CircleGeometry(1, 10);
-      const pos = geo.attributes.position;
-      for (let v = 1; v < pos.count; v++) {
-        const wobble = 0.78 + rng() * 0.42;
-        pos.setX(v, pos.getX(v) * r * (0.95 + rng() * 0.25) * wobble);
-        pos.setY(v, pos.getY(v) * r * (1.05 + rng() * 0.45));
-      }
-      geo.rotateX(-Math.PI / 2);
-      const mesh = new THREE.Mesh(geo, this.dirtPathMat);
-      mesh.position.set(x, 0.016 + i * 0.0005, z);
-      mesh.rotation.y = rng() * Math.PI * 2;
-      mesh.receiveShadow = true;
-      chunkGroup.add(mesh);
-      disposables.push(geo);
-      clearZones.push({ x, z, r: r * 0.92 });
-    }
-  }
-
-  _buildRuinedStonePath(rng, zMin, zMax, chunkGroup, clearZones) {
-    const stoneCount = 7 + Math.floor(rng() * 5);
-    const startX = (rng() - 0.5) * 2 * (WORLD.halfWidth - 2.3);
-    const driftX = (rng() - 0.5) * 3.8;
-    const pathLen = (zMax - zMin) * (0.68 + rng() * 0.24);
-    const startZ = zMax - (zMax - zMin - pathLen) * 0.5;
-    const phase = rng() * Math.PI * 2;
-
-    for (let i = 0; i < stoneCount; i++) {
-      // Occasional missing flagstone for a weathered ruined look
-      if (i > 0 && i < stoneCount - 1 && rng() < 0.2) continue;
-
-      const t = stoneCount > 1 ? i / (stoneCount - 1) : 0.5;
-      const x = startX + driftX * t + Math.sin(t * Math.PI * 1.8 + phase) * 0.55 + (rng() - 0.5) * 0.28;
-      const z = startZ - pathLen * t + (rng() - 0.5) * 0.18;
-      const w = 0.65 + rng() * 0.58;
-      const d = 0.55 + rng() * 0.48;
-      const h = 0.65 + rng() * 0.55;
-
-      const slab = new THREE.Mesh(this.stoneSlabGeo, this.stonePathMat);
-      slab.scale.set(w, h, d);
-      slab.position.set(x, 0.022 * h, z);
-      slab.rotation.set((rng() - 0.5) * 0.07, rng() * Math.PI * 2, (rng() - 0.5) * 0.07);
-      slab.receiveShadow = true;
-      slab.castShadow = true;
-      chunkGroup.add(slab);
-      clearZones.push({ x, z, r: Math.max(w, d) * 0.58 });
-
-      // Occasional cracked smaller edge shard
-      if (rng() < 0.45) {
-        const shard = new THREE.Mesh(this.rubbleChunkGeo, this.stonePathMat);
-        shard.scale.set(0.75 + rng() * 0.5, 0.28, 0.75 + rng() * 0.5);
-        const sa = rng() * Math.PI * 2;
-        shard.position.set(x + Math.cos(sa) * 0.55, 0.025, z + Math.sin(sa) * 0.55);
-        shard.rotation.y = rng() * Math.PI * 2;
-        shard.receiveShadow = true;
-        chunkGroup.add(shard);
-      }
-    }
   }
 
   _buildWallRubble(rng, x, z, chunkGroup) {
@@ -840,16 +744,6 @@ export class ForestWorld {
     };
 
     if (idx >= 1) {
-      // Random dirt path (~48% chance per chunk)
-      if (rng() < 0.48) {
-        this._buildDirtPath(rng, zMin, zMax, chunkGroup, disposables, clearZones);
-      }
-
-      // Random ruined stone path (~36% chance per chunk)
-      if (rng() < 0.36) {
-        this._buildRuinedStonePath(rng, zMin, zMax, chunkGroup, clearZones);
-      }
-
       // More trees inside the trail (2-3 attempts per chunk), guaranteed non-blocking
       const trailTreeTarget = 2 + (rng() < 0.55 ? 1 : 0);
       for (let attempt = 0; attempt < trailTreeTarget * 4 && placedLocal.length < trailTreeTarget; attempt++) {
