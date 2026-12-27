@@ -661,6 +661,7 @@ export function createGoblinModel(textures, options = {}) {
 
   return {
     root,
+    shadowDisc,
     body,
     leftLegPivot,
     rightLegPivot,

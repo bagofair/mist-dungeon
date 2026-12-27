@@ -126,8 +126,12 @@ export class Goblin extends Entity {
 
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
+    this.model.leftLegPivot.rotation.set(0, 0, 0);
+    this.model.rightLegPivot.rotation.set(0, 0, 0);
     this.model.leftArmPivot.rotation.set(0, 0, 0);
     this.model.weaponPivot.rotation.set(0, 0, 0);
+    this.model.shadowDisc.position.set(0, 0.02, 0);
+    this.model.shadowDisc.scale.set(1, 1, 1);
     this.model.eyeMat.color.setHex(isCrimson ? 0xff4524 : isArcher ? 0xd9ff42 : 0xffa62b);
     this.model.hpFill.scale.x = 1;
     this.model.hpBarGroup.visible = false;
@@ -740,10 +744,30 @@ export class Goblin extends Entity {
   }
 
   _animateDeath(dt) {
-    this.model.body.rotation.z = 0;
-    this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * Math.min(1, 8 * dt);
-    this.model.body.position.y += (0.18 - this.model.body.position.y) * Math.min(1, 8 * dt);
-    this.model.weaponPivot.rotation.x += (1.5 - this.model.weaponPivot.rotation.x) * Math.min(1, 6 * dt);
+    const k = Math.min(1, 8 * dt);
+    const damp = Math.exp(-9 * dt);
+    this.model.body.rotation.z *= damp;
+    this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * k;
+    this.model.body.position.y += (0.20 - this.model.body.position.y) * k;
+
+    // Straighten both legs flat on the ground so neither stays raised
+    this.model.leftLegPivot.rotation.x *= damp;
+    this.model.rightLegPivot.rotation.x *= damp;
+
+    // Lay left arm flat beside torso
+    this.model.leftArmPivot.rotation.x *= damp;
+    this.model.leftArmPivot.rotation.z += (-0.28 - this.model.leftArmPivot.rotation.z) * k;
+
+    // Drop right weapon arm outward to the side so sword/bow falls flat onto the ground
+    this.model.weaponPivot.rotation.x *= damp;
+    this.model.weaponPivot.rotation.y += (1.42 - this.model.weaponPivot.rotation.y) * Math.min(1, 6 * dt);
+    this.model.weaponPivot.rotation.z *= damp;
+
+    // Slide & elongate shadow under the fallen torso/head (which lie toward -Z)
+    this.model.shadowDisc.position.z += (-0.56 - this.model.shadowDisc.position.z) * k;
+    this.model.shadowDisc.scale.x += (1.15 - this.model.shadowDisc.scale.x) * k;
+    this.model.shadowDisc.scale.y += (1.75 - this.model.shadowDisc.scale.y) * k;
+
     this.model.eyeMat.color.setHex(0x2b241c);
   }
 }

@@ -102,10 +102,20 @@ export class Player extends Entity {
     this.model.arcMat.opacity = 0;
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
+    this.model.upperBody.position.set(0, 0, 0);
     this.model.upperBody.rotation.set(0, 0, 0);
+    this.model.leftLegPivot.rotation.set(0, 0, 0);
+    this.model.rightLegPivot.rotation.set(0, 0, 0);
+    this.model.leftPauldron.position.y = 0.855;
+    this.model.rightPauldron.position.y = 0.855;
+    this.model.leftPauldron.rotation.set(0, 0, 0.34);
+    this.model.rightPauldron.rotation.set(0, 0, -0.34);
     this.model.lanternPivot.rotation.set(0, 0, 0);
     this.model.swordSwingPivot.rotation.set(0, 0.24 * this.restSide, 0);
+    this.model.sword.position.set(0, -0.06, 0.25);
     this.model.sword.rotation.set(0.24, 0, -0.1 * this.restSide);
+    this.model.shadowDisc.position.set(0, 0.02, 0);
+    this.model.shadowDisc.scale.set(1, 1, 1);
     this.model.syncArms();
     this.syncTransform();
   }
@@ -586,9 +596,54 @@ export class Player extends Entity {
   }
 
   _animateDeath(dt) {
-    this.model.body.rotation.x += (-1.38 - this.model.body.rotation.x) * Math.min(1, 7 * dt);
-    this.model.body.position.y += (-0.28 - this.model.body.position.y) * Math.min(1, 7 * dt);
-    this.model.upperBody.rotation.y *= Math.exp(-8 * dt);
+    const k = Math.min(1, 7 * dt);
+    const damp = Math.exp(-8 * dt);
+
+    // Fall flat on back
+    this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * k;
+    this.model.body.position.y += (0.24 - this.model.body.position.y) * k;
+    this.model.upperBody.position.y *= damp;
+    this.model.upperBody.rotation.x *= damp;
+    this.model.upperBody.rotation.y *= damp;
+
+    // Straighten both legs flat on the ground
+    this.model.leftLegPivot.rotation.x *= damp;
+    this.model.rightLegPivot.rotation.x *= damp;
+
+    // Settle pauldrons flat
+    this.model.leftPauldron.position.y += (0.855 - this.model.leftPauldron.position.y) * k;
+    this.model.rightPauldron.position.y += (0.855 - this.model.rightPauldron.position.y) * k;
+    this.model.leftPauldron.rotation.x *= damp;
+    this.model.rightPauldron.rotation.x *= damp;
+    this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * k;
+    this.model.rightPauldron.rotation.z += (-0.34 - this.model.rightPauldron.rotation.z) * k;
+
+    // T-pose arms stretched straight out to the sides (no longer holding sword together)
+    this.model.leftArmPivot.rotation.x *= damp;
+    this.model.leftArmPivot.rotation.y *= damp;
+    this.model.leftArmPivot.rotation.z += (-Math.PI / 2 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftArmPivot.scale.y += (0.48 - this.model.leftArmPivot.scale.y) * k;
+
+    this.model.rightArmPivot.rotation.x *= damp;
+    this.model.rightArmPivot.rotation.y *= damp;
+    this.model.rightArmPivot.rotation.z += (Math.PI / 2 - this.model.rightArmPivot.rotation.z) * k;
+    this.model.rightArmPivot.scale.y += (0.48 - this.model.rightArmPivot.scale.y) * k;
+
+    // Drop sword flat beside the body rather than floating between both hands
+    this.model.swordSwingPivot.rotation.x *= damp;
+    this.model.swordSwingPivot.rotation.y += (1.15 - this.model.swordSwingPivot.rotation.y) * k;
+    this.model.swordSwingPivot.rotation.z *= damp;
+    this.model.sword.position.x += (0.18 - this.model.sword.position.x) * k;
+    this.model.sword.position.y += (-0.25 - this.model.sword.position.y) * k;
+    this.model.sword.position.z += (0.04 - this.model.sword.position.z) * k;
+    this.model.sword.rotation.x *= damp;
+    this.model.sword.rotation.z += (0.25 - this.model.sword.rotation.z) * k;
+
+    // Shift & stretch shadow under the fallen torso/head/arms (toward -Z)
+    this.model.shadowDisc.position.z += (-0.62 - this.model.shadowDisc.position.z) * k;
+    this.model.shadowDisc.scale.x += (1.35 - this.model.shadowDisc.scale.x) * k;
+    this.model.shadowDisc.scale.y += (1.95 - this.model.shadowDisc.scale.y) * k;
+
     this.model.arcMat.opacity = 0;
     this.model.rangeRingMat.opacity = 0;
   }

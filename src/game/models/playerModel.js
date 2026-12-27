@@ -671,6 +671,7 @@ export function createPlayerModel(textures) {
 
   return {
     root,
+    shadowDisc,
     body,
     upperBody,
     leftLegPivot,
@@ -678,6 +679,7 @@ export function createPlayerModel(textures) {
     leftPauldron,
     rightPauldron,
     leftArmPivot,
+    rightArmPivot,
     cloakPivot,
     lanternPivot,
     lanternCoreMat,
