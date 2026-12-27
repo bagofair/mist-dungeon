@@ -190,6 +190,7 @@ export class Game {
     this.seenThirdBonfire = prefs.seenThirdBonfire;
     this.seenThirdBonfireAfterRest = prefs.seenThirdBonfireAfterRest;
     this.seenFirstRevive = prefs.seenFirstRevive;
+    this.seenFirstFork = prefs.seenFirstFork;
     this.immersiveMode = Boolean(prefs.immersiveMode);
     this.effects.immersiveMode = this.immersiveMode;
     if (this.dom.chkImmersive) {
@@ -270,6 +271,7 @@ export class Game {
       seenThirdBonfire: this.seenThirdBonfire,
       seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
       seenFirstRevive: this.seenFirstRevive,
+      seenFirstFork: this.seenFirstFork,
     });
   }
 
@@ -292,6 +294,7 @@ export class Game {
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
       seenFirstRevive: this.seenFirstRevive,
+      seenFirstFork: this.seenFirstFork,
       bonfireCheckpoint: this.bonfireCheckpoint,
     });
   }
@@ -360,6 +363,7 @@ export class Game {
     this.seenIntro = this.seenIntro || Boolean(saved.seenIntro);
     this.seenFirstClear = this.seenFirstClear || Boolean(saved.seenFirstClear);
     this.seenFirstRevive = this.seenFirstRevive || Boolean(saved.seenFirstRevive);
+    this.seenFirstFork = this.seenFirstFork || Boolean(saved.seenFirstFork);
     if (saved.bonfireCheckpoint && typeof saved.bonfireCheckpoint === 'object') {
       this.bonfireCheckpoint = saved.bonfireCheckpoint;
     }
@@ -944,7 +948,14 @@ export class Game {
       }
     } else if (this.levelState === 'fork' && this.levelDirector.activeFork) {
       const fork = this.levelDirector.activeFork;
-      if (!fork.triggered && this.player.z <= fork.triggerZ) {
+      if (!this.seenFirstFork && !fork.dialoguePlayed && this.player.z <= fork.zStart + 9.5) {
+        fork.dialoguePlayed = true;
+        this.seenFirstFork = true;
+        this._savePrefs();
+        this._saveProgress();
+        this.controls.setEnabled(false);
+        this.dialogue.play('firstFork', () => this.controls.setEnabled(true));
+      } else if (!fork.triggered && this.player.z <= fork.triggerZ) {
         fork.triggered = true;
         const chosen = this.player.x < 0 ? fork.leftOutcome : fork.rightOutcome;
         this._transitionForkDestination(chosen);
@@ -1301,6 +1312,7 @@ export class Game {
       this.seenThirdBonfire = false;
       this.seenThirdBonfireAfterRest = false;
       this.seenFirstRevive = false;
+      this.seenFirstFork = false;
       this._savePrefs();
       this.resetRun({ silentToast: true });
       this.controls.setEnabled(false);

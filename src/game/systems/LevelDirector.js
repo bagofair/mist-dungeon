@@ -203,6 +203,8 @@ export class LevelDirector {
       return g;
     });
 
+    this.maybeSpawnChest(level, playerZ, campZ - 3.5, FORK.campChestChance);
+
     return { outcome: 'camp', enemyCount, campFire };
   }
 

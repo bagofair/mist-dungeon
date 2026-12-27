@@ -568,6 +568,7 @@ export const FORK = {
   laneCenterX: 4.5, // Left lane at -4.5, right lane at +4.5 (widened halfWidth = 8.4)
   campMinEnemies: 5,
   campMaxEnemies: 6,
+  campChestChance: 0.8, // 80% chance to spawn a chest when taking the goblin camp path
 };
 
 export const WEATHER = {

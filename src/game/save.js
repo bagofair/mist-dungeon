@@ -56,6 +56,7 @@ export function loadPrefs() {
         seenThirdBonfire: false,
         seenThirdBonfireAfterRest: false,
         seenFirstRevive: false,
+        seenFirstFork: false,
       };
     }
     const parsed = JSON.parse(raw);
@@ -71,6 +72,7 @@ export function loadPrefs() {
       seenThirdBonfire: Boolean(parsed?.seenThirdBonfire),
       seenThirdBonfireAfterRest: Boolean(parsed?.seenThirdBonfireAfterRest),
       seenFirstRevive: Boolean(parsed?.seenFirstRevive),
+      seenFirstFork: Boolean(parsed?.seenFirstFork),
     };
   } catch {
     return {
@@ -85,6 +87,7 @@ export function loadPrefs() {
       seenThirdBonfire: false,
       seenThirdBonfireAfterRest: false,
       seenFirstRevive: false,
+      seenFirstFork: false,
     };
   }
 }

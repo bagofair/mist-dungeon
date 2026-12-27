@@ -82,4 +82,10 @@ export const DIALOGUES = {
     '...that voice is bringing me back here',
     'what is happening here?',
   ],
+
+  // Plays once when encountering a forked road for the first time
+  firstFork: [
+    'huh... a forked road?',
+    'Does it matter whichever i choose?',
+  ],
 };
