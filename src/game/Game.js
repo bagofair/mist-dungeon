@@ -51,6 +51,7 @@ export class Game {
     this.seenIntro = false;
     this.hasDiedOnce = false;
     this._deathFocusActive = false;
+    this._deathOrbitAngle = 0;
     this._deathBlackout = 0;
     this._deathBlackoutTarget = 0;
     this._deathTimer = null;
@@ -1176,6 +1177,10 @@ export class Game {
     // Both 1st and regular deaths slowly fade the world to black while keeping the player model visible & focused
     this._deathBlackoutTarget = 1;
     this._deathFocusActive = true;
+    this._deathOrbitAngle = Math.atan2(
+      this.camPos.x - this.player.x,
+      this.camPos.z - this.player.z
+    );
     this._syncPlayerOnlyLayer();
 
     this.dom.btnRevive?.classList.add('hidden');
@@ -1351,38 +1356,51 @@ export class Game {
       return;
     }
 
-    const goTitle = () => {
+    const showTitleThenReset = () => {
       this.dom.theEndScreen?.classList.add('hidden');
       this.dom.btnContinue?.classList.add('hidden');
       this.dom.titleScreen?.classList.remove('dismissed');
       this.controls.setEnabled(false);
-      this.dom.introFade?.classList.add('fade-out');
+
+      window.setTimeout(() => {
+        this.resetRun({ silentToast: true });
+        this.controls.setEnabled(false);
+        this.dom.introFade?.classList.add('fade-out');
+      }, 1450);
     };
 
     if (this.dom.introFade) {
       this.dom.introFade.classList.remove('fade-out');
-      window.setTimeout(goTitle, 460);
+      window.setTimeout(showTitleThenReset, 460);
     } else {
-      goTitle();
+      showTitleThenReset();
     }
   }
 
   _returnToTitleFromDeath() {
     this.audio.stopTheme();
-    const goTitle = () => {
-      this.resetRun({ silentToast: true });
+
+    const showTitleThenReset = () => {
+      this.dom.deathScreen?.classList.add('hidden');
+      this.dom.btnRevive?.classList.add('hidden');
+      this.dom.deathChoices?.classList.add('hidden');
       this.dom.btnContinue?.classList.add('hidden');
       this.dom.titleScreen?.classList.remove('dismissed');
       this.controls.setEnabled(false);
-      this.dom.introFade?.classList.add('fade-out');
       this.audio.playTheme();
+
+      window.setTimeout(() => {
+        this.resetRun({ silentToast: true });
+        this.controls.setEnabled(false);
+        this.dom.introFade?.classList.add('fade-out');
+      }, 1450);
     };
 
     if (this.dom.introFade) {
       this.dom.introFade.classList.remove('fade-out');
-      window.setTimeout(goTitle, 460);
+      window.setTimeout(showTitleThenReset, 460);
     } else {
-      goTitle();
+      showTitleThenReset();
     }
   }
 
@@ -1583,13 +1601,15 @@ export class Game {
     let lerpRate = CAMERA.followLerp;
 
     if (this._deathFocusActive) {
+      this._deathOrbitAngle += dt * 0.32;
+      const orbitRadius = CAMERA.offsetZ * 0.56;
       targetX = this.player.x;
-      targetZ = this.player.z - 0.95;
-      desiredPosX = this.player.x;
-      desiredPosY = CAMERA.offsetY * 0.56;
-      desiredPosZ = this.player.z + CAMERA.offsetZ * 0.58;
-      lookAtY = 0.28;
-      lerpRate = 3.2;
+      targetZ = this.player.z;
+      desiredPosX = this.player.x + Math.sin(this._deathOrbitAngle) * orbitRadius;
+      desiredPosY = CAMERA.offsetY * 0.52;
+      desiredPosZ = this.player.z + Math.cos(this._deathOrbitAngle) * orbitRadius;
+      lookAtY = 0.35;
+      lerpRate = 1.15;
     } else {
       const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
       const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
