@@ -276,6 +276,18 @@ export class ForestWorld {
       new THREE.MeshStandardMaterial({ color: 0x3d516b, roughness: 0.92, flatShading: true }),
     ];
 
+    this.mushroomStemMat = new THREE.MeshStandardMaterial({
+      color: 0x7c7465,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
+
+    this.mushroomCapMats = [
+      new THREE.MeshStandardMaterial({ color: 0x6b2f2a, roughness: 0.88, metalness: 0.03 }),
+      new THREE.MeshStandardMaterial({ color: 0x5e4532, roughness: 0.9, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ color: 0x6e624d, roughness: 0.9, metalness: 0.02 }),
+    ];
+
     this.ravenBodyMat = new THREE.MeshStandardMaterial({
       color: 0x262d38,
       roughness: 0.42,
@@ -318,6 +330,9 @@ export class ForestWorld {
     this.stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.28, 4);
     this.stemGeo.translate(0, 0.14, 0);
     this.petalGeo = new THREE.DodecahedronGeometry(0.068, 0);
+    this.mushroomStemGeo = new THREE.CylinderGeometry(0.025, 0.038, 0.18, 6);
+    this.mushroomStemGeo.translate(0, 0.09, 0);
+    this.mushroomCapGeo = new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
 
     // Shared raven geometries
     this.ravenBodyGeo = new THREE.ConeGeometry(0.125, 0.38, 5);
@@ -633,6 +648,46 @@ export class ForestWorld {
     return group;
   }
 
+  _buildMushroomCluster(rng, x, z, chunkGroup) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const capMat = this.mushroomCapMats[Math.floor(rng() * this.mushroomCapMats.length)];
+    const count = 3 + Math.floor(rng() * 3);
+
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + rng() * 0.7;
+      const dist = i === 0 ? 0 : 0.1 + rng() * 0.18;
+      const mx = Math.cos(angle) * dist;
+      const mz = Math.sin(angle) * dist;
+      const s = i === 0 ? 1.1 + rng() * 0.3 : 0.65 + rng() * 0.45;
+
+      const mush = new THREE.Group();
+      mush.position.set(mx, 0, mz);
+      mush.rotation.set(
+        Math.sin(angle) * (0.08 + rng() * 0.14),
+        rng() * Math.PI * 2,
+        -Math.cos(angle) * (0.08 + rng() * 0.14)
+      );
+
+      const stem = new THREE.Mesh(this.mushroomStemGeo, this.mushroomStemMat);
+      stem.scale.set(s * 0.9, s, s * 0.9);
+      stem.castShadow = true;
+      mush.add(stem);
+
+      const cap = new THREE.Mesh(this.mushroomCapGeo, capMat);
+      cap.position.y = 0.165 * s;
+      cap.scale.set(s * (1.0 + rng() * 0.25), s * (0.72 + rng() * 0.22), s * (1.0 + rng() * 0.25));
+      cap.castShadow = true;
+      cap.receiveShadow = true;
+      mush.add(cap);
+
+      group.add(mush);
+    }
+
+    chunkGroup.add(group);
+    return group;
+  }
+
   _buildRaven(rng, x, z, chunkGroup) {
     const root = new THREE.Group();
     const scale = 1.5 + rng() * 0.25;
@@ -669,20 +724,23 @@ export class ForestWorld {
     headPivot.add(beak);
     root.add(headPivot);
 
+    // Fold wings tightly against the flanks while perched; unfold cleanly when taking flight
     const leftWingPivot = new THREE.Group();
-    leftWingPivot.position.set(0.07, 0.045, 0.02);
+    leftWingPivot.position.set(0.068, 0.045, 0.02);
+    leftWingPivot.rotation.order = 'YZX';
+    leftWingPivot.rotation.set(1.25, 1.38, -0.18);
     const leftWing = new THREE.Mesh(this.ravenWingGeo, this.ravenBodyMat);
     leftWing.castShadow = true;
     leftWingPivot.add(leftWing);
-    leftWingPivot.rotation.z = -0.35;
     root.add(leftWingPivot);
 
     const rightWingPivot = new THREE.Group();
-    rightWingPivot.position.set(-0.07, 0.045, 0.02);
+    rightWingPivot.position.set(-0.068, 0.045, 0.02);
+    rightWingPivot.rotation.order = 'YZX';
+    rightWingPivot.rotation.set(1.25, -1.38, 0.18);
     const rightWing = new THREE.Mesh(this.ravenWingRightGeo, this.ravenBodyMat);
     rightWing.castShadow = true;
     rightWingPivot.add(rightWing);
-    rightWingPivot.rotation.z = 0.35;
     root.add(rightWingPivot);
 
     chunkGroup.add(root);
@@ -1555,9 +1613,11 @@ export class ForestWorld {
           r.vy += 1.4 * dt;
           r.root.position.set(r.x, r.y, r.z);
 
+          const openT = Math.min(1, r.flightTime / 0.16);
+          const fold = 1 - openT;
           const flap = Math.sin(time * 24 + r.phase);
-          r.leftWingPivot.rotation.z = 0.15 + flap * 0.78;
-          r.rightWingPivot.rotation.z = -0.15 - flap * 0.78;
+          r.leftWingPivot.rotation.set(1.25 * fold, 1.38 * fold, -0.18 * fold + (0.15 + flap * 0.78) * openT);
+          r.rightWingPivot.rotation.set(1.25 * fold, -1.38 * fold, 0.18 * fold + (-0.15 - flap * 0.78) * openT);
           r.headPivot.rotation.x = 0;
           r.headPivot.rotation.y = 0;
 
