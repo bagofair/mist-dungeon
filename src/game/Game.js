@@ -52,6 +52,7 @@ export class Game {
     this.hasDiedOnce = false;
     this._deathFocusActive = false;
     this._deathOrbitAngle = 0;
+    this._deathBodyPos = new THREE.Vector3();
     this._deathBlackout = 0;
     this._deathBlackoutTarget = 0;
     this._deathTimer = null;
@@ -1603,12 +1604,14 @@ export class Game {
     if (this._deathFocusActive) {
       this._deathOrbitAngle += dt * 0.32;
       const orbitRadius = CAMERA.offsetZ * 0.56;
-      targetX = this.player.x;
-      targetZ = this.player.z;
-      desiredPosX = this.player.x + Math.sin(this._deathOrbitAngle) * orbitRadius;
+      this.player.model.root.updateMatrixWorld(true);
+      this.player.model.upperBody.getWorldPosition(this._deathBodyPos);
+      targetX = this._deathBodyPos.x;
+      targetZ = this._deathBodyPos.z;
+      desiredPosX = targetX + Math.sin(this._deathOrbitAngle) * orbitRadius;
       desiredPosY = CAMERA.offsetY * 0.52;
-      desiredPosZ = this.player.z + Math.cos(this._deathOrbitAngle) * orbitRadius;
-      lookAtY = 0.35;
+      desiredPosZ = targetZ + Math.cos(this._deathOrbitAngle) * orbitRadius;
+      lookAtY = this._deathBodyPos.y;
       lerpRate = 1.15;
     } else {
       const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
