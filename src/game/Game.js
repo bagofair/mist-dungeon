@@ -53,6 +53,7 @@ export class Game {
     this._deathFocusActive = false;
     this._deathOrbitAngle = 0;
     this._deathOrbitRadius = 0;
+    this._deathLookAtY = 0.5;
     this._deathBodyPos = new THREE.Vector3();
     this._deathBlackout = 0;
     this._deathBlackoutTarget = 0;
@@ -1187,6 +1188,7 @@ export class Game {
       this.camPos.x - this.camTarget.x,
       this.camPos.z - this.camTarget.z
     );
+    this._deathLookAtY = 0.5;
     this._syncPlayerOnlyLayer();
 
     this.dom.btnRevive?.classList.add('hidden');
@@ -1607,21 +1609,22 @@ export class Game {
     let lerpRate = CAMERA.followLerp;
 
     if (this._deathFocusActive) {
-      this._deathOrbitAngle += dt * 0.35;
+      this._deathOrbitAngle += dt * 0.12;
       const targetRadius = CAMERA.offsetZ * 0.56;
-      this._deathOrbitRadius += (targetRadius - this._deathOrbitRadius) * Math.min(1, 1.5 * dt);
+      this._deathOrbitRadius += (targetRadius - this._deathOrbitRadius) * Math.min(1, 1.2 * dt);
 
       this.player.model.root.updateMatrixWorld(true);
       this.player.model.upperBody.getWorldPosition(this._deathBodyPos);
 
-      const focusAlpha = Math.min(1, 2.4 * dt);
+      const focusAlpha = Math.min(1, 3.8 * dt);
       this.camTarget.x += (this._deathBodyPos.x - this.camTarget.x) * focusAlpha;
       this.camTarget.z += (this._deathBodyPos.z - this.camTarget.z) * focusAlpha;
+      this._deathLookAtY += (this._deathBodyPos.y - this._deathLookAtY) * focusAlpha;
 
       this.camPos.x = this.camTarget.x + Math.sin(this._deathOrbitAngle) * this._deathOrbitRadius;
-      this.camPos.y += (CAMERA.offsetY * 0.52 - this.camPos.y) * Math.min(1, 1.5 * dt);
+      this.camPos.y += (CAMERA.offsetY * 0.52 - this.camPos.y) * Math.min(1, 1.2 * dt);
       this.camPos.z = this.camTarget.z + Math.cos(this._deathOrbitAngle) * this._deathOrbitRadius;
-      lookAtY = this._deathBodyPos.y;
+      lookAtY = this._deathLookAtY;
     } else {
       const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
       const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
