@@ -256,18 +256,18 @@ export class Game {
     this.clock.start();
     this._loop();
 
-    if (resumed) {
+    const hasBonfireSave = resumed && Boolean(this.bonfireCheckpoint || this.fireCount > 0);
+    if (hasBonfireSave) {
       this.dom.btnContinue?.classList.remove('hidden');
       if (this.dom.continueDesc) {
-        this.dom.continueDesc.textContent =
-          this.fireCount > 0 ? `${formatOrdinal(this.fireCount)} fire` : 'Level 1';
+        this.dom.continueDesc.textContent = `${formatOrdinal(this.fireCount || 1)} fire`;
       }
     } else {
       this.dom.btnContinue?.classList.add('hidden');
     }
 
     if (!this.dom.titleScreen) {
-      this._startGameFlow(resumed);
+      this._startGameFlow(hasBonfireSave);
     } else {
       this.audio.playTheme();
     }
@@ -1182,7 +1182,18 @@ export class Game {
     this.dom.deathChoices?.classList.add('hidden');
     screen.classList.remove('hidden');
 
-    if (!this.hasDiedOnce) {
+    const hasReachedBonfire = Boolean(this.bonfireCheckpoint || this.fireCount > 0);
+
+    if (!hasReachedBonfire) {
+      this._deathTimer = window.setTimeout(() => {
+        this._deathTimer = null;
+        if (this.dom.btnRevive) {
+          this.dom.btnRevive.textContent = 'Title Screen';
+          this.dom.btnRevive.dataset.mode = 'title';
+          this.dom.btnRevive.classList.remove('hidden');
+        }
+      }, 900);
+    } else if (!this.hasDiedOnce) {
       // Wait for "Consumed by the Mist" title animation, then invite tap to dismiss text and play dialogue
       this._deathTimer = window.setTimeout(() => {
         this._deathTimer = null;
@@ -1223,7 +1234,11 @@ export class Game {
     } else {
       this._deathTimer = window.setTimeout(() => {
         this._deathTimer = null;
-        this.dom.btnRevive?.classList.remove('hidden');
+        if (this.dom.btnRevive) {
+          this.dom.btnRevive.textContent = 'Revive';
+          this.dom.btnRevive.dataset.mode = 'revive';
+          this.dom.btnRevive.classList.remove('hidden');
+        }
       }, 900);
     }
   }
@@ -1352,6 +1367,25 @@ export class Game {
     }
   }
 
+  _returnToTitleFromDeath() {
+    this.audio.stopTheme();
+    const goTitle = () => {
+      this.resetRun({ silentToast: true });
+      this.dom.btnContinue?.classList.add('hidden');
+      this.dom.titleScreen?.classList.remove('dismissed');
+      this.controls.setEnabled(false);
+      this.dom.introFade?.classList.add('fade-out');
+      this.audio.playTheme();
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(goTitle, 460);
+    } else {
+      goTitle();
+    }
+  }
+
   resetRun({ silentToast = false } = {}) {
     this.dialogue.cancel();
     this._clearDeathSequence();
@@ -1457,7 +1491,11 @@ export class Game {
 
     this.dom.btnRevive?.addEventListener('click', () => {
       this.audio.unlock();
-      this.reviveAtBonfire();
+      if (this.dom.btnRevive.dataset.mode === 'title') {
+        this._returnToTitleFromDeath();
+      } else {
+        this.reviveAtBonfire();
+      }
     });
 
     this.dom.btnDeathRevive?.addEventListener('click', () => {

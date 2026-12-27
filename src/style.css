@@ -352,9 +352,9 @@ body {
   left: 50%;
   bottom: 29%;
   transform: translateX(-50%);
-  width: calc(100% - 36px);
-  max-width: 340px;
-  padding: 13px 18px 10px;
+  width: calc(100% - 28px);
+  max-width: 360px;
+  padding: 16px 20px 12px;
   background: linear-gradient(180deg, rgba(16, 13, 12, 0.9) 0%, rgba(10, 9, 8, 0.84) 100%);
   border-top: 1px solid rgba(184, 150, 93, 0.52);
   border-bottom: 1px solid rgba(184, 150, 93, 0.52);
@@ -381,9 +381,9 @@ body {
   bottom: auto;
   transform: translate(-50%, -100%);
   width: max-content;
-  min-width: 112px;
-  max-width: min(268px, calc(100% - 24px));
-  padding: 9px 14px 7px;
+  min-width: 148px;
+  max-width: min(312px, calc(100% - 20px));
+  padding: 12px 17px 10px;
   background: linear-gradient(180deg, rgba(20, 16, 14, 0.94) 0%, rgba(11, 9, 8, 0.91) 100%);
   border: 1px solid rgba(184, 150, 93, 0.58);
   border-radius: 10px;
@@ -451,15 +451,15 @@ body {
 .dialogue-text {
   font-family: var(--font-serif);
   font-style: italic;
-  font-size: 17px;
-  line-height: 1.35;
+  font-size: 19px;
+  line-height: 1.4;
   color: var(--bone);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }
 
 .dialogue-box.is-bubble .dialogue-text {
-  font-size: 15.5px;
-  line-height: 1.28;
+  font-size: 17.5px;
+  line-height: 1.35;
   word-wrap: break-word;
 }
 
@@ -473,20 +473,20 @@ body {
 
 .dialogue-next {
   display: block;
-  margin-top: 6px;
+  margin-top: 7px;
   font-family: var(--font-display);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--brass);
-  opacity: 0.82;
+  opacity: 0.85;
 }
 
 .dialogue-box.is-bubble .dialogue-next {
-  margin-top: 4px;
-  font-size: 8px;
+  margin-top: 5px;
+  font-size: 9px;
   letter-spacing: 0.14em;
-  opacity: 0.68;
+  opacity: 0.72;
 }
 
 .dialogue-box.voice-ethereal .dialogue-next {
