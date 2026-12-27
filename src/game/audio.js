@@ -31,6 +31,7 @@ export class GothicAudio {
     this.muted = false;
     this.buffers = {};
     this._rawPromises = {};
+    this._decodePromises = {};
     this._decoding = false;
     this._themeDesired = false;
     this._themeVolume = 0.35;
@@ -65,18 +66,21 @@ export class GothicAudio {
     this._decoding = true;
     for (const [key, promise] of Object.entries(this._rawPromises)) {
       if (this.buffers[key]) continue;
-      promise.then((arr) => {
-        if (!arr || !this.ctx || this.buffers[key]) return;
-        // Slice a copy in case decodeAudioData detaches the buffer
-        this.ctx.decodeAudioData(arr.slice(0))
-          .then((decoded) => {
-            this.buffers[key] = decoded;
-            if (key === 'theme' && this._themeDesired && !this._themeSource && !this.muted) {
-              this._startThemeLoop();
-            }
-          })
-          .catch(() => {});
-      });
+      this._decodePromises[key] = promise
+        .then((arr) => {
+          if (!arr || !this.ctx || this.buffers[key]) return this.buffers[key] || null;
+          // Slice a copy in case decodeAudioData detaches the buffer
+          return this.ctx.decodeAudioData(arr.slice(0))
+            .then((decoded) => {
+              this.buffers[key] = decoded;
+              if (key === 'theme' && this._themeDesired && !this._themeSource && !this.muted) {
+                this._startThemeLoop();
+              }
+              return decoded;
+            })
+            .catch(() => null);
+        })
+        .catch(() => null);
     }
   }
 
@@ -109,21 +113,49 @@ export class GothicAudio {
     return this.muted;
   }
 
-  _playBuffer(key, volume = 0.7, playbackRate = 1.0) {
+  _playBuffer(key, volume = 0.7, playbackRate = 1.0, { waitIfDecoding = false } = {}) {
     if (this.muted || !this.ctx) return false;
+
+    const startBuffer = (buffer) => {
+      if (this.muted || !this.ctx || !buffer) return;
+      const playNow = () => {
+        if (this.muted || !this.ctx) return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = playbackRate;
+
+        const gain = this.ctx.createGain();
+        gain.gain.value = volume;
+
+        src.connect(gain).connect(this.ctx.destination);
+        src.start(this.ctx.currentTime);
+      };
+
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().then(playNow).catch(() => {});
+      } else {
+        playNow();
+      }
+    };
+
     const buffer = this.buffers[key];
-    if (!buffer) return false;
+    if (buffer) {
+      startBuffer(buffer);
+      return true;
+    }
 
-    const src = this.ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.value = playbackRate;
+    if (waitIfDecoding) {
+      this._decodeAll();
+      const pending = this._decodePromises[key];
+      if (pending) {
+        pending.then((decoded) => {
+          if (decoded) startBuffer(decoded);
+        });
+        return true;
+      }
+    }
 
-    const gain = this.ctx.createGain();
-    gain.gain.value = volume;
-
-    src.connect(gain).connect(this.ctx.destination);
-    src.start(this.ctx.currentTime);
-    return true;
+    return false;
   }
 
   _noiseBuffer(duration = 0.25) {
@@ -459,7 +491,7 @@ export class GothicAudio {
 
   playChestOpen() {
     if (this.muted || !this.ctx) return;
-    if (this._playBuffer('chestOpen', 0.7)) return;
+    if (this._playBuffer('chestOpen', 0.7, 1.0, { waitIfDecoding: true })) return;
 
     const now = this.ctx.currentTime;
 
@@ -501,17 +533,17 @@ export class GothicAudio {
 
   playMenuOpen() {
     if (this.muted || !this.ctx) return;
-    this._playBuffer('menuUiOpen', 0.55);
+    this._playBuffer('menuUiOpen', 0.55, 1.0, { waitIfDecoding: true });
   }
 
   playStartGame() {
     if (this.muted || !this.ctx) return;
-    this._playBuffer('startGame', 0.75);
+    this._playBuffer('startGame', 0.75, 1.0, { waitIfDecoding: true });
   }
 
   playPlayerDead() {
     if (this.muted || !this.ctx) return;
-    this._playBuffer('playerDead', 0.75);
+    this._playBuffer('playerDead', 0.75, 1.0, { waitIfDecoding: true });
   }
 
   playTheme(volume = 0.35) {
@@ -530,20 +562,29 @@ export class GothicAudio {
 
   _startThemeLoop() {
     if (this.muted || !this.ctx || !this.buffers.theme || this._themeSource) return;
-    const now = this.ctx.currentTime;
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.buffers.theme;
-    src.loop = true;
+    const startNow = () => {
+      if (this.muted || !this.ctx || !this._themeDesired || !this.buffers.theme || this._themeSource) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.theme;
+      src.loop = true;
 
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(this._themeVolume, now + 0.6);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(this._themeVolume, now + 0.6);
 
-    src.connect(gain).connect(this.ctx.destination);
-    src.start(now);
+      src.connect(gain).connect(this.ctx.destination);
+      src.start(now);
 
-    this._themeSource = src;
-    this._themeGain = gain;
+      this._themeSource = src;
+      this._themeGain = gain;
+    };
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(startNow).catch(() => {});
+    } else {
+      startNow();
+    }
   }
 
   _stopThemeNode(fadeSeconds = 0.3) {

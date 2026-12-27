@@ -1258,6 +1258,7 @@ export class Game {
 
   reviveAtBonfire() {
     this.audio.stopTheme();
+    this.audio.playStartGame();
     const isFirstRevive = !this.seenFirstRevive;
     this.hasDiedOnce = true;
     this.seenFirstRevive = true;
