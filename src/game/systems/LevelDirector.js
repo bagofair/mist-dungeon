@@ -3,6 +3,7 @@ import { Bonfire } from '../world/Bonfire.js';
 import { CampBonfire } from '../world/CampBonfire.js';
 import { Chest } from '../world/Chest.js';
 import { DeadBody } from '../world/DeadBody.js';
+import { LanternPost } from '../world/LanternPost.js';
 import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
 
@@ -19,6 +20,7 @@ export class LevelDirector {
     this.campBonfires = [];
     this.chests = [];
     this.deadBodies = [];
+    this.lanternPosts = [];
     this.forkDividers = [];
     this.activeFork = null;
     this.activeBonfire = null;
@@ -146,6 +148,11 @@ export class LevelDirector {
     this.scene.add(divider.group);
     this.forkDividers.push(divider);
 
+    // Lantern post standing right in the middle of the fork road entrance
+    const lanternPost = new LanternPost(this.textures, 0, zStart + 0.9);
+    this.scene.add(lanternPost.group);
+    this.lanternPosts.push(lanternPost);
+
     // Ensure no lingering enemies appear inside the fork lanes
     for (const g of this.goblinPool) {
       g.alive = false;
@@ -158,6 +165,7 @@ export class LevelDirector {
       zEnd,
       visualEndZ,
       midZ,
+      lanternPost,
       triggerZ: zEnd + 0.6,
       leftOutcome: campOnLeft ? 'camp' : 'chest',
       rightOutcome: campOnLeft ? 'chest' : 'camp',
@@ -390,6 +398,7 @@ export class LevelDirector {
       this.bonfires.length === 0 &&
       this.campBonfires.length === 0 &&
       this.chests.length === 0 &&
+      this.lanternPosts.length === 0 &&
       this.forkDividers.length === 0
     ) {
       return worldObs;
@@ -398,12 +407,20 @@ export class LevelDirector {
     for (const d of this.forkDividers) {
       for (const o of d.obstacles) dividerObs.push(o);
     }
-    return [...worldObs, ...dividerObs, ...this.bonfires, ...this.campBonfires, ...this.chests];
+    return [
+      ...worldObs,
+      ...dividerObs,
+      ...this.bonfires,
+      ...this.campBonfires,
+      ...this.chests,
+      ...this.lanternPosts,
+    ];
   }
 
   updateVisuals(dt, elapsed) {
     for (const b of this.bonfires) b.update(elapsed);
     for (const cb of this.campBonfires) cb.update(elapsed);
+    for (const lp of this.lanternPosts) lp.update(elapsed);
     if (dt !== null) {
       for (const c of this.chests) c.update(dt, elapsed);
       for (const d of this.deadBodies) d.update(dt, elapsed);
@@ -436,6 +453,13 @@ export class LevelDirector {
         this.scene.remove(this.campBonfires[i].group);
         this.campBonfires[i].dispose();
         this.campBonfires.splice(i, 1);
+      }
+    }
+    for (let i = this.lanternPosts.length - 1; i >= 0; i--) {
+      if (this.lanternPosts[i].z > progressZ + maxDist) {
+        this.scene.remove(this.lanternPosts[i].group);
+        this.lanternPosts[i].dispose();
+        this.lanternPosts.splice(i, 1);
       }
     }
     for (let i = this.forkDividers.length - 1; i >= 0; i--) {
@@ -478,6 +502,12 @@ export class LevelDirector {
       d.dispose();
     }
     this.deadBodies = [];
+
+    for (const lp of this.lanternPosts) {
+      this.scene.remove(lp.group);
+      lp.dispose();
+    }
+    this.lanternPosts = [];
 
     for (const d of this.forkDividers) {
       this.scene.remove(d.group);

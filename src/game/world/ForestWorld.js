@@ -236,6 +236,81 @@ export class ForestWorld {
       polygonOffsetUnits: -2,
     });
 
+    this.dirtPathMat = new THREE.MeshStandardMaterial({
+      map: this.textures.forestFloor,
+      color: 0x6f573f,
+      roughness: 0.98,
+      metalness: 0.01,
+      transparent: true,
+      opacity: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+
+    this.stonePathMat = new THREE.MeshStandardMaterial({
+      map: this.textures.mossyRock,
+      color: 0x868c84,
+      roughness: 0.92,
+      metalness: 0.06,
+      flatShading: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+
+    this.rubbleMat = new THREE.MeshStandardMaterial({
+      map: this.textures.mossyRock,
+      color: 0x7a807d,
+      roughness: 0.94,
+      metalness: 0.06,
+      flatShading: true,
+    });
+
+    this.stakeMat = new THREE.MeshStandardMaterial({
+      map: this.textures.treeBark,
+      color: 0x6c5138,
+      roughness: 0.92,
+      metalness: 0.04,
+      flatShading: true,
+    });
+
+    this.bushMat = new THREE.MeshStandardMaterial({
+      map: this.textures.pineFoliage,
+      color: 0x768c64,
+      roughness: 0.92,
+      metalness: 0.02,
+      flatShading: true,
+    });
+
+    this.flowerStemMat = new THREE.MeshStandardMaterial({
+      color: 0x2f4d26,
+      roughness: 0.92,
+      metalness: 0.02,
+      flatShading: true,
+    });
+
+    this.flowerPetalMats = [
+      new THREE.MeshStandardMaterial({ color: 0xcbd4cf, roughness: 0.8, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x9c86b8, roughness: 0.8, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0xc4a568, roughness: 0.8, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x7c9bc4, roughness: 0.8, flatShading: true }),
+    ];
+
+    this.ravenBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x161a20,
+      roughness: 0.46,
+      metalness: 0.24,
+      flatShading: true,
+    });
+
+    this.ravenBeakMat = new THREE.MeshStandardMaterial({
+      color: 0x383c42,
+      roughness: 0.55,
+      metalness: 0.2,
+      flatShading: true,
+    });
+
     // Shared tree geometries (origin at y=0)
     this.trunkGeo = new THREE.CylinderGeometry(0.17, 0.27, 1.85, 6);
     this.trunkGeo.translate(0, 0.92, 0);
@@ -250,6 +325,33 @@ export class ForestWorld {
     this.cone3Geo.translate(0, 4.02, 0);
 
     this.rockGeo = new THREE.DodecahedronGeometry(0.55, 0);
+
+    // Shared variety prop geometries
+    this.stoneSlabGeo = new THREE.BoxGeometry(1, 0.09, 1);
+    this.rubbleBlockGeo = new THREE.BoxGeometry(0.62, 0.34, 0.42);
+    this.rubblePillarGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.95, 6);
+    this.rubbleChunkGeo = new THREE.DodecahedronGeometry(0.2, 0);
+    this.stakeGeo = new THREE.CylinderGeometry(0.032, 0.055, 1.12, 5);
+    this.stakeGeo.translate(0, 0.56, 0);
+    this.stakeTipGeo = new THREE.ConeGeometry(0.04, 0.26, 5);
+    this.stakeTipGeo.translate(0, 1.24, 0);
+    this.crossBarGeo = new THREE.BoxGeometry(1.0, 0.075, 0.075);
+    this.bushLobeGeo = new THREE.DodecahedronGeometry(0.38, 0);
+    this.stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.28, 4);
+    this.stemGeo.translate(0, 0.14, 0);
+    this.petalGeo = new THREE.DodecahedronGeometry(0.068, 0);
+
+    // Shared raven geometries
+    this.ravenBodyGeo = new THREE.ConeGeometry(0.11, 0.34, 5);
+    this.ravenBodyGeo.rotateX(Math.PI * 0.42);
+    this.ravenHeadGeo = new THREE.DodecahedronGeometry(0.072, 0);
+    this.ravenBeakGeo = new THREE.ConeGeometry(0.024, 0.11, 4);
+    this.ravenBeakGeo.rotateX(Math.PI * 0.5);
+    this.ravenTailGeo = new THREE.BoxGeometry(0.11, 0.02, 0.18);
+    this.ravenWingGeo = new THREE.BoxGeometry(0.28, 0.022, 0.14);
+    this.ravenWingGeo.translate(0.14, 0, 0);
+    this.ravenWingRightGeo = new THREE.BoxGeometry(0.28, 0.022, 0.14);
+    this.ravenWingRightGeo.translate(-0.14, 0, 0);
   }
 
   _initLighting() {
@@ -396,6 +498,289 @@ export class ForestWorld {
     return geo;
   }
 
+  _buildDirtPath(rng, zMin, zMax, chunkGroup, disposables, clearZones) {
+    const segCount = 5 + Math.floor(rng() * 3);
+    const startX = (rng() - 0.5) * 2 * (WORLD.halfWidth - 2.2);
+    const driftX = (rng() - 0.5) * 4.4;
+    const pathLen = (zMax - zMin) * (0.65 + rng() * 0.25);
+    const startZ = zMax - (zMax - zMin - pathLen) * 0.5;
+    const phase = rng() * Math.PI * 2;
+
+    for (let i = 0; i < segCount; i++) {
+      const t = segCount > 1 ? i / (segCount - 1) : 0.5;
+      const x = startX + driftX * t + Math.sin(t * Math.PI * 2 + phase) * 0.7;
+      const z = startZ - pathLen * t;
+      const r = 0.95 + rng() * 0.55;
+      const geo = new THREE.CircleGeometry(1, 10);
+      const pos = geo.attributes.position;
+      for (let v = 1; v < pos.count; v++) {
+        const wobble = 0.78 + rng() * 0.42;
+        pos.setX(v, pos.getX(v) * r * (0.95 + rng() * 0.25) * wobble);
+        pos.setY(v, pos.getY(v) * r * (1.05 + rng() * 0.45));
+      }
+      geo.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, this.dirtPathMat);
+      mesh.position.set(x, 0.016 + i * 0.0005, z);
+      mesh.rotation.y = rng() * Math.PI * 2;
+      mesh.receiveShadow = true;
+      chunkGroup.add(mesh);
+      disposables.push(geo);
+      clearZones.push({ x, z, r: r * 0.92 });
+    }
+  }
+
+  _buildRuinedStonePath(rng, zMin, zMax, chunkGroup, clearZones) {
+    const stoneCount = 7 + Math.floor(rng() * 5);
+    const startX = (rng() - 0.5) * 2 * (WORLD.halfWidth - 2.3);
+    const driftX = (rng() - 0.5) * 3.8;
+    const pathLen = (zMax - zMin) * (0.68 + rng() * 0.24);
+    const startZ = zMax - (zMax - zMin - pathLen) * 0.5;
+    const phase = rng() * Math.PI * 2;
+
+    for (let i = 0; i < stoneCount; i++) {
+      // Occasional missing flagstone for a weathered ruined look
+      if (i > 0 && i < stoneCount - 1 && rng() < 0.2) continue;
+
+      const t = stoneCount > 1 ? i / (stoneCount - 1) : 0.5;
+      const x = startX + driftX * t + Math.sin(t * Math.PI * 1.8 + phase) * 0.55 + (rng() - 0.5) * 0.28;
+      const z = startZ - pathLen * t + (rng() - 0.5) * 0.18;
+      const w = 0.65 + rng() * 0.58;
+      const d = 0.55 + rng() * 0.48;
+      const h = 0.65 + rng() * 0.55;
+
+      const slab = new THREE.Mesh(this.stoneSlabGeo, this.stonePathMat);
+      slab.scale.set(w, h, d);
+      slab.position.set(x, 0.022 * h, z);
+      slab.rotation.set((rng() - 0.5) * 0.07, rng() * Math.PI * 2, (rng() - 0.5) * 0.07);
+      slab.receiveShadow = true;
+      slab.castShadow = true;
+      chunkGroup.add(slab);
+      clearZones.push({ x, z, r: Math.max(w, d) * 0.58 });
+
+      // Occasional cracked smaller edge shard
+      if (rng() < 0.45) {
+        const shard = new THREE.Mesh(this.rubbleChunkGeo, this.stonePathMat);
+        shard.scale.set(0.75 + rng() * 0.5, 0.28, 0.75 + rng() * 0.5);
+        const sa = rng() * Math.PI * 2;
+        shard.position.set(x + Math.cos(sa) * 0.55, 0.025, z + Math.sin(sa) * 0.55);
+        shard.rotation.y = rng() * Math.PI * 2;
+        shard.receiveShadow = true;
+        chunkGroup.add(shard);
+      }
+    }
+  }
+
+  _buildWallRubble(rng, x, z, chunkGroup) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rng() * Math.PI * 2;
+
+    // Broken stone pillar stump
+    const pillar = new THREE.Mesh(this.rubblePillarGeo, this.rubbleMat);
+    const pillarH = 0.75 + rng() * 0.55;
+    pillar.scale.set(1, pillarH, 1);
+    pillar.position.set(-0.32, 0.45 * pillarH, 0.04);
+    pillar.rotation.z = (rng() - 0.5) * 0.14;
+    pillar.castShadow = true;
+    pillar.receiveShadow = true;
+    group.add(pillar);
+
+    // Crumbling low ashlar wall blocks
+    const blockCount = 3 + Math.floor(rng() * 2);
+    for (let i = 0; i < blockCount; i++) {
+      const block = new THREE.Mesh(this.rubbleBlockGeo, this.rubbleMat);
+      const bx = -0.1 + i * 0.36 + (rng() - 0.5) * 0.14;
+      const by = i < 2 ? 0.17 : 0.44;
+      const bz = (rng() - 0.5) * 0.16;
+      block.position.set(bx, by, bz);
+      block.scale.set(0.85 + rng() * 0.35, 0.8 + rng() * 0.4, 0.85 + rng() * 0.3);
+      block.rotation.set((rng() - 0.5) * 0.16, (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.2);
+      block.castShadow = true;
+      block.receiveShadow = true;
+      group.add(block);
+    }
+
+    // Scattered fallen rubble chunks
+    const chunkCount = 4 + Math.floor(rng() * 4);
+    for (let i = 0; i < chunkCount; i++) {
+      const chunk = new THREE.Mesh(this.rubbleChunkGeo, this.rubbleMat);
+      const angle = rng() * Math.PI * 2;
+      const dist = 0.35 + rng() * 0.65;
+      const s = 0.65 + rng() * 0.75;
+      chunk.scale.set(s * 1.15, s * 0.7, s);
+      chunk.position.set(Math.cos(angle) * dist, s * 0.08, Math.sin(angle) * dist);
+      chunk.rotation.set(rng() * 0.8, rng() * Math.PI * 2, rng() * 0.8);
+      chunk.castShadow = true;
+      chunk.receiveShadow = true;
+      group.add(chunk);
+    }
+
+    chunkGroup.add(group);
+    return group;
+  }
+
+  _buildSpikeFence(rng, x, z, angle, length, chunkGroup) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = angle;
+
+    const stakeCount = Math.max(5, Math.round(length / 0.32));
+    for (let i = 0; i < stakeCount; i++) {
+      const u = stakeCount > 1 ? i / (stakeCount - 1) - 0.5 : 0;
+      const sx = u * length;
+      const scaleH = 0.84 + rng() * 0.32;
+      const leanX = 0.14 + rng() * 0.18;
+      const leanZ = (rng() - 0.5) * 0.1;
+
+      const stakePivot = new THREE.Group();
+      stakePivot.position.set(sx, 0, (rng() - 0.5) * 0.06);
+      stakePivot.rotation.set(leanX, rng() * 0.4, leanZ);
+      stakePivot.scale.set(1, scaleH, 1);
+
+      const shaft = new THREE.Mesh(this.stakeGeo, this.stakeMat);
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      stakePivot.add(shaft);
+
+      const tip = new THREE.Mesh(this.stakeTipGeo, this.stakeMat);
+      tip.castShadow = true;
+      stakePivot.add(tip);
+
+      group.add(stakePivot);
+    }
+
+    // Horizontal binding crossbars
+    for (const barY of [0.34, 0.72]) {
+      const bar = new THREE.Mesh(this.crossBarGeo, this.stakeMat);
+      bar.scale.set(length + 0.18, 1, 1);
+      bar.position.set(0, barY, -0.02 + barY * 0.16);
+      bar.rotation.z = (rng() - 0.5) * 0.04;
+      bar.castShadow = true;
+      bar.receiveShadow = true;
+      group.add(bar);
+    }
+
+    chunkGroup.add(group);
+    return group;
+  }
+
+  _buildBush(rng, x, z, chunkGroup) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const scale = 0.78 + rng() * 0.52;
+    group.scale.setScalar(scale);
+
+    const lobeCount = 3 + Math.floor(rng() * 3);
+    for (let i = 0; i < lobeCount; i++) {
+      const lobe = new THREE.Mesh(this.bushLobeGeo, this.bushMat);
+      const angle = (i / lobeCount) * Math.PI * 2 + rng() * 0.5;
+      const dist = i === 0 ? 0 : 0.24 + rng() * 0.18;
+      const ls = i === 0 ? 1.05 : 0.65 + rng() * 0.38;
+      lobe.scale.set(ls * (0.9 + rng() * 0.25), ls * (0.68 + rng() * 0.25), ls);
+      lobe.position.set(Math.cos(angle) * dist, ls * 0.22, Math.sin(angle) * dist);
+      lobe.rotation.set(rng() * 0.5, rng() * Math.PI * 2, rng() * 0.5);
+      lobe.castShadow = true;
+      lobe.receiveShadow = true;
+      group.add(lobe);
+    }
+
+    chunkGroup.add(group);
+    return group;
+  }
+
+  _buildFlowerTuft(rng, x, z, chunkGroup) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const petalMat = this.flowerPetalMats[Math.floor(rng() * this.flowerPetalMats.length)];
+    const flowerCount = 3 + Math.floor(rng() * 4);
+
+    for (let i = 0; i < flowerCount; i++) {
+      const angle = (i / flowerCount) * Math.PI * 2 + rng() * 0.8;
+      const dist = 0.06 + rng() * 0.24;
+      const fx = Math.cos(angle) * dist;
+      const fz = Math.sin(angle) * dist;
+      const h = 0.78 + rng() * 0.5;
+
+      const stem = new THREE.Mesh(this.stemGeo, this.flowerStemMat);
+      stem.position.set(fx, 0, fz);
+      stem.scale.set(1, h, 1);
+      stem.rotation.set((rng() - 0.5) * 0.26, rng() * Math.PI, (rng() - 0.5) * 0.26);
+      group.add(stem);
+
+      const petal = new THREE.Mesh(this.petalGeo, petalMat);
+      petal.position.set(fx, 0.28 * h, fz);
+      petal.scale.setScalar(0.8 + rng() * 0.48);
+      petal.rotation.y = rng() * Math.PI * 2;
+      group.add(petal);
+    }
+
+    chunkGroup.add(group);
+    return group;
+  }
+
+  _buildRaven(rng, x, z, chunkGroup) {
+    const root = new THREE.Group();
+    root.position.set(x, 0.14, z);
+    const baseYaw = rng() * Math.PI * 2;
+    root.rotation.y = baseYaw;
+
+    const body = new THREE.Mesh(this.ravenBodyGeo, this.ravenBodyMat);
+    body.castShadow = true;
+    root.add(body);
+
+    const tail = new THREE.Mesh(this.ravenTailGeo, this.ravenBodyMat);
+    tail.position.set(0, -0.02, -0.18);
+    tail.rotation.x = 0.2;
+    root.add(tail);
+
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 0.09, 0.14);
+    const head = new THREE.Mesh(this.ravenHeadGeo, this.ravenBodyMat);
+    head.castShadow = true;
+    headPivot.add(head);
+
+    const beak = new THREE.Mesh(this.ravenBeakGeo, this.ravenBeakMat);
+    beak.position.set(0, -0.01, 0.095);
+    headPivot.add(beak);
+    root.add(headPivot);
+
+    const leftWingPivot = new THREE.Group();
+    leftWingPivot.position.set(0.06, 0.04, 0.02);
+    const leftWing = new THREE.Mesh(this.ravenWingGeo, this.ravenBodyMat);
+    leftWing.castShadow = true;
+    leftWingPivot.add(leftWing);
+    leftWingPivot.rotation.z = -0.35;
+    root.add(leftWingPivot);
+
+    const rightWingPivot = new THREE.Group();
+    rightWingPivot.position.set(-0.06, 0.04, 0.02);
+    const rightWing = new THREE.Mesh(this.ravenWingRightGeo, this.ravenBodyMat);
+    rightWing.castShadow = true;
+    rightWingPivot.add(rightWing);
+    rightWingPivot.rotation.z = 0.35;
+    root.add(rightWingPivot);
+
+    chunkGroup.add(root);
+
+    return {
+      root,
+      headPivot,
+      leftWingPivot,
+      rightWingPivot,
+      x,
+      y: 0.14,
+      z,
+      baseYaw,
+      phase: rng() * Math.PI * 2,
+      state: 'perched', // 'perched' | 'flying' | 'gone'
+      flightTime: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      triggerDist: 4.1 + rng() * 1.1,
+    };
+  }
+
   _buildChunk(idx) {
     const C = WORLD.chunkLength;
     const zMax = WORLD.chunkOriginZ - idx * C;
@@ -444,6 +829,9 @@ export class ForestWorld {
     // Procedural trees, stones & puddles inside the walkable trail (keep spawn chunk idx <= 0 clear of obstacles)
     const placedLocal = [];
     const puddles = [];
+    const clearZones = [];
+    const decorProps = [];
+    const ravens = [];
     const canPlaceObstacle = (x, z, r) => {
       // Never block the winding corridor
       if (Math.abs(x - corridorCenterX(z)) < 1.45 + r) return false;
@@ -452,6 +840,16 @@ export class ForestWorld {
     };
 
     if (idx >= 1) {
+      // Random dirt path (~48% chance per chunk)
+      if (rng() < 0.48) {
+        this._buildDirtPath(rng, zMin, zMax, chunkGroup, disposables, clearZones);
+      }
+
+      // Random ruined stone path (~36% chance per chunk)
+      if (rng() < 0.36) {
+        this._buildRuinedStonePath(rng, zMin, zMax, chunkGroup, clearZones);
+      }
+
       // More trees inside the trail (2-3 attempts per chunk), guaranteed non-blocking
       const trailTreeTarget = 2 + (rng() < 0.55 ? 1 : 0);
       for (let attempt = 0; attempt < trailTreeTarget * 4 && placedLocal.length < trailTreeTarget; attempt++) {
@@ -502,6 +900,64 @@ export class ForestWorld {
         }
       }
 
+      // Wall rubble (~38% chance per chunk, solid obstacle)
+      if (rng() < 0.38) {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const x = (rng() - 0.5) * 2 * (WORLD.halfWidth - 1.5);
+          const z = zMin + 1.8 + rng() * (C - 3.6);
+          const colR = 0.92;
+          if (canPlaceObstacle(x, z, colR)) {
+            placedLocal.push({ x, z, r: colR });
+            const rubbleGroup = this._buildWallRubble(rng, x, z, chunkGroup);
+            obstacles.push({
+              x,
+              z,
+              radius: colR,
+              kind: 'rubble',
+              instanceIdx: -1,
+              group: rubbleGroup,
+            });
+            clearZones.push({ x, z, r: 0.9 });
+            break;
+          }
+        }
+      }
+
+      // Spike fence (~38% chance per chunk, solid barricade obstacles)
+      if (rng() < 0.38) {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const x = (rng() - 0.5) * 2 * (WORLD.halfWidth - 1.8);
+          const z = zMin + 1.8 + rng() * (C - 3.6);
+          const length = 1.65 + rng() * 0.7;
+          const angle = (rng() - 0.5) * 0.9;
+          const halfLen = length * 0.5;
+          const colR = 0.44;
+          const nx = Math.cos(angle);
+          const nz = -Math.sin(angle);
+          const end1 = { x: x - nx * (halfLen - 0.2), z: z - nz * (halfLen - 0.2) };
+          const end2 = { x: x + nx * (halfLen - 0.2), z: z + nz * (halfLen - 0.2) };
+          if (
+            canPlaceObstacle(x, z, colR) &&
+            canPlaceObstacle(end1.x, end1.z, colR) &&
+            canPlaceObstacle(end2.x, end2.z, colR)
+          ) {
+            const fenceGroup = this._buildSpikeFence(rng, x, z, angle, length, chunkGroup);
+            for (const pt of [end1, { x, z }, end2]) {
+              placedLocal.push({ x: pt.x, z: pt.z, r: colR });
+              obstacles.push({
+                x: pt.x,
+                z: pt.z,
+                radius: colR,
+                kind: 'fence',
+                instanceIdx: -1,
+                group: fenceGroup,
+              });
+            }
+            break;
+          }
+        }
+      }
+
       // 0-2 irregular puddles (no collider)
       const puddleCount = Math.floor(rng() * 3);
       for (let i = 0; i < puddleCount; i++) {
@@ -524,6 +980,53 @@ export class ForestWorld {
         chunkGroup.add(puddle);
         disposables.push(puddleGeo);
       }
+
+      // Multiple bushes per chunk (2-4, non-blocking decorative foliage)
+      const bushCount = 2 + Math.floor(rng() * 3);
+      for (let i = 0; i < bushCount; i++) {
+        const sideBias = rng() < 0.7 ? (rng() < 0.5 ? -1 : 1) : 0;
+        const x =
+          sideBias !== 0
+            ? sideBias * (2.6 + rng() * (WORLD.halfWidth - 2.3))
+            : (rng() - 0.5) * 2 * (WORLD.halfWidth - 1.0);
+        const z = zMin + 0.8 + rng() * (C - 1.6);
+        const inPuddle = puddles.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.4);
+        if (inPuddle) continue;
+        const bushGroup = this._buildBush(rng, x, z, chunkGroup);
+        decorProps.push({ x, z, radius: 0.6, group: bushGroup });
+      }
+
+      // Multiple flower tufts per chunk (2-5, non-blocking wildflower clumps)
+      const flowerTuftCount = 2 + Math.floor(rng() * 4);
+      for (let i = 0; i < flowerTuftCount; i++) {
+        const x = (rng() - 0.5) * 2 * (WORLD.halfWidth - 0.75);
+        const z = zMin + 0.7 + rng() * (C - 1.4);
+        const inPuddle = puddles.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.35);
+        if (inPuddle) continue;
+        const tuftGroup = this._buildFlowerTuft(rng, x, z, chunkGroup);
+        decorProps.push({ x, z, radius: 0.35, group: tuftGroup });
+      }
+
+      // Multiple ravens per chunk (65% chance for 1-3 ravens that fly off when approached)
+      if (rng() < 0.65) {
+        const ravenCount = 1 + Math.floor(rng() * 3);
+        for (let i = 0; i < ravenCount; i++) {
+          const x = (rng() - 0.5) * 2 * (WORLD.halfWidth - 1.2);
+          const z = zMin + 1.0 + rng() * (C - 2.0);
+          const inPuddle = puddles.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.3);
+          if (inPuddle) continue;
+          ravens.push(this._buildRaven(rng, x, z, chunkGroup));
+        }
+      }
+    } else {
+      // Subtle edge bushes on spawn chunk for atmosphere without obstructing spawn
+      for (let i = 0; i < 2; i++) {
+        const side = i === 0 ? -1 : 1;
+        const x = side * (WORLD.halfWidth - 0.75 - rng() * 0.6);
+        const z = zMin + 2.0 + rng() * (C - 4.0);
+        const bushGroup = this._buildBush(rng, x, z, chunkGroup);
+        decorProps.push({ x, z, radius: 0.6, group: bushGroup });
+      }
     }
 
     // Dense field of ~4,200 individual curved grass blades using InstancedBufferGeometry (1 draw call per chunk)
@@ -539,6 +1042,8 @@ export class ForestWorld {
       const gz = zMin + rng() * C;
       const inPuddle = puddles.some((p) => Math.hypot(p.x - gx, p.z - gz) < p.r * 1.02);
       if (inPuddle) continue;
+      const inClear = clearZones.some((c) => Math.hypot(c.x - gx, c.z - gz) < c.r);
+      if (inClear) continue;
 
       offsets.push(gx, -0.01, gz);
       angles.push(rng() * Math.PI * 2);
@@ -636,6 +1141,8 @@ export class ForestWorld {
       disposables,
       obstacles,
       puddles,
+      decorProps,
+      ravens,
       treeTransforms,
       treeMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
       rockMesh: rockInst,
@@ -660,6 +1167,7 @@ export class ForestWorld {
     let changed = false;
 
     for (const chunk of this.chunks.values()) {
+      const removedGroups = new Set();
       for (let i = chunk.obstacles.length - 1; i >= 0; i--) {
         const obs = chunk.obstacles[i];
         if (Math.hypot(obs.x - x, obs.z - z) <= radius + obs.radius) {
@@ -671,9 +1179,29 @@ export class ForestWorld {
           } else if (obs.kind === 'rock' && chunk.rockMesh && obs.instanceIdx >= 0) {
             chunk.rockMesh.setMatrixAt(obs.instanceIdx, zeroMat);
             chunk.rockMesh.instanceMatrix.needsUpdate = true;
+          } else if (obs.group) {
+            obs.group.visible = false;
+            removedGroups.add(obs.group);
           }
           chunk.obstacles.splice(i, 1);
           changed = true;
+        }
+      }
+
+      if (removedGroups.size > 0) {
+        for (let i = chunk.obstacles.length - 1; i >= 0; i--) {
+          if (chunk.obstacles[i].group && removedGroups.has(chunk.obstacles[i].group)) {
+            chunk.obstacles.splice(i, 1);
+            changed = true;
+          }
+        }
+      }
+
+      if (chunk.decorProps) {
+        for (const prop of chunk.decorProps) {
+          if (Math.hypot(prop.x - x, prop.z - z) <= radius + prop.radius) {
+            prop.group.visible = false;
+          }
         }
       }
     }
@@ -1027,6 +1555,61 @@ export class ForestWorld {
         m.mesh.position.z -= 38;
       } else if (relZ < -22) {
         m.mesh.position.z += 38;
+      }
+    }
+
+    // Update ravens: idle head bob while perched, startle & fly away when player approaches
+    for (const chunk of this.chunks.values()) {
+      if (!chunk.ravens || chunk.ravens.length === 0) continue;
+      for (const r of chunk.ravens) {
+        if (r.state === 'gone') continue;
+
+        if (r.state === 'perched') {
+          const peck = Math.max(0, Math.sin(time * 2.3 + r.phase));
+          r.headPivot.rotation.x = peck * 0.42;
+          r.headPivot.rotation.y = Math.sin(time * 1.1 + r.phase * 1.7) * 0.35;
+          r.root.position.y = 0.14 + Math.max(0, Math.sin(time * 4.5 + r.phase)) * 0.015;
+
+          if (playerPos) {
+            const dist = Math.hypot(playerPos.x - r.x, playerPos.z - r.z);
+            if (dist <= r.triggerDist) {
+              r.state = 'flying';
+              r.flightTime = 0;
+              // Fly away from player, angled slightly north/sideways into the mist canopy
+              const awayX = r.x - playerPos.x;
+              const awayZ = r.z - playerPos.z;
+              const len = Math.hypot(awayX, awayZ) || 1;
+              const sideSpread = ((r.phase % 2) - 1) * 0.55;
+              const dirX = awayX / len + sideSpread;
+              const dirZ = awayZ / len - 0.55;
+              const dirLen = Math.hypot(dirX, dirZ) || 1;
+              const speed = 5.6 + (r.phase % 1.4);
+              r.vx = (dirX / dirLen) * speed;
+              r.vz = (dirZ / dirLen) * speed;
+              r.vy = 3.2 + (r.phase % 1.2);
+              r.root.rotation.y = Math.atan2(r.vx, r.vz);
+              r.root.rotation.x = -0.24;
+            }
+          }
+        } else if (r.state === 'flying') {
+          r.flightTime += dt;
+          r.x += r.vx * dt;
+          r.y += r.vy * dt;
+          r.z += r.vz * dt;
+          r.vy += 1.4 * dt;
+          r.root.position.set(r.x, r.y, r.z);
+
+          const flap = Math.sin(time * 24 + r.phase);
+          r.leftWingPivot.rotation.z = 0.15 + flap * 0.78;
+          r.rightWingPivot.rotation.z = -0.15 - flap * 0.78;
+          r.headPivot.rotation.x = 0;
+          r.headPivot.rotation.y = 0;
+
+          if (r.y > 15 || r.flightTime > 3.6) {
+            r.state = 'gone';
+            r.root.visible = false;
+          }
+        }
       }
     }
   }

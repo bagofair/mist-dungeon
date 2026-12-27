@@ -87,6 +87,7 @@ export class Game {
     // Camera target smoothing
     this.camTarget = new THREE.Vector3(0, 0.8, CAMERA.lookAheadZ);
     this.camPos = new THREE.Vector3(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+    this._forkCutscene = null;
   }
 
   get enemies() {
@@ -948,6 +949,17 @@ export class Game {
       }
     }
 
+    if (!nearFire) {
+      for (const lp of this.levelDirector.lanternPosts) {
+        if (Math.hypot(this.player.x - lp.x, this.player.z - lp.z) <= radius) {
+          nearFire = true;
+          sourceX = lp.x;
+          sourceZ = lp.z;
+          break;
+        }
+      }
+    }
+
     if (!nearFire) return;
 
     const wasLow = currentFrac < 0.85;
@@ -1155,6 +1167,7 @@ export class Game {
       this.dom.deathScreen.removeEventListener('pointerdown', this._deathTapHandler);
     }
     this._deathTapHandler = null;
+    this._forkCutscene = null;
     this._deathFocusActive = false;
     this._deathBlackout = 0;
     this._deathBlackoutTarget = 0;
@@ -1429,6 +1442,7 @@ export class Game {
     this.pendingBonfire = null;
     this.pendingChestLoot = null;
     this._pendingAfterRestDialogue = null;
+    this._forkCutscene = null;
     this.diaryEntries = [];
     this.interactedBodyIds.clear();
     this._clearArrows();
@@ -1628,6 +1642,59 @@ export class Game {
       this.camPos.y += (CAMERA.offsetY * 0.52 - this.camPos.y) * Math.min(1, 1.2 * dt);
       this.camPos.z = this.camTarget.z + Math.cos(this._deathOrbitAngle) * this._deathOrbitRadius;
       lookAtY = this._deathLookAtY;
+    } else if (this._forkCutscene) {
+      const cs = this._forkCutscene;
+      cs.timer += dt;
+
+      const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
+      const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
+      const panLimitX = Math.max(0, activeHalfW - (isWidened ? 3.2 : 3.6));
+      const followFactor = isWidened ? 0.9 : 0.7;
+      const playerTargetX = Math.max(-panLimitX, Math.min(panLimitX, this.player.x * followFactor));
+      let playerAnchorZ = Math.max(this.progressZ, this.player.z - 2.5);
+      if (this.levelState === 'fork' && this.levelDirector.activeFork) {
+        playerAnchorZ = Math.max(this.levelDirector.activeFork.midZ + 3.2, playerAnchorZ);
+      }
+      const playerTargetZ = playerAnchorZ + CAMERA.lookAheadZ;
+
+      if (cs.phase === 'to_front' || cs.phase === 'hold') {
+        targetX = cs.focusX;
+        targetZ = cs.focusZ;
+        lerpRate = 3.6;
+        if (cs.phase === 'to_front' && cs.timer >= 0.95) {
+          cs.phase = 'hold';
+          cs.timer = 0;
+        } else if (cs.phase === 'hold' && cs.timer >= 1.15) {
+          cs.phase = 'to_player';
+          cs.timer = 0;
+        }
+      } else {
+        targetX = playerTargetX;
+        targetZ = playerTargetZ;
+        lerpRate = 4.2;
+      }
+
+      const alpha = Math.min(1, lerpRate * dt);
+      this.camTarget.x += (targetX - this.camTarget.x) * alpha;
+      this.camTarget.z += (targetZ - this.camTarget.z) * alpha;
+
+      desiredPosX = this.camTarget.x + CAMERA.offsetX;
+      desiredPosY = CAMERA.offsetY;
+      desiredPosZ = this.camTarget.z + CAMERA.offsetZ;
+
+      this.camPos.x += (desiredPosX - this.camPos.x) * alpha;
+      this.camPos.y += (desiredPosY - this.camPos.y) * alpha;
+      this.camPos.z += (desiredPosZ - this.camPos.z) * alpha;
+
+      if (
+        cs.phase === 'to_player' &&
+        (cs.timer >= 0.9 || Math.hypot(this.camTarget.x - playerTargetX, this.camTarget.z - playerTargetZ) < 0.12)
+      ) {
+        this._forkCutscene = null;
+        if (this.player.alive) {
+          this.dialogue.play('firstFork', () => this.controls.setEnabled(true));
+        }
+      }
     } else {
       const activeHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
       const isWidened = activeHalfW > WORLD.halfWidth + 0.2;
@@ -1715,6 +1782,16 @@ export class Game {
         strength: 0.85,
         color: 0xffbe64,
         dist: Math.hypot(c.x - this.player.x, c.z - this.player.z),
+      });
+    }
+    for (const lp of this.levelDirector.lanternPosts) {
+      sources.push({
+        x: lp.x,
+        z: lp.z,
+        radius: 8.2,
+        strength: 1.0,
+        color: 0xffbe62,
+        dist: Math.hypot(lp.x - this.player.x, lp.z - this.player.z),
       });
     }
     if (sources.length > 6) {
@@ -2013,7 +2090,7 @@ export class Game {
       if (arrow.alive) {
         // Trees (and solid world obstacles) block incoming arrows
         for (const obs of obstacles) {
-          if (obs.kind !== 'tree' && obs.kind !== 'rock') continue;
+          if (obs.kind !== 'tree' && obs.kind !== 'rock' && obs.kind !== 'rubble' && obs.kind !== 'fence') continue;
           const dist = Math.hypot(arrow.x - obs.x, arrow.z - obs.z);
           if (dist <= obs.radius + GOBLIN.archerArrowRadius) {
             arrow.alive = false;
