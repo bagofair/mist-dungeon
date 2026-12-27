@@ -763,10 +763,8 @@ export class Goblin extends Entity {
     this.model.weaponPivot.rotation.y += (1.42 - this.model.weaponPivot.rotation.y) * Math.min(1, 6 * dt);
     this.model.weaponPivot.rotation.z *= damp;
 
-    // Slide & elongate shadow under the fallen torso/head (which lie toward -Z)
+    // Slide shadow under the fallen torso/head (which lie toward -Z) without enlarging it
     this.model.shadowDisc.position.z += (-0.56 - this.model.shadowDisc.position.z) * k;
-    this.model.shadowDisc.scale.x += (1.15 - this.model.shadowDisc.scale.x) * k;
-    this.model.shadowDisc.scale.y += (1.75 - this.model.shadowDisc.scale.y) * k;
 
     this.model.eyeMat.color.setHex(0x2b241c);
   }

@@ -640,10 +640,8 @@ export class Player extends Entity {
     this.model.sword.rotation.y *= damp;
     this.model.sword.rotation.z += (-0.22 - this.model.sword.rotation.z) * k;
 
-    // Shift & stretch shadow under the fallen torso/head/arms (toward -Z)
+    // Shift shadow under the fallen torso/head/arms (toward -Z) without enlarging it
     this.model.shadowDisc.position.z += (-0.62 - this.model.shadowDisc.position.z) * k;
-    this.model.shadowDisc.scale.x += (1.35 - this.model.shadowDisc.scale.x) * k;
-    this.model.shadowDisc.scale.y += (1.95 - this.model.shadowDisc.scale.y) * k;
 
     this.model.arcMat.opacity = 0;
     this.model.rangeRingMat.opacity = 0;
