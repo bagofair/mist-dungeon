@@ -722,7 +722,7 @@ export class ForestWorld {
     }
   }
 
-  buildTreeWall(centerX, zStart, zEnd, extraHalfWidth = 0, taperLength = 3.0) {
+  buildTreeWall(centerX, zStart, zEnd, extraHalfWidth = 0, taperLength = 3.0, taperNorth = true) {
     const minZ = Math.min(zStart, zEnd);
     const maxZ = Math.max(zStart, zEnd);
     const length = Math.max(1, maxZ - minZ);
@@ -733,12 +733,15 @@ export class ForestWorld {
     const rng = mulberry32((this.seed ^ Math.imul(Math.round(minZ * 10), 0x85ebca6b)) >>> 0);
     const rocks = [];
 
-    // Organic tapered woodland grove separating left & right paths (wider in middle, soft at ends)
-    const groveCount = Math.max(16, Math.round(length * 2.1));
+    // Organic woodland grove separating left & right paths.
+    // When taperNorth is false, ramp in at the south entrance and stay wide off the top of the screen.
+    const groveCount = Math.max(18, Math.round(length * 2.1));
     for (let i = 0; i < groveCount; i++) {
-      const u = i === 0 ? 0.04 : i === groveCount - 1 ? 0.96 : 0.05 + rng() * 0.9;
+      const u = i === 0 ? 0.02 : i === groveCount - 1 ? 0.96 : 0.02 + rng() * 0.94;
       const z = minZ + u * length;
-      const envelope = Math.sin(u * Math.PI); // 0 at ends -> 1 at middle
+      const envelope = taperNorth
+        ? Math.sin(u * Math.PI)
+        : Math.min(1, Math.max(0, (1 - u) * 3.8)); // 0 at south tip (u=1) -> 1 going north
       const maxSpread = 0.25 + envelope * 1.15;
       const x = centerX + (rng() * 2 - 1) * maxSpread;
 
@@ -764,11 +767,13 @@ export class ForestWorld {
     }
 
     // Tuck low mossy rocks along the grove edges so it blends naturally into the forest floor
-    const rockTarget = 5;
+    const rockTarget = Math.max(5, Math.round(length * 0.4));
     for (let i = 0; i < rockTarget; i++) {
-      const u = 0.08 + (i / rockTarget) * 0.84 + (rng() - 0.5) * 0.08;
+      const u = 0.04 + (i / rockTarget) * 0.88 + (rng() - 0.5) * 0.06;
       const z = minZ + u * length;
-      const envelope = Math.sin(u * Math.PI);
+      const envelope = taperNorth
+        ? Math.sin(u * Math.PI)
+        : Math.min(1, Math.max(0, (1 - u) * 3.8));
       const side = i % 2 === 0 ? -1 : 1;
       const x = centerX + side * (0.35 + envelope * 0.85 + rng() * 0.35);
       const scale = 0.55 + rng() * 0.45;
@@ -777,7 +782,7 @@ export class ForestWorld {
     }
 
     // If widening the fork area, carve the inner side boundary trees and place shifted outer borders
-    const wideMinZ = minZ - (extraHalfWidth > 0 ? taperLength : 0);
+    const wideMinZ = minZ - (extraHalfWidth > 0 && taperNorth ? taperLength : 0);
     const wideMaxZ = maxZ + (extraHalfWidth > 0 ? taperLength : 0);
     if (extraHalfWidth > 0) {
       const wideHalfW = WORLD.halfWidth + extraHalfWidth;
@@ -788,7 +793,7 @@ export class ForestWorld {
       for (let i = 0; i <= outerRows; i++) {
         const z = wideMinZ + (i / outerRows) * outerLen;
         let edgeOffset = extraHalfWidth;
-        if (z < minZ) {
+        if (taperNorth && z < minZ) {
           edgeOffset *= Math.max(0, 1 - (minZ - z) / taperLength);
         } else if (z > maxZ) {
           edgeOffset *= Math.max(0, 1 - (z - maxZ) / taperLength);

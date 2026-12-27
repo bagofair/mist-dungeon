@@ -558,7 +558,7 @@ export const INPUT = {
 };
 
 export const FORK = {
-  startLevel: 3, // Don't trigger during the opening tutorial levels
+  startLevel: 21, // Only start spawning after the 2nd bonfire (level 20)
   spawnChance: 0.14, // Low chance to replace a normal encounter with a forked road
   spawnAhead: 17.5, // South edge of the divider ahead of the player (off-screen)
   dividerLength: 10.5, // Length of the central grove separating left & right paths

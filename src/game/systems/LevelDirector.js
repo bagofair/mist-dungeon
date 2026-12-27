@@ -116,23 +116,30 @@ export class LevelDirector {
   spawnForkEvent(level, playerZ) {
     const zStart = playerZ - FORK.spawnAhead;
     const zEnd = zStart - FORK.dividerLength;
+    const visualEndZ = zEnd - 18.0; // Extend middle grove & widened edges all the way off-screen north
     const midZ = (zStart + zEnd) * 0.5;
 
-    // Randomly assign hidden outcomes (player can't see what lies ahead until entering a path)
+    // Randomly assign hidden outcomes (50/50 coin flip; player can't see ahead until fading out)
     const campOnLeft = Math.random() < 0.5;
     const leftX = -FORK.laneCenterX;
     const rightX = FORK.laneCenterX;
 
-    // Clear both lanes and the fork entrances so procedural trees/rocks never plug either road
-    for (const zSample of [zStart + 0.8, zStart - 1.8, midZ, zEnd + 1.8, zEnd - 0.8]) {
+    // Clear both lanes all the way past the top of the screen so no random tree blocks either path
+    for (let zSample = zStart + 1.4; zSample >= visualEndZ - 1.0; zSample -= 2.4) {
       this.world.clearArea(leftX, zSample, 2.5);
       this.world.clearArea(rightX, zSample, 2.5);
     }
     this.world.clearArea(0, zStart + 1.4, 2.2);
-    this.world.clearArea(0, zEnd - 1.4, 2.2);
 
-    // Organic tapered central grove + widened outer forest walls for roomy left & right paths
-    const divider = this.world.buildTreeWall(0, zStart, zEnd, FORK.extraHalfWidth, FORK.taperLength);
+    // Organic central grove + widened outer forest walls continuing off the top of the screen
+    const divider = this.world.buildTreeWall(
+      0,
+      zStart,
+      visualEndZ,
+      FORK.extraHalfWidth,
+      FORK.taperLength,
+      false
+    );
     this.scene.add(divider.group);
     this.forkDividers.push(divider);
 
@@ -146,6 +153,7 @@ export class LevelDirector {
     this.activeFork = {
       zStart,
       zEnd,
+      visualEndZ,
       midZ,
       triggerZ: zEnd + 0.6,
       leftOutcome: campOnLeft ? 'camp' : 'chest',

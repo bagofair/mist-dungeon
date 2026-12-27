@@ -1477,7 +1477,8 @@ export class Game {
 
   _getMaxGenerateZ() {
     if (this.levelState === 'fork' && this.levelDirector.activeFork) {
-      return this.levelDirector.activeFork.zEnd - 4.0;
+      const f = this.levelDirector.activeFork;
+      return (f.visualEndZ ?? f.zEnd) - 2.0;
     }
     return null;
   }
