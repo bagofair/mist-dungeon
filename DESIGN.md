@@ -68,17 +68,15 @@
   3. `counter` (max 5): +15% chance per level to counterattack immediately after a parry/clash.
   4. `doubleSwing` (max 5): +15% chance per level of an immediate reverse follow-up swing.
   5. `dashAttack` (max 3): Dash through enemies to deal `25%` / `30%` / `40%` attack damage.
-- **Transition & Diary:** After choosing Rest or a Boon, the screen fades to black and fades back in. After the **1st bonfire**, the **Diary** opens (`1st fire: - encounter a few goblins and found a purifying blue fire. - learn ...`); closing it animates it toward the top-right `Diary` button.
+- **Transition & Diary:** After choosing Rest or a Boon, the screen fades to black and fades back in. After the **1st bonfire**, the **Diary** opens (`1st fire: ...`); closing it animates it toward the top-right `Diary` button. Entries follow [Wylom Forest Diary Entries Reference](https://docs.google.com/document/d/1a-211RI1OZTSzM6smS8I33a7_5FNEIUcfvcaz4nYGf8/edit?usp=drivesdk).
 
 ---
 
 ## 7. Narrative Dialogue Rules
+- **Story & Dialogue Reference:** [Wylom Forest Story & Lore Reference](https://docs.google.com/document/d/1TXQlCqlEwkhkJOfyf96BCfFg4iZUuIyzTz_pGZswbA4/edit?usp=drivesdk) (master lore, Acts I–III, and epilogue).
 - **No auto-skip:** Dialogues only advance when the player **taps anywhere** on the game viewport.
 - **Control Lock:** Player controls are disabled during intro fade-in, dialogues, bonfire/boon menus, and the diary.
-- **Current Beats:**
-  - **Opening (black screen → fade-in → dialogue):** `"where am i...?"` → `"i remember leading an army for dungeon expedition"` → `"i must regroup"`
-  - **After Level 1:** `"where are the goblins came from?"`
-  - **1st Bonfire:** `"what is this fire? its..."` → `"wait... am i inside a dungeon already?"` → `"there are no monster around this fire, maybe i can rest here"`
+- **Script Location:** Defined in `src/game/data/dialogues.js` (`DIALOGUES`), currently covering Act I (Scenes 1–6) plus `firstFork`.
 
 ---
 
