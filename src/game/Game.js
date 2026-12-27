@@ -885,6 +885,10 @@ export class Game {
       return;
     }
 
+    if (this.enemies.some((enemy) => enemy.alive && enemy.aggroed)) {
+      return;
+    }
+
     for (const body of this.levelDirector.deadBodies) {
       if (body.interacted) continue;
       const dist = Math.hypot(this.player.x - body.x, this.player.z - body.z);
