@@ -256,7 +256,7 @@ function animateModels(t) {
     const sway = Math.sin(pPhase) * 0.022;
     playerModel.body.position.y = Math.abs(Math.sin(stride)) * 0.055;
     playerModel.body.rotation.x = 0.12;
-    playerModel.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.048;
+    playerModel.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.095;
     playerModel.upperBody.rotation.set(0, 0, 0);
     playerModel.leftPauldron.position.y = 0.855 + bounce + sway;
     playerModel.rightPauldron.position.y = 0.855 + bounce - sway;

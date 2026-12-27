@@ -531,7 +531,7 @@ export class Player extends Entity {
     } else if (moving) {
       this.model.body.rotation.x += (0.14 - this.model.body.rotation.x) * Math.min(1, 12 * dt);
       this.model.body.position.y = Math.abs(Math.sin(stride)) * 0.055 * moveMag;
-      this.model.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.048 * moveMag;
+      this.model.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.095 * moveMag;
       this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.62 * moveMag;
       this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.62 * moveMag;
       this.model.cloakPivot.rotation.x = 0.34 + moveMag * 0.34 + Math.sin(stride * 2) * 0.08;
