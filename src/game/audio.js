@@ -18,6 +18,7 @@ const SFX_PATHS = {
   startGame: `${BASE}audio/start_game.m4a${VERSION_QS}`,
   playerDead: `${BASE}audio/player_dead.m4a${VERSION_QS}`,
   theme: `${BASE}audio/theme.m4a${VERSION_QS}`,
+  groundSlam: `${BASE}audio/ground_slam.m4a${VERSION_QS}`,
 };
 
 export function getAudioAssetCount() {
@@ -656,12 +657,12 @@ export class GothicAudio {
 
   playTrollSlam(isHeavy = false) {
     if (this.muted || !this.ctx) return;
+    const pitch = (isHeavy ? 0.92 : 1.0) * (0.78 + Math.random() * 0.44);
+    if (this._playBuffer('groundSlam', isHeavy ? 0.95 : 0.78, pitch)) return;
+
     const now = this.ctx.currentTime;
 
-    // Layer pitched-down impact buffer if loaded for extra punch
-    this._playBuffer('hit', isHeavy ? 0.9 : 0.72, isHeavy ? 0.48 : 0.58);
-
-    // Deep earth-shaking sub-bass impact drop
+    // Procedural fallback if groundSlam buffer is not yet decoded
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(isHeavy ? 115 : 95, now);

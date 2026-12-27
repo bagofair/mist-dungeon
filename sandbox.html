@@ -31,18 +31,38 @@
         display: flex;
         flex-direction: column;
         gap: 10px;
-        max-width: 320px;
-        background: rgba(16, 13, 15, 0.84);
+        max-width: min(332px, calc(100vw - 28px));
+        max-height: calc(100vh - 28px);
+        overflow-y: auto;
+        background: rgba(16, 13, 15, 0.86);
         border: 1px solid rgba(182, 152, 102, 0.35);
         padding: 12px 14px;
         border-radius: 6px;
         backdrop-filter: blur(6px);
+      }
+      #ui.collapsed {
+        padding: 8px 12px;
+        gap: 0;
+        overflow: hidden;
+      }
+      #ui.collapsed .panel-body {
+        display: none;
+      }
+      .panel-body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
       }
       .header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+      }
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
       .title {
         font-size: 14px;
@@ -62,6 +82,11 @@
       .back-link:hover {
         color: #fff;
         border-color: rgba(230, 201, 142, 0.65);
+      }
+      .collapse-btn {
+        font-size: 11px;
+        padding: 3px 8px;
+        line-height: 1.2;
       }
       .section-label {
         font-size: 10px;
@@ -109,56 +134,57 @@
     <div id="ui">
       <div class="header">
         <h1 class="title">Model Sandbox</h1>
-        <a class="back-link" href="./">Back to Game</a>
-      </div>
-
-      <div>
-        <div class="section-label">Model</div>
-        <div class="btn-row" id="model-buttons">
-          <button data-model="all" class="active">All Side-by-Side</button>
-          <button data-model="player">Player Knight</button>
-          <button data-model="goblin">Goblin</button>
-          <button data-model="redGoblin">Red Goblin</button>
-          <button data-model="armoredGoblin">Armored Goblin</button>
-          <button data-model="archerGoblin">Archer Goblin</button>
-          <button data-model="troll">Ash-Blue Troll</button>
-          <button data-model="bolgan">Bolgan (Wounded)</button>
-          <button data-model="deadSoldierA">Dead Soldier (Back)</button>
-          <button data-model="deadSoldierB">Dead Soldier (Prone)</button>
-          <button data-model="deadScoutA">Dead Scout (Side)</button>
-          <button data-model="deadScoutB">Dead Scout (Seated)</button>
+        <div class="header-actions">
+          <a class="back-link" href="./">Game</a>
+          <button id="btn-collapse" class="collapse-btn" type="button" aria-expanded="true" title="Collapse panel">Hide</button>
         </div>
       </div>
 
-      <div>
-        <div class="section-label">Animation</div>
-        <div class="btn-row" id="anim-buttons">
-          <button data-anim="idle" class="active">Idle</button>
-          <button data-anim="walk">Walk / Run</button>
-          <button data-anim="attack">Attack</button>
+      <div class="panel-body" id="panel-body">
+        <div>
+          <div class="section-label">Model</div>
+          <div class="btn-row" id="model-buttons">
+            <button data-model="all" class="active">All Side-by-Side</button>
+            <button data-model="player">Player Knight</button>
+            <button data-model="goblin">Goblin</button>
+            <button data-model="redGoblin">Red Goblin</button>
+            <button data-model="armoredGoblin">Armored Goblin</button>
+            <button data-model="archerGoblin">Archer Goblin</button>
+            <button data-model="troll">Ash-Blue Troll</button>
+            <button data-model="bolgan">Bolgan (Wounded)</button>
+            <button data-model="deadSoldierA">Dead Soldier (Back)</button>
+            <button data-model="deadSoldierB">Dead Soldier (Prone)</button>
+            <button data-model="deadScoutA">Dead Scout (Side)</button>
+            <button data-model="deadScoutB">Dead Scout (Seated)</button>
+          </div>
         </div>
-      </div>
 
-      <div>
-        <div class="section-label">Camera</div>
-        <div class="btn-row" id="cam-buttons">
-          <button data-cam="front" class="active">3/4 Front</button>
-          <button data-cam="topdown">Game Top-Down</button>
-          <button data-cam="side">Side</button>
-          <button data-cam="back">Back</button>
+        <div>
+          <div class="section-label">Animation (Click to Replay)</div>
+          <div class="btn-row" id="anim-buttons"></div>
         </div>
-      </div>
 
-      <div>
-        <div class="section-label">Options</div>
-        <div class="btn-row">
-          <button id="btn-rotate">Auto-Rotate: Off</button>
-          <button id="btn-wireframe">Wireframe: Off</button>
+        <div>
+          <div class="section-label">Camera</div>
+          <div class="btn-row" id="cam-buttons">
+            <button data-cam="front" class="active">3/4 Front</button>
+            <button data-cam="topdown">Game Top-Down</button>
+            <button data-cam="side">Side</button>
+            <button data-cam="back">Back</button>
+          </div>
         </div>
-      </div>
 
-      <div class="hint">
-        Drag to orbit · Scroll to zoom · Right-drag to pan
+        <div>
+          <div class="section-label">Options</div>
+          <div class="btn-row">
+            <button id="btn-rotate">Auto-Rotate: Off</button>
+            <button id="btn-wireframe">Wireframe: Off</button>
+          </div>
+        </div>
+
+        <div class="hint">
+          Drag to orbit · Scroll to zoom · Right-drag to pan
+        </div>
       </div>
     </div>
 
