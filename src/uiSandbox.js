@@ -177,7 +177,7 @@ function triggerUI(mode) {
           dom.deathScreen.classList.add('focused');
           dom.deathChoices?.classList.remove('hidden');
           dom.dialogueBox?.classList.add('voice-ethereal');
-          if (dom.dialogueText) dom.dialogueText.textContent = '"would you like a chance to try again?"';
+          if (dom.dialogueText) dom.dialogueText.textContent = 'would you like a chance to try again?';
           dom.dialogueBox?.classList.remove('hidden');
         };
       }
@@ -193,7 +193,7 @@ function triggerUI(mode) {
         dom.dialogueBox.style.top = '52%';
         dom.dialogueBox.style.setProperty('--tail-x', '50%');
       }
-      if (dom.dialogueText) dom.dialogueText.textContent = '"i remember leading an army for dungeon expedition"';
+      if (dom.dialogueText) dom.dialogueText.textContent = 'i remember leading an army for dungeon expedition';
       dom.dialogueBox?.classList.remove('hidden');
       break;
     case 'dialogue-npc':
@@ -203,12 +203,12 @@ function triggerUI(mode) {
         dom.dialogueBox.style.top = '44%';
         dom.dialogueBox.style.setProperty('--tail-x', '68%');
       }
-      if (dom.dialogueText) dom.dialogueText.textContent = '"Ugh.. captain? I can\'t go anywhere"';
+      if (dom.dialogueText) dom.dialogueText.textContent = "Ugh.. captain? I can't go anywhere";
       dom.dialogueBox?.classList.remove('hidden');
       break;
     case 'dialogue-voice':
       dom.dialogueBox?.classList.add('voice-ethereal');
-      if (dom.dialogueText) dom.dialogueText.textContent = '"your life can\'t end here"';
+      if (dom.dialogueText) dom.dialogueText.textContent = "your life can't end here";
       dom.dialogueBox?.classList.remove('hidden');
       break;
     case 'toast':

@@ -113,7 +113,7 @@ export class DialogueController {
       box.classList.toggle('speaker-npc', !isVoice && speakerId !== 'player');
       box.dataset.speaker = speakerId;
 
-      fullText = `"${text}"`;
+      fullText = text;
       textEl.textContent = '';
       box.classList.remove('hidden');
       this.update();
