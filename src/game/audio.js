@@ -354,7 +354,7 @@ export class GothicAudio {
   playWalkStep() {
     if (this.muted || !this.ctx) return;
     const pitch = 0.75 + Math.random() * 0.5;
-    if (this._playBuffer('walk', 0.32, pitch)) return;
+    if (this._playBuffer('walk', 0.22, pitch)) return;
 
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
@@ -366,7 +366,7 @@ export class GothicAudio {
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.06, now + 0.01);
+    gain.gain.linearRampToValueAtTime(0.042, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
 
     src.connect(filter).connect(gain).connect(this.ctx.destination);
