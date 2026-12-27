@@ -239,6 +239,10 @@ function animateModels(t) {
     playerModel.body.position.y = Math.sin(t * 2.8) * 0.025;
     playerModel.body.rotation.x = 0;
     playerModel.upperBody.rotation.y = 0;
+    playerModel.leftPauldron.position.y = 0.855;
+    playerModel.rightPauldron.position.y = 0.855;
+    playerModel.leftPauldron.rotation.set(0, 0, 0.34);
+    playerModel.rightPauldron.rotation.set(0, 0, -0.34);
     playerModel.leftLegPivot.rotation.x = 0;
     playerModel.rightLegPivot.rotation.x = 0;
     playerModel.cloakPivot.rotation.x = 0.14 + Math.sin(t * 2.5) * 0.05;
@@ -246,9 +250,15 @@ function animateModels(t) {
     playerModel.sword.rotation.set(0.24 + Math.sin(t * 1.9) * 0.02, 0, -0.1);
   } else if (activeAnim === 'walk') {
     const stride = t * 10;
+    const bounce = Math.abs(Math.sin(stride)) * 0.032;
+    const sway = Math.sin(stride) * 0.014;
     playerModel.body.position.y = Math.abs(Math.sin(stride)) * 0.08;
     playerModel.body.rotation.x = 0.12;
     playerModel.upperBody.rotation.y = 0;
+    playerModel.leftPauldron.position.y = 0.855 + bounce + sway;
+    playerModel.rightPauldron.position.y = 0.855 + bounce - sway;
+    playerModel.leftPauldron.rotation.set(0, 0, 0.34);
+    playerModel.rightPauldron.rotation.set(0, 0, -0.34);
     playerModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.6;
     playerModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.6;
     playerModel.cloakPivot.rotation.x = 0.45 + Math.sin(stride * 2) * 0.08;
@@ -257,10 +267,15 @@ function animateModels(t) {
   } else if (activeAnim === 'attack') {
     const p = (t * 1.6) % 1;
     const s = Math.sin(p * Math.PI);
+    const upperTwist = -0.28 + s * 0.62;
     const yaw = -1.24 + s * 2.48;
     playerModel.body.position.y = 0.02;
     playerModel.body.rotation.x = 0.16;
-    playerModel.upperBody.rotation.y = -0.28 + s * 0.62;
+    playerModel.upperBody.rotation.y = upperTwist;
+    playerModel.leftPauldron.position.y = 0.855;
+    playerModel.rightPauldron.position.y = 0.855;
+    playerModel.leftPauldron.rotation.set(-upperTwist * 0.65, 0, 0.34 + s * 0.14);
+    playerModel.rightPauldron.rotation.set(upperTwist * 0.65, 0, -0.34 - s * 0.06);
     playerModel.leftLegPivot.rotation.x = -0.25;
     playerModel.rightLegPivot.rotation.x = 0.25;
     playerModel.swordSwingPivot.rotation.set(-0.08, yaw, -0.1);

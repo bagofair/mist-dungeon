@@ -430,7 +430,15 @@ export class Player extends Entity {
 
     // Pivot upper body slightly with the swing: coil back on windup, whip through into follow-through
     const swingNorm = (eased + 0.1) / 1.1; // 0 (coil) -> 1 (follow-through)
-    this.model.upperBody.rotation.y = (-0.28 + 0.62 * swingNorm) * this.swingDirection;
+    const upperTwist = (-0.28 + 0.62 * swingNorm) * this.swingDirection;
+    this.model.upperBody.rotation.y = upperTwist;
+
+    // Rotate shoulder pads with the swing drive
+    const arcLift = Math.sin(progress * Math.PI) * 0.14;
+    this.model.leftPauldron.rotation.x = -upperTwist * 0.65;
+    this.model.rightPauldron.rotation.x = upperTwist * 0.65;
+    this.model.leftPauldron.rotation.z = 0.34 + arcLift * (this.swingDirection > 0 ? 1 : 0.45);
+    this.model.rightPauldron.rotation.z = -0.34 - arcLift * (this.swingDirection < 0 ? 1 : 0.45);
 
     const startYaw = -1.28 * this.swingDirection;
     const endYaw = 1.24 * this.swingDirection;
@@ -463,11 +471,16 @@ export class Player extends Entity {
     const t = this.recoilTimer / CLASH.recoilDuration;
     // Kick greatsword upward and back on steel-on-steel rebound
     const recoilYaw = -0.85 * this.swingDirection * t + (0.24 * -this.swingDirection) * (1 - t);
-    this.model.upperBody.rotation.y += (-0.18 * this.swingDirection * t - this.model.upperBody.rotation.y) * Math.min(1, 18 * dt);
+    const lerp = Math.min(1, 18 * dt);
+    this.model.upperBody.rotation.y += (-0.18 * this.swingDirection * t - this.model.upperBody.rotation.y) * lerp;
+    this.model.leftPauldron.rotation.x *= Math.exp(-10 * dt);
+    this.model.rightPauldron.rotation.x *= Math.exp(-10 * dt);
+    this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * lerp;
+    this.model.rightPauldron.rotation.z += (-0.34 - this.model.rightPauldron.rotation.z) * lerp;
     this.model.swordSwingPivot.rotation.y += (recoilYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 20 * dt);
     this.model.swordSwingPivot.rotation.x += (-0.36 * t - this.model.swordSwingPivot.rotation.x) * Math.min(1, 20 * dt);
     this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
-    this.model.sword.rotation.x += (0.45 - this.model.sword.rotation.x) * Math.min(1, 18 * dt);
+    this.model.sword.rotation.x += (0.45 - this.model.sword.rotation.x) * lerp;
     this.model.sword.rotation.z *= Math.exp(-10 * dt);
     this.model.arcMat.opacity = Math.max(0, this.model.arcMat.opacity - dt * 10);
   }
@@ -479,12 +492,17 @@ export class Player extends Entity {
     const targetBladePitch = 0.24 + Math.sin(this.animTime * 1.9) * 0.02;
     const targetBladeRoll = -0.1 * this.restSide;
 
+    const pLerp = Math.min(1, 10 * dt);
     this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
+    this.model.leftPauldron.rotation.x *= Math.exp(-10 * dt);
+    this.model.rightPauldron.rotation.x *= Math.exp(-10 * dt);
+    this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * pLerp;
+    this.model.rightPauldron.rotation.z += (-0.34 - this.model.rightPauldron.rotation.z) * pLerp;
     this.model.swordSwingPivot.rotation.y += (restYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 9 * dt);
     this.model.swordSwingPivot.rotation.x += (restPitch - this.model.swordSwingPivot.rotation.x) * Math.min(1, 9 * dt);
     this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
-    this.model.sword.rotation.x += (targetBladePitch - this.model.sword.rotation.x) * Math.min(1, 10 * dt);
-    this.model.sword.rotation.z += (targetBladeRoll - this.model.sword.rotation.z) * Math.min(1, 10 * dt);
+    this.model.sword.rotation.x += (targetBladePitch - this.model.sword.rotation.x) * pLerp;
+    this.model.sword.rotation.z += (targetBladeRoll - this.model.sword.rotation.z) * pLerp;
     this.model.arcMat.opacity = Math.max(0, this.model.arcMat.opacity - dt * 6);
   }
 
@@ -495,24 +513,36 @@ export class Player extends Entity {
     if (this.recoilTimer > 0) {
       this.model.body.rotation.x = -0.32 * (this.recoilTimer / CLASH.recoilDuration);
       this.model.body.position.y = 0.03;
+      this.model.leftPauldron.position.y = 0.855;
+      this.model.rightPauldron.position.y = 0.855;
     } else if (this.dashTimer > 0) {
       this.model.body.rotation.x = 0.34;
       this.model.body.position.y = 0.08;
       this.model.leftLegPivot.rotation.x = -0.65;
       this.model.rightLegPivot.rotation.x = 0.55;
       this.model.cloakPivot.rotation.x = 0.85;
+      this.model.leftPauldron.position.y = 0.875;
+      this.model.rightPauldron.position.y = 0.875;
     } else if (moving) {
       this.model.body.rotation.x += (0.14 - this.model.body.rotation.x) * Math.min(1, 12 * dt);
       this.model.body.position.y = Math.abs(Math.sin(stride)) * 0.09;
       this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.62 * moveMag;
       this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.62 * moveMag;
       this.model.cloakPivot.rotation.x = 0.34 + moveMag * 0.34 + Math.sin(stride * 2) * 0.08;
+      // Subtle shoulder pad jump/bounce synced to walk stride
+      const bounce = Math.abs(Math.sin(stride)) * 0.032 * moveMag;
+      const sway = Math.sin(stride) * 0.014 * moveMag;
+      this.model.leftPauldron.position.y = 0.855 + bounce + sway;
+      this.model.rightPauldron.position.y = 0.855 + bounce - sway;
     } else {
       this.model.body.rotation.x += (0 - this.model.body.rotation.x) * Math.min(1, 12 * dt);
       this.model.body.position.y = Math.sin(this.animTime * 2.8) * 0.025;
       this.model.leftLegPivot.rotation.x *= Math.exp(-12 * dt);
       this.model.rightLegPivot.rotation.x *= Math.exp(-12 * dt);
       this.model.cloakPivot.rotation.x = 0.14 + Math.sin(this.animTime * 2.5) * 0.05;
+      const pSettle = Math.min(1, 12 * dt);
+      this.model.leftPauldron.position.y += (0.855 - this.model.leftPauldron.position.y) * pSettle;
+      this.model.rightPauldron.position.y += (0.855 - this.model.rightPauldron.position.y) * pSettle;
     }
 
     // Subtle range ring cue: glows warm brass-gold when auto-attack target is in vicinity

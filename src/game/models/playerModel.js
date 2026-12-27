@@ -330,6 +330,8 @@ export function createPlayerModel(textures) {
   upperBody.add(pouch);
 
   // Layered riveted gothic pauldrons on both shoulders
+  let leftPauldron = null;
+  let rightPauldron = null;
   for (const side of [-1, 1]) {
     const pauldronGroup = new THREE.Group();
     pauldronGroup.position.set(side * 0.305, 0.855, 0.0);
@@ -348,6 +350,8 @@ export function createPlayerModel(textures) {
 
     pauldronGroup.add(topPlate, rimBand, rivet);
     upperBody.add(pauldronGroup);
+    if (side === -1) leftPauldron = pauldronGroup;
+    else rightPauldron = pauldronGroup;
   }
 
   // --- Chibi-Gothic Greathelm (half-scale, seated snugly on gorget) ---
@@ -671,6 +675,8 @@ export function createPlayerModel(textures) {
     upperBody,
     leftLegPivot,
     rightLegPivot,
+    leftPauldron,
+    rightPauldron,
     leftArmPivot,
     cloakPivot,
     lanternPivot,
