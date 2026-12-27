@@ -15,6 +15,10 @@ const SFX_PATHS = {
   clashShield: `${BASE}audio/clash_shield.m4a${VERSION_QS}`,
 };
 
+export function getAudioAssetCount() {
+  return Object.keys(SFX_PATHS).length;
+}
+
 // Web Audio SFX player with M4A (AAC) asset support and procedural gothic synth fallback.
 export class GothicAudio {
   constructor() {
@@ -33,6 +37,18 @@ export class GothicAudio {
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .catch(() => null);
     }
+  }
+
+  async waitForPreload(onAssetLoaded) {
+    const promises = Object.values(this._rawPromises);
+    if (promises.length === 0) return;
+    await Promise.all(
+      promises.map((p) =>
+        Promise.resolve(p).finally(() => {
+          onAssetLoaded?.();
+        })
+      )
+    );
   }
 
   _decodeAll() {

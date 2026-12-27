@@ -56,6 +56,9 @@ const dom = {
   btnNewGame: document.getElementById('btn-new-game'),
   introFade: document.getElementById('intro-fade'),
   loadingOverlay: document.getElementById('loading-overlay'),
+  loadingSub: document.getElementById('loading-sub'),
+  loadingBarFill: document.getElementById('loading-bar-fill'),
+  loadingPct: document.getElementById('loading-pct'),
 };
 
 if (dom.titleScreen) {

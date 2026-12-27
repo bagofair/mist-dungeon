@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { CAMERA, CHEST, CLASH, FORK, GOBLIN, PLAYER, WEATHER, WORLD } from './config.js';
-import { loadGothicTextures } from './textures.js';
-import { GothicAudio } from './audio.js';
+import {
+  getTextureAssetCount,
+  getUiImageAssetCount,
+  loadGothicTextures,
+  preloadUiImages,
+} from './textures.js';
+import { getAudioAssetCount, GothicAudio } from './audio.js';
 import { ForestWorld } from './world/ForestWorld.js';
 import { Player } from './entities/Player.js';
 import { Arrow } from './entities/Arrow.js';
@@ -103,7 +108,40 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 9 / 16, 0.5, 65);
     this.handleResize();
 
-    this.textures = await loadGothicTextures(this.renderer);
+    const totalAssets = Math.max(
+      1,
+      getTextureAssetCount() + getUiImageAssetCount() + getAudioAssetCount()
+    );
+    let loadedAssets = 0;
+    const reportAssetLoaded = () => {
+      loadedAssets += 1;
+      const pct = Math.min(100, Math.round((loadedAssets / totalAssets) * 100));
+      if (this.dom.loadingBarFill) {
+        this.dom.loadingBarFill.style.width = `${pct}%`;
+      }
+      if (this.dom.loadingPct) {
+        this.dom.loadingPct.textContent = `${pct}%`;
+      }
+    };
+
+    const fontsReady = document.fonts?.ready
+      ? Promise.race([
+          document.fonts.ready,
+          new Promise((resolve) => window.setTimeout(resolve, 1500)),
+        ])
+      : Promise.resolve();
+
+    const [textures] = await Promise.all([
+      loadGothicTextures(this.renderer, reportAssetLoaded),
+      preloadUiImages(reportAssetLoaded),
+      this.audio.waitForPreload(reportAssetLoaded),
+      fontsReady,
+    ]);
+    this.textures = textures;
+
+    if (this.dom.loadingSub) {
+      this.dom.loadingSub.textContent = 'Into the mist…';
+    }
 
     this.world = new ForestWorld(this.textures, Date.now() & 0xffffffff);
     this.scene.add(this.world.group);
@@ -209,8 +247,10 @@ export class Game {
 
     this.menu.updateHud(this.player);
     this.controls.setEnabled(false);
-    this.dom.loadingOverlay.classList.add('loaded');
     this.dom.introFade?.classList.add('fade-out');
+    window.setTimeout(() => {
+      this.dom.loadingOverlay?.classList.add('loaded');
+    }, 180);
 
     this.running = true;
     this.clock.start();

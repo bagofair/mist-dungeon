@@ -16,6 +16,39 @@ const TEXTURE_PATHS = {
   cloakCrimson: `${BASE}textures/cloak_crimson.jpg${VERSION_QS}`,
 };
 
+const UI_IMAGE_PATHS = [
+  `${BASE}textures/title_cover.jpg${VERSION_QS}`,
+  `${BASE}textures/old_paper.jpg${VERSION_QS}`,
+];
+
+export function getTextureAssetCount() {
+  return Object.keys(TEXTURE_PATHS).length;
+}
+
+export function getUiImageAssetCount() {
+  return UI_IMAGE_PATHS.length;
+}
+
+export async function preloadUiImages(onAssetLoaded) {
+  await Promise.all(
+    UI_IMAGE_PATHS.map(
+      (url) =>
+        new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            onAssetLoaded?.();
+            resolve();
+          };
+          img.onerror = () => {
+            onAssetLoaded?.();
+            resolve();
+          };
+          img.src = url;
+        })
+    )
+  );
+}
+
 function configureTexture(tex, repeatX = 1, repeatY = 1, maxAniso = 4) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -29,7 +62,7 @@ function configureTexture(tex, repeatX = 1, repeatY = 1, maxAniso = 4) {
   return tex;
 }
 
-export async function loadGothicTextures(renderer) {
+export async function loadGothicTextures(renderer, onAssetLoaded) {
   const loader = new THREE.TextureLoader();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -40,7 +73,10 @@ export async function loadGothicTextures(renderer) {
         new Promise((resolve, reject) => {
           loader.load(
             url,
-            (tex) => resolve([key, configureTexture(tex, 1, 1, maxAniso)]),
+            (tex) => {
+              onAssetLoaded?.();
+              resolve([key, configureTexture(tex, 1, 1, maxAniso)]);
+            },
             undefined,
             (err) => reject(new Error(`Failed to load texture ${url}: ${err}`))
           );
