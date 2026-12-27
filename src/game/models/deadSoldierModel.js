@@ -319,14 +319,14 @@ export function createDeadSoldierModel(textures, poseVariant = 0) {
   const shadowMat = new THREE.MeshBasicMaterial({
     color: 0x050404,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.34,
     depthWrite: false,
   });
 
   // Ground contact shadow & dark dried blood pool
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.76, 16), shadowMat);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.46, 16), shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(1.0, 1.32, 1.0);
+  shadow.scale.set(0.85, 1.05, 1.0);
   shadow.position.set(0, 0.012, 0.04);
   root.add(shadow);
 

@@ -332,13 +332,13 @@ export function createDeadScoutModel(textures, poseVariant = 0) {
   const shadowMat = new THREE.MeshBasicMaterial({
     color: 0x050404,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.32,
     depthWrite: false,
   });
 
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.68, 16), shadowMat);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(variant === 0 ? 1.15 : 0.95, variant === 0 ? 1.2 : 1.08, 1.0);
+  shadow.scale.set(variant === 0 ? 0.92 : 0.82, variant === 0 ? 0.98 : 0.9, 1.0);
   shadow.position.set(0, 0.012, 0.06);
   root.add(shadow);
 
