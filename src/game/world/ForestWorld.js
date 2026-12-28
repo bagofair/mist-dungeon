@@ -256,11 +256,21 @@ export class ForestWorld {
     });
 
     this.bushMat = new THREE.MeshStandardMaterial({
-      map: this.textures.pineFoliage,
-      color: 0x647a54,
-      roughness: 0.94,
-      metalness: 0.01,
-      flatShading: false,
+      color: 0x4b5c2b,
+      bumpMap: this.textures.pineFoliage,
+      bumpScale: 0.08,
+      roughness: 0.96,
+      metalness: 0.0,
+      flatShading: true,
+    });
+
+    this.bushTipMat = new THREE.MeshStandardMaterial({
+      color: 0x627437,
+      bumpMap: this.textures.pineFoliage,
+      bumpScale: 0.06,
+      roughness: 0.95,
+      metalness: 0.0,
+      flatShading: true,
     });
 
     this.flowerStemMat = new THREE.MeshStandardMaterial({
@@ -338,7 +348,20 @@ export class ForestWorld {
     this.stakeTipGeo = new THREE.ConeGeometry(0.04, 0.26, 5);
     this.stakeTipGeo.translate(0, 1.24, 0);
     this.crossBarGeo = new THREE.BoxGeometry(1.0, 0.075, 0.075);
-    this.bushLobeGeo = new THREE.SphereGeometry(0.38, 12, 9);
+    this.bushLobeGeo = new THREE.IcosahedronGeometry(0.36, 1);
+    const bushPos = this.bushLobeGeo.attributes.position;
+    for (let i = 0; i < bushPos.count; i++) {
+      const vx = bushPos.getX(i);
+      const vy = bushPos.getY(i);
+      const vz = bushPos.getZ(i);
+      // Deterministic hash so shared vertices move identically without tearing
+      const h = Math.sin(vx * 127.1 + vy * 311.7 + vz * 74.7) * 43758.5453;
+      const jitter = 0.72 + (h - Math.floor(h)) * 0.56;
+      bushPos.setXYZ(i, vx * jitter, vy * (0.8 + (h - Math.floor(h)) * 0.42), vz * jitter);
+    }
+    this.bushLobeGeo.computeVertexNormals();
+    this.bushTuftGeo = new THREE.ConeGeometry(0.14, 0.34, 4);
+    this.bushTuftGeo.translate(0, 0.14, 0);
     this.stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.28, 4);
     this.stemGeo.translate(0, 0.14, 0);
     this.petalGeo = new THREE.DodecahedronGeometry(0.068, 0);
@@ -652,16 +675,40 @@ export class ForestWorld {
 
     const lobeCount = 4 + Math.floor(rng() * 3);
     for (let i = 0; i < lobeCount; i++) {
-      const lobe = new THREE.Mesh(this.bushLobeGeo, this.bushMat);
+      const lobe = new THREE.Mesh(
+        this.bushLobeGeo,
+        i % 3 === 1 ? this.bushTipMat : this.bushMat
+      );
       const angle = (i / lobeCount) * Math.PI * 2 + rng() * 0.5;
-      const dist = i === 0 ? 0 : 0.25 + rng() * 0.16;
-      const ls = i === 0 ? 1.12 : 0.8 + rng() * 0.32;
-      lobe.scale.set(ls * (0.94 + rng() * 0.2), ls * (0.72 + rng() * 0.22), ls);
-      lobe.position.set(Math.cos(angle) * dist, ls * 0.24, Math.sin(angle) * dist);
-      lobe.rotation.set(rng() * 0.5, rng() * Math.PI * 2, rng() * 0.5);
+      const dist = i === 0 ? 0 : 0.23 + rng() * 0.17;
+      const ls = i === 0 ? 1.08 : 0.76 + rng() * 0.34;
+      lobe.scale.set(ls * (0.9 + rng() * 0.24), ls * (0.78 + rng() * 0.28), ls * (0.9 + rng() * 0.22));
+      lobe.position.set(Math.cos(angle) * dist, ls * 0.26, Math.sin(angle) * dist);
+      lobe.rotation.set(rng() * 0.8, rng() * Math.PI * 2, rng() * 0.8);
       lobe.castShadow = true;
       lobe.receiveShadow = true;
       group.add(lobe);
+    }
+
+    // Protruding foliage tufts for a fizzy, jagged silhouette distinct from flat puddles
+    const tuftCount = 6 + Math.floor(rng() * 4);
+    for (let i = 0; i < tuftCount; i++) {
+      const isCrown = i < 2;
+      const tuft = new THREE.Mesh(
+        this.bushTuftGeo,
+        i % 2 === 0 || isCrown ? this.bushTipMat : this.bushMat
+      );
+      const angle = (i / Math.max(1, tuftCount - 2)) * Math.PI * 2 + rng() * 0.65;
+      const dist = isCrown ? rng() * 0.16 : 0.26 + rng() * 0.24;
+      const ty = isCrown ? 0.34 + rng() * 0.14 : 0.12 + rng() * 0.22;
+      const ts = isCrown ? 0.85 + rng() * 0.35 : 0.7 + rng() * 0.45;
+      tuft.scale.set(ts * (0.85 + rng() * 0.35), ts * (0.9 + rng() * 0.4), ts * (0.85 + rng() * 0.35));
+      tuft.position.set(Math.cos(angle) * dist, ty, Math.sin(angle) * dist);
+      const tilt = isCrown ? 0.15 + rng() * 0.35 : 0.55 + rng() * 0.55;
+      tuft.rotation.set(Math.sin(angle) * tilt, -angle, -Math.cos(angle) * tilt);
+      tuft.castShadow = true;
+      tuft.receiveShadow = true;
+      group.add(tuft);
     }
 
     chunkGroup.add(group);
