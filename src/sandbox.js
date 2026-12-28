@@ -11,6 +11,7 @@ import { createTrollModel } from './game/models/trollModel.js';
 import { createWoundedManModel } from './game/models/woundedManModel.js';
 import { createDeadSoldierModel } from './game/models/deadSoldierModel.js';
 import { createDeadScoutModel } from './game/models/deadScoutModel.js';
+import { Effects } from './game/systems/Effects.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -81,6 +82,9 @@ scene.add(floorMesh);
 const grid = new THREE.GridHelper(14, 28, 0x3b3530, 0x221f22);
 grid.position.y = 0.002;
 scene.add(grid);
+
+const effects = new Effects(scene, null);
+let lastTrollFxKey = '';
 
 let playerModel = null;
 let goblinModel = null;
@@ -342,15 +346,15 @@ function resetModelPoses() {
   }
 
   if (trollModel) {
-    trollModel.body.position.set(0, 0, 0);
+    trollModel.body.position.set(0, 0.02, 0);
     trollModel.body.rotation.set(0, 0, 0);
     trollModel.upperBody.position.set(0, 0.66, 0);
     trollModel.upperBody.rotation.set(0, 0, 0);
     trollModel.head.rotation.set(0, 0, 0);
     trollModel.leftLegPivot.rotation.set(0, 0, 0);
     trollModel.rightLegPivot.rotation.set(0, 0, 0);
-    trollModel.leftArmPivot.rotation.set(-0.14, 0, 0.08);
-    trollModel.weaponPivot.rotation.set(-0.16, 0, -0.08);
+    trollModel.leftArmPivot.rotation.set(-0.26, 0, 0.16);
+    trollModel.weaponPivot.rotation.set(-0.34, 0, -0.14);
     trollModel.rightElbowPivot.rotation.set(
       TROLL_DEFAULT_RIGHT_ELBOW.x,
       TROLL_DEFAULT_RIGHT_ELBOW.y,
@@ -365,6 +369,7 @@ function resetModelPoses() {
     trollModel.shadowDisc.scale.set(1, 1, 1);
     trollModel.eyeMat.color.setHex(0xa8e8ff);
   }
+  lastTrollFxKey = '';
 }
 
 function animatePlayer(t) {
@@ -739,6 +744,13 @@ function animateArcherGoblin(g, t) {
   }
 }
 
+function triggerTrollSandboxFx(key, fn) {
+  if (!trollModel?.root.visible) return;
+  if (lastTrollFxKey === key) return;
+  lastTrollFxKey = key;
+  fn();
+}
+
 function animateTroll(t) {
   let anim = activeAnim;
   if (anim === 'attack') {
@@ -752,264 +764,321 @@ function animateTroll(t) {
   trollModel.shadowDisc.scale.set(1, 1, 1);
   trollModel.eyeMat.color.setHex(0xa8e8ff);
 
+  const tx = trollModel.root.position.x;
+  const tz = trollModel.root.position.z;
+
   if (anim === 'idle') {
     const breath = Math.sin(t * 1.9);
-    trollModel.body.position.y = breath * 0.035;
+    trollModel.body.position.y = 0.02 + breath * 0.02;
     trollModel.body.rotation.x = 0;
     trollModel.upperBody.position.y = 0.66;
-    trollModel.upperBody.rotation.set(0.08 + breath * 0.025, 0, Math.sin(t * 0.95) * 0.02);
+    trollModel.upperBody.rotation.set(0.06 + breath * 0.025, 0, Math.sin(t * 0.95) * 0.02);
     trollModel.head.rotation.set(breath * 0.04, Math.sin(t * 1.1) * 0.07, 0);
     trollModel.leftLegPivot.rotation.x = 0;
     trollModel.rightLegPivot.rotation.x = 0;
-    trollModel.leftArmPivot.rotation.set(-0.14 + Math.sin(t * 1.8) * 0.05, 0, 0.08);
-    trollModel.weaponPivot.rotation.set(-0.16 - Math.sin(t * 1.8) * 0.05, 0, -0.08);
+    trollModel.leftArmPivot.rotation.set(-0.26 + Math.sin(t * 1.8) * 0.05, 0, 0.16);
+    trollModel.weaponPivot.rotation.set(-0.34 - Math.sin(t * 1.8) * 0.05, 0, -0.14);
     trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
     trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, TROLL_DEFAULT_CLUB.z);
   } else if (anim === 'walk') {
+    // Contralateral gait: right leg forward -> left arm forward
     const stride = t * 4.6;
     const s = Math.sin(stride);
     const bob = Math.abs(s);
-    trollModel.body.position.y = bob * 0.09;
-    trollModel.body.rotation.x = 0.06;
+    trollModel.body.position.y = 0.04 + bob * 0.07;
+    trollModel.body.rotation.x = 0;
     trollModel.upperBody.position.y = 0.66;
-    trollModel.upperBody.rotation.set(0.14 + bob * 0.05, s * 0.08, s * 0.09);
+    trollModel.upperBody.rotation.set(0.14 + bob * 0.05, s * 0.09, s * 0.08);
     trollModel.head.rotation.set(-0.04, -s * 0.06, 0);
-    trollModel.leftLegPivot.rotation.x = s * 0.44;
-    trollModel.rightLegPivot.rotation.x = -s * 0.44;
-    trollModel.leftArmPivot.rotation.set(-0.18 - s * 0.34, 0, 0.08);
-    trollModel.weaponPivot.rotation.set(-0.2 + s * 0.28, 0, -0.08);
+    trollModel.leftLegPivot.rotation.x = s * 0.42;
+    trollModel.rightLegPivot.rotation.x = -s * 0.42;
+    trollModel.leftArmPivot.rotation.set(-0.28 + s * 0.34, 0, 0.16);
+    trollModel.weaponPivot.rotation.set(-0.36 - s * 0.28, 0, -0.14);
     trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
     trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, TROLL_DEFAULT_CLUB.z);
   } else if (anim === 'trollDoubleSlam') {
-    // Full 2-slam sequence: windup (0.68) -> slam 1 (0.24) -> mid raise (0.44) -> slam 2 (0.28) -> recover (0.56)
-    const cycle = t % 2.2;
+    // Full 2-slam sequence (weapon arm only raises, zero ground clipping, earth bursts on both slams)
+    const cycleLen = 2.2;
+    const cycleIndex = Math.floor(t / cycleLen);
+    const cycle = t % cycleLen;
     if (cycle < 0.68) {
       const p = cycle / 0.68;
       const ease = 1 - Math.pow(1 - Math.min(1, p * 1.25), 2);
       const tremble = Math.sin(t * 38) * 0.04 * p;
-      trollModel.body.position.y = 0.04 * ease;
+      trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66 + 0.03 * ease;
-      trollModel.upperBody.rotation.set(-0.42 * ease, -0.22 * ease, 0.08 * ease + tremble * 0.5);
-      trollModel.head.rotation.set(-0.28 * ease, 0, 0);
-      trollModel.leftLegPivot.rotation.x = -0.14 * ease;
-      trollModel.rightLegPivot.rotation.x = 0.14 * ease;
-      trollModel.leftArmPivot.rotation.set(-1.75 * ease, 0, 0.12);
-      trollModel.weaponPivot.rotation.set(-2.55 * ease + tremble, 0, -0.12 * ease);
-      trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x + 0.66 * ease, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-      trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x - 0.88 * ease, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(-0.32 * ease, -0.18 * ease, 0.06 * ease + tremble * 0.5);
+      trollModel.head.rotation.set(-0.22 * ease, 0, 0);
+      trollModel.leftLegPivot.rotation.x = -0.1 * ease;
+      trollModel.rightLegPivot.rotation.x = 0.06 * ease;
+      trollModel.leftArmPivot.rotation.set(-0.26 + 0.44 * ease, 0, 0.16 + 0.12 * ease);
+      trollModel.weaponPivot.rotation.set(-0.34 - 2.31 * ease + tremble, 0, -0.14 + 0.06 * ease);
+      trollModel.rightElbowPivot.rotation.set(
+        TROLL_DEFAULT_RIGHT_ELBOW.x + 0.11 * ease,
+        0,
+        0.52 - 0.04 * ease
+      );
+      trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x + 1.53 * ease, 0, TROLL_DEFAULT_CLUB.z);
       trollModel.eyeMat.color.setHex(p > 0.65 ? 0xfff2a6 : 0x7fd8ff);
     } else if (cycle < 0.92) {
       const p = (cycle - 0.68) / 0.24;
       const slam = 1 - Math.pow(1 - p, 3);
-      trollModel.body.position.y = 0.04 - 0.11 * slam;
-      trollModel.body.rotation.x = 0.05 * slam;
-      trollModel.upperBody.position.y = 0.69 - 0.11 * slam;
-      trollModel.upperBody.rotation.set(-0.42 + 1.0 * slam, -0.22 + 0.4 * slam, 0.08 - 0.14 * slam);
-      trollModel.head.rotation.set(-0.28 + 0.52 * slam, 0, 0);
-      trollModel.leftLegPivot.rotation.x = -0.14 + 0.24 * slam;
-      trollModel.rightLegPivot.rotation.x = 0.14 - 0.24 * slam;
-      trollModel.leftArmPivot.rotation.set(-1.75 + 1.38 * slam, 0, 0.12);
-      trollModel.weaponPivot.rotation.set(-2.55 + 1.85 * slam, 0, -0.12);
-      trollModel.rightElbowPivot.rotation.set(0.3 - 0.46 * slam, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-      trollModel.club.rotation.set(0.44 + 1.44 * slam, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(-0.32 + 0.64 * slam, -0.18 + 0.4 * slam, 0.06 - 0.12 * slam);
+      trollModel.head.rotation.set(-0.22 + 0.42 * slam, 0, 0);
+      trollModel.leftLegPivot.rotation.x = -0.1 + 0.14 * slam;
+      trollModel.rightLegPivot.rotation.x = 0.06 - 0.18 * slam;
+      trollModel.leftArmPivot.rotation.set(0.18 + 0.16 * slam, 0, 0.28 + 0.04 * slam);
+      trollModel.weaponPivot.rotation.set(-2.65 + 1.55 * slam, 0, -0.08);
+      trollModel.rightElbowPivot.rotation.set(-0.25 + 0.07 * slam, 0, 0.48);
+      trollModel.club.rotation.set(2.85 - 0.03 * slam, 0, TROLL_DEFAULT_CLUB.z);
       trollModel.eyeMat.color.setHex(0xffffff);
+      if (p >= 0.56) {
+        triggerTrollSandboxFx(`ds1_${cycleIndex}`, () => {
+          effects.spawnGroundSlam(tx, tz + 1.85, 2.0, 0.9);
+        });
+      }
     } else if (cycle < 1.36) {
       const p = (cycle - 0.92) / 0.44;
       const raise = 1 - Math.pow(1 - p, 2);
-      trollModel.body.position.y = -0.07 + 0.12 * raise;
-      trollModel.body.rotation.x = 0.05 * (1 - raise);
-      trollModel.upperBody.position.y = 0.58 + 0.12 * raise;
-      trollModel.upperBody.rotation.set(0.58 - 1.05 * raise, 0.18 - 0.42 * raise, -0.06 + 0.16 * raise);
-      trollModel.head.rotation.set(0.24 - 0.56 * raise, 0, 0);
-      trollModel.leftLegPivot.rotation.x = 0.1 - 0.28 * raise;
-      trollModel.rightLegPivot.rotation.x = -0.1 + 0.28 * raise;
-      trollModel.leftArmPivot.rotation.set(-0.37 - 1.5 * raise, 0, 0.12);
-      trollModel.weaponPivot.rotation.set(-0.7 - 1.98 * raise, 0, -0.12);
-      trollModel.rightElbowPivot.rotation.set(-0.16 + 0.48 * raise, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-      trollModel.club.rotation.set(1.88 - 1.48 * raise, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(0.32 - 0.68 * raise, 0.22 - 0.42 * raise, -0.06 + 0.14 * raise);
+      trollModel.head.rotation.set(0.2 - 0.46 * raise, 0, 0);
+      trollModel.leftLegPivot.rotation.x = 0.04 - 0.14 * raise;
+      trollModel.rightLegPivot.rotation.x = -0.12 + 0.18 * raise;
+      trollModel.leftArmPivot.rotation.set(0.34 - 0.16 * raise, 0, 0.32 - 0.04 * raise);
+      trollModel.weaponPivot.rotation.set(-1.1 - 1.6 * raise, 0, -0.08);
+      trollModel.rightElbowPivot.rotation.set(-0.18 - 0.07 * raise, 0, 0.48);
+      trollModel.club.rotation.set(2.82 + 0.04 * raise, 0, TROLL_DEFAULT_CLUB.z);
       trollModel.eyeMat.color.setHex(p > 0.55 ? 0xfff2a6 : 0x7fd8ff);
     } else if (cycle < 1.64) {
       const p = (cycle - 1.36) / 0.28;
       const slam = 1 - Math.pow(1 - p, 3);
-      trollModel.body.position.y = 0.05 - 0.15 * slam;
-      trollModel.body.rotation.x = 0.07 * slam;
-      trollModel.upperBody.position.y = 0.7 - 0.14 * slam;
-      trollModel.upperBody.rotation.set(-0.47 + 1.12 * slam, -0.24 + 0.48 * slam, 0.1 - 0.18 * slam);
-      trollModel.head.rotation.set(-0.32 + 0.6 * slam, 0, 0);
-      trollModel.leftLegPivot.rotation.x = -0.18 + 0.3 * slam;
-      trollModel.rightLegPivot.rotation.x = 0.18 - 0.3 * slam;
-      trollModel.leftArmPivot.rotation.set(-1.87 + 1.45 * slam, 0, 0.12);
-      trollModel.weaponPivot.rotation.set(-2.68 + 2.02 * slam, 0, -0.12);
-      trollModel.rightElbowPivot.rotation.set(0.32 - 0.5 * slam, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-      trollModel.club.rotation.set(0.4 + 1.54 * slam, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(-0.36 + 0.7 * slam, -0.2 + 0.44 * slam, 0.08 - 0.16 * slam);
+      trollModel.head.rotation.set(-0.26 + 0.48 * slam, 0, 0);
+      trollModel.leftLegPivot.rotation.x = -0.1 + 0.14 * slam;
+      trollModel.rightLegPivot.rotation.x = 0.06 - 0.18 * slam;
+      trollModel.leftArmPivot.rotation.set(0.18 + 0.18 * slam, 0, 0.28 + 0.06 * slam);
+      trollModel.weaponPivot.rotation.set(-2.7 + 1.6 * slam, 0, -0.08);
+      trollModel.rightElbowPivot.rotation.set(-0.25 + 0.07 * slam, 0, 0.48);
+      trollModel.club.rotation.set(2.86 - 0.04 * slam, 0, TROLL_DEFAULT_CLUB.z);
       trollModel.eyeMat.color.setHex(0xffffff);
+      if (p >= 0.5) {
+        triggerTrollSandboxFx(`ds2_${cycleIndex}`, () => {
+          effects.spawnGroundSlam(tx, tz + 1.85, 2.2, 1.2);
+        });
+      }
     } else {
       const u = (cycle - 1.64) / 0.56;
       const rec = 1 - Math.pow(1 - u, 2);
-      trollModel.body.position.y = -0.1 * (1 - rec);
-      trollModel.body.rotation.x = 0.07 * (1 - rec);
-      trollModel.upperBody.position.y = 0.56 + 0.1 * rec;
-      trollModel.upperBody.rotation.set(0.65 * (1 - rec) + 0.08 * rec, 0.24 * (1 - rec), -0.08 * (1 - rec));
-      trollModel.head.rotation.set(0.28 * (1 - rec), 0, 0);
-      trollModel.leftLegPivot.rotation.x = 0.12 * (1 - rec);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(0.34 * (1 - rec) + 0.06 * rec, 0.24 * (1 - rec), -0.08 * (1 - rec));
+      trollModel.head.rotation.set(0.22 * (1 - rec), 0, 0);
+      trollModel.leftLegPivot.rotation.x = 0.04 * (1 - rec);
       trollModel.rightLegPivot.rotation.x = -0.12 * (1 - rec);
-      trollModel.leftArmPivot.rotation.set(-0.42 * (1 - rec) - 0.14 * rec, 0, 0.08);
-      trollModel.weaponPivot.rotation.set(-0.66 * (1 - rec) - 0.16 * rec, 0, -0.08);
-      trollModel.rightElbowPivot.rotation.set(-0.18 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.x * rec, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-      trollModel.club.rotation.set(1.94 * (1 - rec) + TROLL_DEFAULT_CLUB.x * rec, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.leftArmPivot.rotation.set(0.36 * (1 - rec) - 0.26 * rec, 0, 0.34 * (1 - rec) + 0.16 * rec);
+      trollModel.weaponPivot.rotation.set(-1.1 * (1 - rec) - 0.34 * rec, 0, -0.08 * (1 - rec) - 0.14 * rec);
+      trollModel.rightElbowPivot.rotation.set(
+        -0.18 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.x * rec,
+        0,
+        0.48 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.z * rec
+      );
+      trollModel.club.rotation.set(2.82 * (1 - rec) + TROLL_DEFAULT_CLUB.x * rec, 0, TROLL_DEFAULT_CLUB.z);
     }
   } else if (anim === 'trollJumpSlam') {
     // Windup crouch (0.58) -> airborne leap (0.62) -> landing hold (0.36) -> recover (0.54)
-    const cycle = t % 2.1;
+    const cycleLen = 2.1;
+    const cycleIndex = Math.floor(t / cycleLen);
+    const cycle = t % cycleLen;
     if (cycle < 0.58) {
       const p = cycle / 0.58;
       const ease = 1 - Math.pow(1 - Math.min(1, p * 1.25), 2);
-      trollModel.body.position.y = -0.24 * ease;
-      trollModel.body.rotation.x = 0.08 * ease;
-      trollModel.upperBody.position.y = 0.66 - 0.04 * ease;
-      trollModel.upperBody.rotation.set(0.42 * ease, 0, 0);
-      trollModel.head.rotation.set(-0.22 * ease, 0, 0);
-      trollModel.leftLegPivot.rotation.x = -0.34 * ease;
-      trollModel.rightLegPivot.rotation.x = -0.34 * ease;
-      trollModel.leftArmPivot.rotation.set(0.32 * ease, 0, 0.28 * ease);
-      trollModel.weaponPivot.rotation.set(0.32 * ease, 0, -0.28 * ease);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(0.34 * ease, 0, 0);
+      trollModel.head.rotation.set(-0.2 * ease, 0, 0);
+      trollModel.leftLegPivot.rotation.x = -0.16 * ease;
+      trollModel.rightLegPivot.rotation.x = -0.16 * ease;
+      trollModel.leftArmPivot.rotation.set(-0.26 - 0.34 * ease, 0, 0.16 + 0.52 * ease);
+      trollModel.weaponPivot.rotation.set(-0.34 - 0.38 * ease, 0, -0.14 - 0.52 * ease);
       trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-      trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x - 0.24 * ease, 0, TROLL_DEFAULT_CLUB.z);
       trollModel.eyeMat.color.setHex(p > 0.6 ? 0xfff2a6 : 0x7fd8ff);
     } else if (cycle < 1.2) {
       const p = (cycle - 0.58) / 0.62;
       const arc = Math.sin(p * Math.PI);
-      trollModel.body.position.y = arc * 2.35;
+      trollModel.body.position.y = 0.02 + arc * 2.35;
       trollModel.shadowDisc.scale.setScalar(1 - arc * 0.34);
       trollModel.eyeMat.color.setHex(0xffffff);
       if (p < 0.62) {
         const u = p / 0.62;
         const lift = 1 - Math.pow(1 - u, 2);
-        trollModel.body.rotation.x = -0.1 * lift;
+        trollModel.body.rotation.x = -0.06 * lift;
         trollModel.upperBody.position.y = 0.66;
-        trollModel.upperBody.rotation.set(0.42 - 0.8 * lift, 0, 0);
-        trollModel.head.rotation.set(-0.28 * lift, 0, 0);
-        trollModel.leftLegPivot.rotation.x = 0.35 * lift;
-        trollModel.rightLegPivot.rotation.x = -0.25 * lift;
-        trollModel.leftArmPivot.rotation.set(-2.15 * lift, 0, 0.16);
-        trollModel.weaponPivot.rotation.set(-2.5 * lift, 0, -0.14);
-        trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x + 0.55 * lift, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-        trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x - 0.8 * lift, 0, TROLL_DEFAULT_CLUB.z);
+        trollModel.upperBody.rotation.set(0.34 - 0.68 * lift, 0, 0);
+        trollModel.head.rotation.set(-0.24 * lift, 0, 0);
+        trollModel.leftLegPivot.rotation.x = -0.16 + 0.46 * lift;
+        trollModel.rightLegPivot.rotation.x = -0.16 - 0.1 * lift;
+        trollModel.leftArmPivot.rotation.set(-0.6 - 1.31 * lift, 0, 0.68 - 0.36 * lift);
+        trollModel.weaponPivot.rotation.set(-0.72 - 1.93 * lift, 0, -0.66 + 0.52 * lift);
+        trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x + 0.14 * lift, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
+        trollModel.club.rotation.set(1.08 + 1.77 * lift, 0, TROLL_DEFAULT_CLUB.z);
       } else {
         const u = (p - 0.62) / 0.38;
         const dive = u * u;
-        trollModel.body.rotation.x = -0.1 + 0.18 * dive;
-        trollModel.upperBody.position.y = 0.66 - 0.05 * dive;
-        trollModel.upperBody.rotation.set(-0.38 + 0.98 * dive, 0, 0);
-        trollModel.head.rotation.set(-0.28 + 0.52 * dive, 0, 0);
-        trollModel.leftLegPivot.rotation.x = 0.35 * (1 - dive);
-        trollModel.rightLegPivot.rotation.x = -0.25 * (1 - dive);
-        trollModel.leftArmPivot.rotation.set(-2.15 + 1.45 * dive, 0, 0.16);
-        trollModel.weaponPivot.rotation.set(-2.5 + 1.78 * dive, 0, -0.14);
-        trollModel.rightElbowPivot.rotation.set(0.19 - 0.35 * dive, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-        trollModel.club.rotation.set(0.52 + 1.38 * dive, 0, TROLL_DEFAULT_CLUB.z);
+        trollModel.body.rotation.x = -0.06 * (1 - dive);
+        trollModel.upperBody.position.y = 0.66;
+        trollModel.upperBody.rotation.set(-0.34 + 0.68 * dive, 0, 0);
+        trollModel.head.rotation.set(-0.24 + 0.42 * dive, 0, 0);
+        trollModel.leftLegPivot.rotation.x = 0.3 - 0.44 * dive;
+        trollModel.rightLegPivot.rotation.x = -0.26 + 0.12 * dive;
+        trollModel.leftArmPivot.rotation.set(-1.91 + 0.96 * dive, 0, 0.32);
+        trollModel.weaponPivot.rotation.set(-2.65 + 1.55 * dive, 0, -0.08);
+        trollModel.rightElbowPivot.rotation.set(-0.22 + 0.04 * dive, 0, 0.48);
+        trollModel.club.rotation.set(2.85 - 0.03 * dive, 0, TROLL_DEFAULT_CLUB.z);
       }
     } else if (cycle < 1.56) {
       const p = (cycle - 1.2) / 0.36;
-      trollModel.body.position.y = -0.16 * (1 - p * 0.55);
-      trollModel.body.rotation.x = 0.08 * (1 - p * 0.5);
-      trollModel.upperBody.position.y = 0.66 - 0.08 * (1 - p * 0.5);
-      trollModel.upperBody.rotation.set(0.6 * (1 - p * 0.25), 0, 0);
-      trollModel.head.rotation.set(0.24 * (1 - p * 0.4), 0, 0);
-      trollModel.leftLegPivot.rotation.x = -0.22 * (1 - p);
-      trollModel.rightLegPivot.rotation.x = -0.22 * (1 - p);
-      trollModel.leftArmPivot.rotation.set(-0.7, 0, 0.14);
-      trollModel.weaponPivot.rotation.set(-0.72, 0, -0.14);
-      trollModel.club.rotation.set(1.9, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(0.34 * (1 - p * 0.25), 0, 0);
+      trollModel.head.rotation.set(0.18 * (1 - p * 0.4), 0, 0);
+      trollModel.leftLegPivot.rotation.x = -0.14 * (1 - p);
+      trollModel.rightLegPivot.rotation.x = -0.14 * (1 - p);
+      trollModel.leftArmPivot.rotation.set(-0.95, 0, 0.32);
+      trollModel.weaponPivot.rotation.set(-1.1, 0, -0.08);
+      trollModel.rightElbowPivot.rotation.set(-0.18, 0, 0.48);
+      trollModel.club.rotation.set(2.82, 0, TROLL_DEFAULT_CLUB.z);
       trollModel.shadowDisc.scale.setScalar(1.18 - p * 0.18);
+      triggerTrollSandboxFx(`js_${cycleIndex}`, () => {
+        effects.spawnGroundSlam(tx, tz + 1.35, 2.85, 1.25);
+      });
     } else {
       const u = (cycle - 1.56) / 0.54;
       const rec = 1 - Math.pow(1 - u, 2);
-      trollModel.body.position.y = -0.07 * (1 - rec);
-      trollModel.body.rotation.x = 0.04 * (1 - rec);
-      trollModel.upperBody.position.y = 0.62 + 0.04 * rec;
-      trollModel.upperBody.rotation.set(0.45 * (1 - rec) + 0.08 * rec, 0, 0);
-      trollModel.head.rotation.set(0.14 * (1 - rec), 0, 0);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
+      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.rotation.set(0.255 * (1 - rec) + 0.06 * rec, 0, 0);
+      trollModel.head.rotation.set(0.11 * (1 - rec), 0, 0);
       trollModel.leftLegPivot.rotation.x = 0;
       trollModel.rightLegPivot.rotation.x = 0;
-      trollModel.leftArmPivot.rotation.set(-0.7 * (1 - rec) - 0.14 * rec, 0, 0.08);
-      trollModel.weaponPivot.rotation.set(-0.72 * (1 - rec) - 0.16 * rec, 0, -0.08);
-      trollModel.rightElbowPivot.rotation.set(-0.16 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.x * rec, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
-      trollModel.club.rotation.set(1.9 * (1 - rec) + TROLL_DEFAULT_CLUB.x * rec, 0, TROLL_DEFAULT_CLUB.z);
+      trollModel.leftArmPivot.rotation.set(-0.95 * (1 - rec) - 0.26 * rec, 0, 0.32 * (1 - rec) + 0.16 * rec);
+      trollModel.weaponPivot.rotation.set(-1.1 * (1 - rec) - 0.34 * rec, 0, -0.08 * (1 - rec) - 0.14 * rec);
+      trollModel.rightElbowPivot.rotation.set(
+        -0.18 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.x * rec,
+        0,
+        0.48 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.z * rec
+      );
+      trollModel.club.rotation.set(2.82 * (1 - rec) + TROLL_DEFAULT_CLUB.x * rec, 0, TROLL_DEFAULT_CLUB.z);
     }
   } else if (anim === 'trollWideArc') {
-    // Side windup (0.65) -> wide sweep (0.34) -> recover (0.61)
-    const cycle = t % 1.6;
+    // Side windup (0.65) -> horizontal outward wide sweep (0.34) -> recover (0.61)
+    const cycleLen = 1.6;
+    const cycleIndex = Math.floor(t / cycleLen);
+    const cycle = t % cycleLen;
     if (cycle < 0.65) {
       const p = cycle / 0.65;
       const ease = 1 - Math.pow(1 - Math.min(1, p * 1.25), 2);
       const tremble = Math.sin(t * 36) * 0.03 * p;
-      trollModel.body.position.y = -0.05 * ease;
-      trollModel.body.rotation.x = 0.04 * ease;
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
       trollModel.upperBody.position.y = 0.66;
-      trollModel.upperBody.rotation.set(0.14 * ease, -0.94 * ease + tremble, -0.12 * ease);
-      trollModel.head.rotation.set(0.04 * ease, 0.56 * ease, 0);
-      trollModel.leftLegPivot.rotation.x = 0.2 * ease;
-      trollModel.rightLegPivot.rotation.x = -0.22 * ease;
-      trollModel.leftArmPivot.rotation.set(-0.55 * ease, 0.45 * ease, 0.28 * ease);
-      trollModel.weaponPivot.rotation.set(-1.26 * ease, -0.78 * ease, -0.84 * ease);
-      trollModel.rightElbowPivot.rotation.set(-0.22, 0, 0.24);
-      trollModel.club.rotation.set(Math.PI * 0.48, 0, -0.35 * ease);
+      trollModel.upperBody.rotation.set(0.12 * ease, -0.78 * ease + tremble, -0.06 * ease);
+      trollModel.head.rotation.set(0.04 * ease, 0.5 * ease, 0);
+      trollModel.leftLegPivot.rotation.x = 0.06 * ease;
+      trollModel.rightLegPivot.rotation.x = -0.14 * ease;
+      trollModel.leftArmPivot.rotation.set(-0.26 - 0.34 * ease, 0.35 * ease, 0.16 + 0.24 * ease);
+      trollModel.weaponPivot.rotation.set(-0.34 * (1 - ease), -0.35 * ease, -0.14 - 1.28 * ease);
+      trollModel.rightElbowPivot.rotation.set(
+        TROLL_DEFAULT_RIGHT_ELBOW.x + 0.28 * ease,
+        0,
+        TROLL_DEFAULT_RIGHT_ELBOW.z - 0.38 * ease
+      );
+      trollModel.club.rotation.set(
+        TROLL_DEFAULT_CLUB.x + 1.64 * ease,
+        0,
+        TROLL_DEFAULT_CLUB.z * (1 - ease)
+      );
       trollModel.eyeMat.color.setHex(p > 0.65 ? 0xfff2a6 : 0x7fd8ff);
     } else if (cycle < 0.99) {
       const p = (cycle - 0.65) / 0.34;
       const sweep = 1 - Math.pow(1 - Math.min(1, p * 1.18), 3);
-      trollModel.body.position.y = -0.05 + 0.07 * Math.sin(p * Math.PI);
-      trollModel.body.rotation.x = 0.08 * Math.sin(p * Math.PI);
+      trollModel.body.position.y = 0.02;
+      trollModel.body.rotation.x = 0;
       trollModel.upperBody.position.y = 0.66;
-      trollModel.upperBody.rotation.set(0.14 + 0.22 * Math.sin(p * Math.PI), -0.94 + 1.98 * sweep, -0.12 + 0.28 * sweep);
-      trollModel.head.rotation.set(0.05, 0.56 - 1.18 * sweep, 0);
-      trollModel.leftLegPivot.rotation.x = 0.2 - 0.44 * sweep;
-      trollModel.rightLegPivot.rotation.x = -0.22 + 0.44 * sweep;
-      trollModel.leftArmPivot.rotation.set(-0.55 + 0.9 * sweep, 0.45 - 0.85 * sweep, 0.28);
-      trollModel.weaponPivot.rotation.set(-1.26 - 0.18 * Math.sin(p * Math.PI), -0.78 + 2.24 * sweep, -0.84 + 1.18 * sweep);
-      trollModel.rightElbowPivot.rotation.set(-0.18, 0, 0.2);
-      trollModel.club.rotation.set(Math.PI * 0.48, 0, -0.35 + 1.0 * sweep);
+      trollModel.upperBody.rotation.set(0.12 + 0.1 * Math.sin(p * Math.PI), -0.78 + 1.66 * sweep, -0.06 + 0.14 * sweep);
+      trollModel.head.rotation.set(0.04, 0.5 - 1.05 * sweep, 0);
+      trollModel.leftLegPivot.rotation.x = 0.06 - 0.2 * sweep;
+      trollModel.rightLegPivot.rotation.x = -0.14 + 0.2 * sweep;
+      trollModel.leftArmPivot.rotation.set(-0.6 + 1.12 * sweep, 0.35 - 0.75 * sweep, 0.4 + 0.04 * sweep);
+      trollModel.weaponPivot.rotation.set(0, -0.35 + 2.45 * sweep, -1.42 - 0.04 * Math.sin(p * Math.PI));
+      trollModel.rightElbowPivot.rotation.set(-0.08, 0, 0.14);
+      trollModel.club.rotation.set(2.96, 0, 0);
       trollModel.eyeMat.color.setHex(0xffffff);
+      if (p >= 0.4) {
+        triggerTrollSandboxFx(`wa_${cycleIndex}`, () => {
+          effects.spawnTrollWideArc(tx, tz, 0, 3.25);
+        });
+      }
     } else {
       const u = (cycle - 0.99) / 0.61;
       const rec = 1 - Math.pow(1 - u, 2);
-      trollModel.body.position.y = -0.05 * (1 - rec);
+      trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
       trollModel.upperBody.position.y = 0.66;
-      trollModel.upperBody.rotation.set(0.14 * (1 - rec) + 0.08 * rec, 1.04 * (1 - rec), 0.16 * (1 - rec));
-      trollModel.head.rotation.set(0.05 * (1 - rec), -0.62 * (1 - rec), 0);
-      trollModel.leftLegPivot.rotation.x = -0.24 * (1 - rec);
-      trollModel.rightLegPivot.rotation.x = 0.22 * (1 - rec);
-      trollModel.leftArmPivot.rotation.set(0.35 * (1 - rec) - 0.14 * rec, -0.4 * (1 - rec), 0.28 * (1 - rec) + 0.08 * rec);
-      trollModel.weaponPivot.rotation.set(-1.26 * (1 - rec) - 0.16 * rec, 1.46 * (1 - rec), 0.34 * (1 - rec) - 0.08 * rec);
-      trollModel.rightElbowPivot.rotation.set(-0.18 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.x * rec, 0, 0.2 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.z * rec);
-      trollModel.club.rotation.set(Math.PI * 0.48 * (1 - rec) + TROLL_DEFAULT_CLUB.x * rec, 0, 0.65 * (1 - rec) + TROLL_DEFAULT_CLUB.z * rec);
+      trollModel.upperBody.rotation.set(0.12 * (1 - rec) + 0.06 * rec, 0.88 * (1 - rec), 0.08 * (1 - rec));
+      trollModel.head.rotation.set(0.04 * (1 - rec), -0.55 * (1 - rec), 0);
+      trollModel.leftLegPivot.rotation.x = -0.14 * (1 - rec);
+      trollModel.rightLegPivot.rotation.x = 0.06 * (1 - rec);
+      trollModel.leftArmPivot.rotation.set(0.52 * (1 - rec) - 0.26 * rec, -0.4 * (1 - rec), 0.44 * (1 - rec) + 0.16 * rec);
+      trollModel.weaponPivot.rotation.set(-0.34 * rec, 2.1 * (1 - rec), -1.42 * (1 - rec) - 0.14 * rec);
+      trollModel.rightElbowPivot.rotation.set(
+        -0.08 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.x * rec,
+        0,
+        0.14 * (1 - rec) + TROLL_DEFAULT_RIGHT_ELBOW.z * rec
+      );
+      trollModel.club.rotation.set(
+        2.96 * (1 - rec) + TROLL_DEFAULT_CLUB.x * rec,
+        0,
+        TROLL_DEFAULT_CLUB.z * rec
+      );
     }
   } else if (anim === 'stagger') {
     const kick = (t % 0.7) < 0.24 ? 1 : 0;
-    trollModel.body.position.y = 0;
+    trollModel.body.position.y = 0.02;
     trollModel.body.rotation.x = 0;
     trollModel.upperBody.position.y = 0.66;
-    trollModel.upperBody.rotation.set(kick ? -0.24 : 0.08, 0, 0);
+    trollModel.upperBody.rotation.set(kick ? -0.24 : 0.06, 0, 0);
     trollModel.head.rotation.set(kick ? -0.18 : 0, 0, 0);
     trollModel.leftLegPivot.rotation.x = 0;
     trollModel.rightLegPivot.rotation.x = 0;
-    trollModel.leftArmPivot.rotation.set(-0.14, 0, 0.08);
-    trollModel.weaponPivot.rotation.set(-0.16, 0, -0.08);
+    trollModel.leftArmPivot.rotation.set(-0.26, 0, 0.16);
+    trollModel.weaponPivot.rotation.set(-0.34, 0, -0.14);
     trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
     trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, TROLL_DEFAULT_CLUB.z);
   } else if (anim === 'stunned') {
-    trollModel.body.position.y = -0.1;
+    trollModel.body.position.y = 0.02;
     trollModel.body.rotation.x = 0;
     trollModel.upperBody.position.y = 0.66;
-    trollModel.upperBody.rotation.set(0.52, 0, 0);
-    trollModel.head.rotation.set(0.3, 0, 0);
+    trollModel.upperBody.rotation.set(0.42, 0, 0);
+    trollModel.head.rotation.set(0.28, 0, 0);
     trollModel.leftLegPivot.rotation.x = 0;
     trollModel.rightLegPivot.rotation.x = 0;
-    trollModel.leftArmPivot.rotation.set(0.28, 0, 0.08);
-    trollModel.weaponPivot.rotation.set(0.32, 0, -0.08);
+    trollModel.leftArmPivot.rotation.set(-0.22, 0, 0.24);
+    trollModel.weaponPivot.rotation.set(-0.34, 0, -0.18);
     trollModel.rightElbowPivot.rotation.set(TROLL_DEFAULT_RIGHT_ELBOW.x, 0, TROLL_DEFAULT_RIGHT_ELBOW.z);
     trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, TROLL_DEFAULT_CLUB.z);
     trollModel.eyeMat.color.setHex(Math.sin(t * 8) > 0 ? 0xf5d66b : 0x5c5338);
@@ -1185,6 +1254,7 @@ async function init() {
     last = now;
     animTime += dt;
     animateModels(animTime);
+    effects.update(dt);
     controls.update();
     renderer.render(scene, camera);
     requestAnimationFrame(tick);

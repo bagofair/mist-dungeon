@@ -6,6 +6,8 @@ const BLOOD_COLORS = [0x4a0809, 0x380607, 0x590b0c, 0x2b0405];
 const BLOOD_DECAL_COLORS = [0x2e0506, 0x220405, 0x380708];
 const SPARK_COLORS = [0xfff6d1, 0xffd27a, 0xffa838, 0xff7b24];
 const LEAF_COLORS = [0x3d592e, 0x4b6b37, 0x2e4522, 0x597340, 0x62703d];
+const EARTH_COLORS = [0x4a3828, 0x5c4632, 0x3b2c1e, 0x6b5c4b, 0x555248];
+const EARTH_DUST_COLORS = [0x6e5f4e, 0x827361, 0x594d40];
 const MAX_BLOOD_DECALS = 70;
 
 function createBloodSplatTexture(variant = 0) {
@@ -103,8 +105,12 @@ export class Effects {
     this.ripples = [];
     this.phantomSlashes = [];
     this.leaves = [];
+    this.earthClods = [];
+    this.earthDust = [];
 
     this.boxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+    this.earthClodGeo = new THREE.DodecahedronGeometry(0.11, 0);
+    this.earthDustGeo = new THREE.DodecahedronGeometry(0.22, 0);
     this.bloodDropGeo = new THREE.SphereGeometry(0.048, 6, 5);
     this.bloodDecalGeo = new THREE.PlaneGeometry(1, 1);
     this.bloodDecalGeo.rotateX(-Math.PI / 2);
@@ -462,6 +468,88 @@ export class Effects {
     }
   }
 
+  spawnEarthBurst(x, z, radius = 2.2, intensity = 1.0) {
+    // Low-poly jagged earth & rock clods erupting outward from the slam point
+    const clodCount = Math.round(16 * intensity);
+    const ringSpread = Math.min(1.1, radius * 0.34);
+    for (let i = 0; i < clodCount; i++) {
+      const color = EARTH_COLORS[Math.floor(Math.random() * EARTH_COLORS.length)];
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.96,
+        metalness: 0.02,
+        flatShading: true,
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(this.earthClodGeo, mat);
+      const sx = (0.65 + Math.random() * 1.1) * Math.min(1.3, 0.8 + intensity * 0.3);
+      const sy = sx * (0.65 + Math.random() * 0.55);
+      const sz = sx * (0.7 + Math.random() * 0.55);
+      mesh.scale.set(sx, sy, sz);
+
+      const angle = (i / clodCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const startR = 0.18 + Math.random() * ringSpread;
+      mesh.position.set(
+        x + Math.cos(angle) * startR,
+        0.12 + Math.random() * 0.14,
+        z + Math.sin(angle) * startR
+      );
+      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+
+      const outSpeed = (2.2 + Math.random() * 3.6) * intensity;
+      const upSpeed = (3.6 + Math.random() * 4.4) * intensity;
+      this.scene.add(mesh);
+      this.earthClods.push({
+        mesh,
+        mat,
+        vx: Math.cos(angle) * outSpeed,
+        vy: upSpeed,
+        vz: Math.sin(angle) * outSpeed,
+        rx: (Math.random() - 0.5) * 14,
+        ry: (Math.random() - 0.5) * 14,
+        rz: (Math.random() - 0.5) * 14,
+        bounced: false,
+        life: 0,
+        maxLife: 0.72 + Math.random() * 0.42,
+      });
+    }
+
+    // Billowing soil dust puffs around the impact perimeter
+    const dustCount = Math.round(10 * intensity);
+    for (let i = 0; i < dustCount; i++) {
+      const color = EARTH_DUST_COLORS[Math.floor(Math.random() * EARTH_DUST_COLORS.length)];
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.58,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.earthDustGeo, mat);
+      const angle = (i / dustCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const startR = 0.25 + Math.random() * Math.min(1.2, radius * 0.42);
+      const baseScale = (0.7 + Math.random() * 0.7) * Math.min(1.3, 0.8 + intensity * 0.35);
+      mesh.scale.setScalar(baseScale);
+      mesh.position.set(
+        x + Math.cos(angle) * startR,
+        0.18 + Math.random() * 0.16,
+        z + Math.sin(angle) * startR
+      );
+      this.scene.add(mesh);
+      this.earthDust.push({
+        mesh,
+        mat,
+        vx: Math.cos(angle) * (1.5 + Math.random() * 2.1) * intensity,
+        vy: (0.9 + Math.random() * 1.4) * intensity,
+        vz: Math.sin(angle) * (1.5 + Math.random() * 2.1) * intensity,
+        baseScale,
+        peakOpacity: 0.58,
+        life: 0,
+        maxLife: 0.52 + Math.random() * 0.32,
+      });
+    }
+  }
+
   spawnGroundSlam(x, z, radius = 2.6, intensity = 1.0) {
     // Expanding shockwave rings on the forest floor (reuses ripple pool)
     const ringCount = intensity >= 1.1 ? 3 : 2;
@@ -490,10 +578,9 @@ export class Effects {
       });
     }
 
-    // Chunky dirt & rock debris burst
-    const debrisCount = Math.round(12 * intensity);
-    this.spawnBurst(x, 0.22, z, 0x6b5f50, debrisCount, 5.2 * intensity, 4.4 * intensity);
-    this.spawnBurst(x, 0.18, z, 0x998e7e, Math.round(7 * intensity), 3.9 * intensity, 3.2 * intensity);
+    // Chunky earth clods, soil dust puffs, and stone grit
+    this.spawnEarthBurst(x, z, radius, intensity);
+    this.spawnBurst(x, 0.18, z, 0x7a6a58, Math.round(7 * intensity), 3.8 * intensity, 3.0 * intensity);
 
     if (intensity >= 1.05) {
       this._triggerSparkFlash(x, 0.35, z, 2.4, 1.15);
@@ -778,6 +865,68 @@ export class Effects {
       lf.mesh.rotation.z += lf.rz * dt;
 
       lf.mat.opacity = t > 0.65 ? 0.92 * (1 - (t - 0.65) / 0.35) : 0.92;
+    }
+
+    // Chunky tumbling earth clods with a single ground bounce
+    for (let i = this.earthClods.length - 1; i >= 0; i--) {
+      const c = this.earthClods[i];
+      c.life += dt;
+      if (c.life >= c.maxLife) {
+        this.scene.remove(c.mesh);
+        c.mat.dispose();
+        this.earthClods.splice(i, 1);
+        continue;
+      }
+      const t = c.life / c.maxLife;
+      c.vy -= 18.0 * dt;
+      c.mesh.position.x += c.vx * dt;
+      c.mesh.position.y += c.vy * dt;
+      c.mesh.position.z += c.vz * dt;
+
+      if (c.mesh.position.y <= 0.06) {
+        c.mesh.position.y = 0.06;
+        if (!c.bounced && c.vy < -1.2) {
+          c.bounced = true;
+          c.vy = -c.vy * 0.28;
+          c.vx *= 0.55;
+          c.vz *= 0.55;
+        } else {
+          c.vy = 0;
+          c.vx *= Math.max(0, 1 - 10 * dt);
+          c.vz *= Math.max(0, 1 - 10 * dt);
+          c.rx *= 0.6;
+          c.ry *= 0.6;
+          c.rz *= 0.6;
+        }
+      }
+
+      c.mesh.rotation.x += c.rx * dt;
+      c.mesh.rotation.y += c.ry * dt;
+      c.mesh.rotation.z += c.rz * dt;
+      c.mat.opacity = t > 0.65 ? 1 - (t - 0.65) / 0.35 : 1;
+    }
+
+    // Expanding soil dust puffs
+    for (let i = this.earthDust.length - 1; i >= 0; i--) {
+      const d = this.earthDust[i];
+      d.life += dt;
+      if (d.life >= d.maxLife) {
+        this.scene.remove(d.mesh);
+        d.mat.dispose();
+        this.earthDust.splice(i, 1);
+        continue;
+      }
+      const t = d.life / d.maxLife;
+      const drag = Math.max(0.75, 1 - 3.6 * dt);
+      d.vx *= drag;
+      d.vz *= drag;
+      d.vy *= Math.max(0.8, 1 - 2.2 * dt);
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y += d.vy * dt;
+      d.mesh.position.z += d.vz * dt;
+      const s = d.baseScale * (1 + t * 1.45);
+      d.mesh.scale.setScalar(s);
+      d.mat.opacity = d.peakOpacity * (1 - t) * (1 - t);
     }
   }
 

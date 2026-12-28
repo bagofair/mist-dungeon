@@ -91,15 +91,15 @@ export class Troll extends Entity {
     this.hitFlashTimer = 0;
     this.facing = 0;
 
-    this.model.body.position.set(0, 0, 0);
+    this.model.body.position.set(0, 0.02, 0);
     this.model.body.rotation.set(0, 0, 0);
     this.model.upperBody.position.set(0, 0.66, 0);
     this.model.upperBody.rotation.set(0, 0, 0);
     this.model.head.rotation.set(0, 0, 0);
     this.model.leftLegPivot.rotation.set(0, 0, 0);
     this.model.rightLegPivot.rotation.set(0, 0, 0);
-    this.model.leftArmPivot.rotation.set(-0.14, 0, 0.08);
-    this.model.weaponPivot.rotation.set(-0.16, 0, -0.08);
+    this.model.leftArmPivot.rotation.set(-0.26, 0, 0.16);
+    this.model.weaponPivot.rotation.set(-0.34, 0, -0.14);
     this.model.leftElbowPivot.rotation.set(
       DEFAULT_LEFT_ELBOW.x,
       DEFAULT_LEFT_ELBOW.y,
@@ -272,7 +272,7 @@ export class Troll extends Entity {
     if (!player.alive && this.state !== TrollState.IDLE) {
       this.state = TrollState.IDLE;
       this.aggroed = false;
-      this.model.body.position.y = 0;
+      this.model.body.position.y = 0.02;
       this.model.shadowDisc.scale.set(1, 1, 1);
     }
 
@@ -340,7 +340,7 @@ export class Troll extends Entity {
         break;
       }
 
-      // --- Attack 1: Jump to Slam Ground (screen shakes) ---
+      // --- Attack 1: Jump to Slam Ground (screen shakes, zero ground clipping) ---
       case TrollState.JUMP_WINDUP: {
         this.stateTimer -= dt;
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.jumpWindupDuration);
@@ -351,21 +351,26 @@ export class Troll extends Entity {
           this.facing = lerpAngle(this.facing, angleToPlayer, 6.5 * dt);
         }
 
-        this.model.body.position.y = -0.24 * ease;
-        this.model.body.rotation.x = 0.08 * ease;
-        this.model.upperBody.position.y = 0.66 - 0.04 * ease;
-        this.model.upperBody.rotation.set(0.42 * ease, 0, 0);
-        this.model.head.rotation.set(-0.22 * ease, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.34 * ease;
-        this.model.rightLegPivot.rotation.x = -0.34 * ease;
-        this.model.leftArmPivot.rotation.set(0.32 * ease, 0, 0.28 * ease);
-        this.model.weaponPivot.rotation.set(0.32 * ease, 0, -0.28 * ease);
+        this.model.body.position.y = 0.02;
+        this.model.body.rotation.x = 0;
+        this.model.upperBody.position.y = 0.66;
+        this.model.upperBody.rotation.set(0.34 * ease, 0, 0);
+        this.model.head.rotation.set(-0.2 * ease, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.16 * ease;
+        this.model.rightLegPivot.rotation.x = -0.16 * ease;
+        // Flare both arms outward-forward while coiling so neither claws nor club dip into the ground
+        this.model.leftArmPivot.rotation.set(-0.26 - 0.34 * ease, 0, 0.16 + 0.52 * ease);
+        this.model.weaponPivot.rotation.set(-0.34 - 0.38 * ease, 0, -0.14 - 0.52 * ease);
         this.model.rightElbowPivot.rotation.set(
           DEFAULT_RIGHT_ELBOW.x,
           0,
           DEFAULT_RIGHT_ELBOW.z
         );
-        this.model.club.rotation.set(DEFAULT_CLUB_ROT.x, 0, DEFAULT_CLUB_ROT.z);
+        this.model.club.rotation.set(
+          DEFAULT_CLUB_ROT.x - 0.24 * ease,
+          0,
+          DEFAULT_CLUB_ROT.z
+        );
         this.model.eyeMat.color.setHex(progress > 0.6 ? 0xfff2a6 : 0x7fd8ff);
 
         if (this.stateTimer <= 0) {
@@ -393,7 +398,7 @@ export class Troll extends Entity {
         this.vx = this.jumpVelX;
         this.vz = this.jumpVelZ;
 
-        this.model.body.position.y = arc * TROLL.jumpHeight;
+        this.model.body.position.y = 0.02 + arc * TROLL.jumpHeight;
         this.model.shadowDisc.scale.setScalar(1 - arc * 0.34);
         this.model.eyeMat.color.setHex(0xffffff);
 
@@ -401,45 +406,46 @@ export class Troll extends Entity {
           // Rising to apex: rear upper body back and hoist club high overhead
           const u = progress / 0.62;
           const lift = 1 - Math.pow(1 - u, 2);
-          this.model.body.rotation.x = -0.1 * lift;
+          this.model.body.rotation.x = -0.06 * lift;
           this.model.upperBody.position.y = 0.66;
-          this.model.upperBody.rotation.set(0.42 - 0.8 * lift, 0, 0);
-          this.model.head.rotation.set(-0.28 * lift, 0, 0);
-          this.model.leftLegPivot.rotation.x = 0.35 * lift;
-          this.model.rightLegPivot.rotation.x = -0.25 * lift;
-          this.model.leftArmPivot.rotation.set(-2.15 * lift, 0, 0.16);
-          this.model.weaponPivot.rotation.set(-2.5 * lift, 0, -0.14);
+          this.model.upperBody.rotation.set(0.34 - 0.68 * lift, 0, 0);
+          this.model.head.rotation.set(-0.24 * lift, 0, 0);
+          this.model.leftLegPivot.rotation.x = -0.16 + 0.46 * lift;
+          this.model.rightLegPivot.rotation.x = -0.16 - 0.1 * lift;
+          this.model.leftArmPivot.rotation.set(-0.6 - 1.31 * lift, 0, 0.68 - 0.36 * lift);
+          this.model.weaponPivot.rotation.set(-0.72 - 1.93 * lift, 0, -0.66 + 0.52 * lift);
           this.model.rightElbowPivot.rotation.set(
-            DEFAULT_RIGHT_ELBOW.x + 0.55 * lift,
+            DEFAULT_RIGHT_ELBOW.x + 0.14 * lift,
             0,
             DEFAULT_RIGHT_ELBOW.z
           );
-          this.model.club.rotation.set(DEFAULT_CLUB_ROT.x - 0.8 * lift, 0, DEFAULT_CLUB_ROT.z);
+          this.model.club.rotation.set(1.08 + 1.77 * lift, 0, DEFAULT_CLUB_ROT.z);
         } else {
-          // Diving down: slam upper body & club violently earthward
+          // Diving down: slam upper body & club cleanly onto the ground without clipping
           const u = (progress - 0.62) / 0.38;
           const dive = u * u;
-          this.model.body.rotation.x = -0.1 + 0.18 * dive;
-          this.model.upperBody.position.y = 0.66 - 0.05 * dive;
-          this.model.upperBody.rotation.set(-0.38 + 0.98 * dive, 0, 0);
-          this.model.head.rotation.set(-0.28 + 0.52 * dive, 0, 0);
-          this.model.leftLegPivot.rotation.x = 0.35 * (1 - dive);
-          this.model.rightLegPivot.rotation.x = -0.25 * (1 - dive);
-          this.model.leftArmPivot.rotation.set(-2.15 + 1.45 * dive, 0, 0.16);
-          this.model.weaponPivot.rotation.set(-2.5 + 1.78 * dive, 0, -0.14);
-          this.model.rightElbowPivot.rotation.set(0.19 - 0.35 * dive, 0, DEFAULT_RIGHT_ELBOW.z);
-          this.model.club.rotation.set(0.52 + 1.38 * dive, 0, DEFAULT_CLUB_ROT.z);
+          this.model.body.rotation.x = -0.06 * (1 - dive);
+          this.model.upperBody.position.y = 0.66;
+          this.model.upperBody.rotation.set(-0.34 + 0.68 * dive, 0, 0);
+          this.model.head.rotation.set(-0.24 + 0.42 * dive, 0, 0);
+          this.model.leftLegPivot.rotation.x = 0.3 - 0.44 * dive;
+          this.model.rightLegPivot.rotation.x = -0.26 + 0.12 * dive;
+          this.model.leftArmPivot.rotation.set(-1.91 + 0.96 * dive, 0, 0.32);
+          this.model.weaponPivot.rotation.set(-2.65 + 1.55 * dive, 0, -0.08);
+          this.model.rightElbowPivot.rotation.set(-0.22 + 0.04 * dive, 0, 0.48);
+          this.model.club.rotation.set(2.85 - 0.03 * dive, 0, DEFAULT_CLUB_ROT.z);
         }
 
         if (this.stateTimer <= 0) {
-          this.model.body.position.y = 0;
+          this.model.body.position.y = 0.02;
+          this.model.body.rotation.x = 0;
           this.model.shadowDisc.scale.set(1.18, 1.18, 1.18);
           this.state = TrollState.JUMP_LAND;
           this.stateTimer = TROLL.jumpLandDuration;
           if (!this.hitChecked) {
             this.hitChecked = true;
-            const impactX = this.x + Math.sin(this.facing) * 0.65;
-            const impactZ = this.z + Math.cos(this.facing) * 0.65;
+            const impactX = this.x + Math.sin(this.facing) * 1.35;
+            const impactZ = this.z + Math.cos(this.facing) * 1.35;
             this.onGroundSlam?.(this, {
               impactX,
               impactZ,
@@ -458,16 +464,17 @@ export class Troll extends Entity {
       case TrollState.JUMP_LAND: {
         this.stateTimer -= dt;
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.jumpLandDuration);
-        this.model.body.position.y = -0.16 * (1 - progress * 0.55);
-        this.model.body.rotation.x = 0.08 * (1 - progress * 0.5);
-        this.model.upperBody.position.y = 0.66 - 0.08 * (1 - progress * 0.5);
-        this.model.upperBody.rotation.set(0.6 * (1 - progress * 0.25), 0, 0);
-        this.model.head.rotation.set(0.24 * (1 - progress * 0.4), 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.22 * (1 - progress);
-        this.model.rightLegPivot.rotation.x = -0.22 * (1 - progress);
-        this.model.leftArmPivot.rotation.set(-0.7, 0, 0.14);
-        this.model.weaponPivot.rotation.set(-0.72, 0, -0.14);
-        this.model.club.rotation.set(1.9, 0, DEFAULT_CLUB_ROT.z);
+        this.model.body.position.y = 0.02;
+        this.model.body.rotation.x = 0;
+        this.model.upperBody.position.y = 0.66;
+        this.model.upperBody.rotation.set(0.34 * (1 - progress * 0.25), 0, 0);
+        this.model.head.rotation.set(0.18 * (1 - progress * 0.4), 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.14 * (1 - progress);
+        this.model.rightLegPivot.rotation.x = -0.14 * (1 - progress);
+        this.model.leftArmPivot.rotation.set(-0.95, 0, 0.32);
+        this.model.weaponPivot.rotation.set(-1.1, 0, -0.08);
+        this.model.rightElbowPivot.rotation.set(-0.18, 0, 0.48);
+        this.model.club.rotation.set(2.82, 0, DEFAULT_CLUB_ROT.z);
         this.model.shadowDisc.scale.setScalar(1.18 - progress * 0.18);
         this.model.eyeMat.color.setHex(0x8be2ff);
 
@@ -479,7 +486,7 @@ export class Troll extends Entity {
         break;
       }
 
-      // --- Attack 2: Hold Weapon Overhead & Slam Ground Twice (with upper-body motion) ---
+      // --- Attack 2: Hold Weapon Overhead (weapon arm only) & Slam Ground Twice ---
       case TrollState.DOUBLE_SLAM_WINDUP: {
         this.stateTimer -= dt;
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamWindupDuration);
@@ -490,27 +497,28 @@ export class Troll extends Entity {
           this.facing = lerpAngle(this.facing, angleToPlayer, 6.0 * dt);
         }
 
-        // Rear entire upper body back while hoisting weapon high overhead
-        this.model.body.position.y = 0.04 * ease;
+        // Rear upper body back while ONLY the weapon arm raises high overhead
+        this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66 + 0.03 * ease;
+        this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(
-          -0.42 * ease,
-          -0.22 * ease,
-          0.08 * ease + tremble * 0.5
+          -0.32 * ease,
+          -0.18 * ease,
+          0.06 * ease + tremble * 0.5
         );
-        this.model.head.rotation.set(-0.28 * ease, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.14 * ease;
-        this.model.rightLegPivot.rotation.x = 0.14 * ease;
-        this.model.leftArmPivot.rotation.set(-1.75 * ease, 0, 0.12);
-        this.model.weaponPivot.rotation.set(-2.55 * ease + tremble, 0, -0.12 * ease);
+        this.model.head.rotation.set(-0.22 * ease, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.1 * ease;
+        this.model.rightLegPivot.rotation.x = 0.06 * ease;
+        // Off-hand stays down at the side for balance
+        this.model.leftArmPivot.rotation.set(-0.26 + 0.44 * ease, 0, 0.16 + 0.12 * ease);
+        this.model.weaponPivot.rotation.set(-0.34 - 2.31 * ease + tremble, 0, -0.14 + 0.06 * ease);
         this.model.rightElbowPivot.rotation.set(
-          DEFAULT_RIGHT_ELBOW.x + 0.66 * ease,
+          DEFAULT_RIGHT_ELBOW.x + 0.11 * ease,
           0,
-          DEFAULT_RIGHT_ELBOW.z
+          0.52 - 0.04 * ease
         );
         this.model.club.rotation.set(
-          DEFAULT_CLUB_ROT.x - 0.88 * ease,
+          DEFAULT_CLUB_ROT.x + 1.53 * ease,
           0,
           DEFAULT_CLUB_ROT.z
         );
@@ -530,22 +538,22 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamHit1Duration);
         const slamEase = 1 - Math.pow(1 - progress, 3);
 
-        // Crunch upper body violently downward with the 1st club slam
-        this.model.body.position.y = 0.04 - 0.11 * slamEase;
-        this.model.body.rotation.x = 0.05 * slamEase;
-        this.model.upperBody.position.y = 0.66 + 0.03 - 0.11 * slamEase;
+        // Drive upper body & club down onto the ground cleanly (zero clipping)
+        this.model.body.position.y = 0.02;
+        this.model.body.rotation.x = 0;
+        this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(
-          -0.42 + 1.0 * slamEase,
-          -0.22 + 0.4 * slamEase,
-          0.08 - 0.14 * slamEase
+          -0.32 + 0.64 * slamEase,
+          -0.18 + 0.4 * slamEase,
+          0.06 - 0.12 * slamEase
         );
-        this.model.head.rotation.set(-0.28 + 0.52 * slamEase, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.14 + 0.24 * slamEase;
-        this.model.rightLegPivot.rotation.x = 0.14 - 0.24 * slamEase;
-        this.model.leftArmPivot.rotation.set(-1.75 + 1.38 * slamEase, 0, 0.12);
-        this.model.weaponPivot.rotation.set(-2.55 + 1.85 * slamEase, 0, -0.12);
-        this.model.rightElbowPivot.rotation.set(0.3 - 0.46 * slamEase, 0, DEFAULT_RIGHT_ELBOW.z);
-        this.model.club.rotation.set(0.44 + 1.44 * slamEase, 0, DEFAULT_CLUB_ROT.z);
+        this.model.head.rotation.set(-0.22 + 0.42 * slamEase, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.1 + 0.14 * slamEase;
+        this.model.rightLegPivot.rotation.x = 0.06 - 0.18 * slamEase;
+        this.model.leftArmPivot.rotation.set(0.18 + 0.16 * slamEase, 0, 0.28 + 0.04 * slamEase);
+        this.model.weaponPivot.rotation.set(-2.65 + 1.55 * slamEase, 0, -0.08);
+        this.model.rightElbowPivot.rotation.set(-0.25 + 0.07 * slamEase, 0, 0.48);
+        this.model.club.rotation.set(2.85 - 0.03 * slamEase, 0, DEFAULT_CLUB_ROT.z);
         this.model.eyeMat.color.setHex(0xffffff);
 
         if (!this.hitChecked && progress >= 0.56) {
@@ -578,26 +586,26 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamMidRaiseDuration);
         const raiseEase = 1 - Math.pow(1 - progress, 2);
 
-        // Slight tracking between slams while heaving upper body & club back up overhead
+        // Slight tracking between slams while hoisting ONLY the weapon arm + upper body back up
         if (progress < 0.72) {
           this.facing = lerpAngle(this.facing, angleToPlayer, 3.2 * dt);
         }
 
-        this.model.body.position.y = -0.07 + 0.12 * raiseEase;
-        this.model.body.rotation.x = 0.05 * (1 - raiseEase);
-        this.model.upperBody.position.y = 0.58 + 0.12 * raiseEase;
+        this.model.body.position.y = 0.02;
+        this.model.body.rotation.x = 0;
+        this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(
-          0.58 - 1.05 * raiseEase,
-          0.18 - 0.42 * raiseEase,
-          -0.06 + 0.16 * raiseEase
+          0.32 - 0.68 * raiseEase,
+          0.22 - 0.42 * raiseEase,
+          -0.06 + 0.14 * raiseEase
         );
-        this.model.head.rotation.set(0.24 - 0.56 * raiseEase, 0, 0);
-        this.model.leftLegPivot.rotation.x = 0.1 - 0.28 * raiseEase;
-        this.model.rightLegPivot.rotation.x = -0.1 + 0.28 * raiseEase;
-        this.model.leftArmPivot.rotation.set(-0.37 - 1.5 * raiseEase, 0, 0.12);
-        this.model.weaponPivot.rotation.set(-0.7 - 1.98 * raiseEase, 0, -0.12);
-        this.model.rightElbowPivot.rotation.set(-0.16 + 0.48 * raiseEase, 0, DEFAULT_RIGHT_ELBOW.z);
-        this.model.club.rotation.set(1.88 - 1.48 * raiseEase, 0, DEFAULT_CLUB_ROT.z);
+        this.model.head.rotation.set(0.2 - 0.46 * raiseEase, 0, 0);
+        this.model.leftLegPivot.rotation.x = 0.04 - 0.14 * raiseEase;
+        this.model.rightLegPivot.rotation.x = -0.12 + 0.18 * raiseEase;
+        this.model.leftArmPivot.rotation.set(0.34 - 0.16 * raiseEase, 0, 0.32 - 0.04 * raiseEase);
+        this.model.weaponPivot.rotation.set(-1.1 - 1.6 * raiseEase, 0, -0.08);
+        this.model.rightElbowPivot.rotation.set(-0.18 - 0.07 * raiseEase, 0, 0.48);
+        this.model.club.rotation.set(2.82 + 0.04 * raiseEase, 0, DEFAULT_CLUB_ROT.z);
         this.model.eyeMat.color.setHex(progress > 0.55 ? 0xfff2a6 : 0x7fd8ff);
 
         if (this.stateTimer <= 0) {
@@ -614,22 +622,22 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamHit2Duration);
         const slamEase = 1 - Math.pow(1 - progress, 3);
 
-        // Second even heavier downward crunch of the upper body and club
-        this.model.body.position.y = 0.05 - 0.15 * slamEase;
-        this.model.body.rotation.x = 0.07 * slamEase;
-        this.model.upperBody.position.y = 0.7 - 0.14 * slamEase;
+        // Second heavy downward slam of upper body & club (zero ground clipping)
+        this.model.body.position.y = 0.02;
+        this.model.body.rotation.x = 0;
+        this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(
-          -0.47 + 1.12 * slamEase,
-          -0.24 + 0.48 * slamEase,
-          0.1 - 0.18 * slamEase
+          -0.36 + 0.7 * slamEase,
+          -0.2 + 0.44 * slamEase,
+          0.08 - 0.16 * slamEase
         );
-        this.model.head.rotation.set(-0.32 + 0.6 * slamEase, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.18 + 0.3 * slamEase;
-        this.model.rightLegPivot.rotation.x = 0.18 - 0.3 * slamEase;
-        this.model.leftArmPivot.rotation.set(-1.87 + 1.45 * slamEase, 0, 0.12);
-        this.model.weaponPivot.rotation.set(-2.68 + 2.02 * slamEase, 0, -0.12);
-        this.model.rightElbowPivot.rotation.set(0.32 - 0.5 * slamEase, 0, DEFAULT_RIGHT_ELBOW.z);
-        this.model.club.rotation.set(0.4 + 1.54 * slamEase, 0, DEFAULT_CLUB_ROT.z);
+        this.model.head.rotation.set(-0.26 + 0.48 * slamEase, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.1 + 0.14 * slamEase;
+        this.model.rightLegPivot.rotation.x = 0.06 - 0.18 * slamEase;
+        this.model.leftArmPivot.rotation.set(0.18 + 0.18 * slamEase, 0, 0.28 + 0.06 * slamEase);
+        this.model.weaponPivot.rotation.set(-2.7 + 1.6 * slamEase, 0, -0.08);
+        this.model.rightElbowPivot.rotation.set(-0.25 + 0.07 * slamEase, 0, 0.48);
+        this.model.club.rotation.set(2.86 - 0.04 * slamEase, 0, DEFAULT_CLUB_ROT.z);
         this.model.eyeMat.color.setHex(0xffffff);
 
         if (!this.hitChecked && progress >= 0.5) {
@@ -658,7 +666,7 @@ export class Troll extends Entity {
         break;
       }
 
-      // --- Attack 3: Wind Up to the Side & Wide Arc Sweep ---
+      // --- Attack 3: Side Windup & Horizontal Outward Wide Arc Sweep ---
       case TrollState.WIDE_WINDUP: {
         this.stateTimer -= dt;
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.wideWindupDuration);
@@ -669,26 +677,38 @@ export class Troll extends Entity {
           this.facing = lerpAngle(this.facing, angleToPlayer, 5.5 * dt);
         }
 
-        // Twist upper body sharply to the right (-X) and draw the club wide out to the side
-        this.model.body.position.y = -0.05 * ease;
-        this.model.body.rotation.x = 0.04 * ease;
+        // Twist upper body to the right (-X) and rotate arm + club horizontally outward
+        this.model.body.position.y = 0.02;
+        this.model.body.rotation.x = 0;
         this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(
-          0.14 * ease,
-          -0.94 * ease + tremble,
-          -0.12 * ease
+          0.12 * ease,
+          -0.78 * ease + tremble,
+          -0.06 * ease
         );
-        this.model.head.rotation.set(0.04 * ease, 0.56 * ease, 0);
-        this.model.leftLegPivot.rotation.x = 0.2 * ease;
-        this.model.rightLegPivot.rotation.x = -0.22 * ease;
-        this.model.leftArmPivot.rotation.set(-0.55 * ease, 0.45 * ease, 0.28 * ease);
+        this.model.head.rotation.set(0.04 * ease, 0.5 * ease, 0);
+        this.model.leftLegPivot.rotation.x = 0.06 * ease;
+        this.model.rightLegPivot.rotation.x = -0.14 * ease;
+        this.model.leftArmPivot.rotation.set(
+          -0.26 - 0.34 * ease,
+          0.35 * ease,
+          0.16 + 0.24 * ease
+        );
         this.model.weaponPivot.rotation.set(
-          -1.26 * ease,
-          -0.78 * ease,
-          -0.84 * ease
+          -0.34 * (1 - ease),
+          -0.35 * ease,
+          -0.14 - 1.28 * ease
         );
-        this.model.rightElbowPivot.rotation.set(-0.22, 0, 0.24);
-        this.model.club.rotation.set(Math.PI * 0.48, 0, -0.35 * ease);
+        this.model.rightElbowPivot.rotation.set(
+          DEFAULT_RIGHT_ELBOW.x + 0.28 * ease,
+          0,
+          DEFAULT_RIGHT_ELBOW.z - 0.38 * ease
+        );
+        this.model.club.rotation.set(
+          DEFAULT_CLUB_ROT.x + 1.64 * ease,
+          0,
+          DEFAULT_CLUB_ROT.z * (1 - ease)
+        );
         this.model.eyeMat.color.setHex(progress > 0.65 ? 0xfff2a6 : 0x7fd8ff);
 
         if (this.stateTimer <= 0) {
@@ -705,30 +725,30 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.wideSwingDuration);
         const sweep = 1 - Math.pow(1 - Math.min(1, progress * 1.18), 3);
 
-        // Whip upper body and heavy club in a sweeping wide arc from right (-X) to left (+X)
-        this.model.body.position.y = -0.05 + 0.07 * Math.sin(progress * Math.PI);
-        this.model.body.rotation.x = 0.08 * Math.sin(progress * Math.PI);
+        // Whip upper body and horizontally-extended club across the front from right (-X) to left (+X)
+        this.model.body.position.y = 0.02;
+        this.model.body.rotation.x = 0;
         this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(
-          0.14 + 0.22 * Math.sin(progress * Math.PI),
-          -0.94 + 1.98 * sweep,
-          -0.12 + 0.28 * sweep
+          0.12 + 0.1 * Math.sin(progress * Math.PI),
+          -0.78 + 1.66 * sweep,
+          -0.06 + 0.14 * sweep
         );
-        this.model.head.rotation.set(0.05, 0.56 - 1.18 * sweep, 0);
-        this.model.leftLegPivot.rotation.x = 0.2 - 0.44 * sweep;
-        this.model.rightLegPivot.rotation.x = -0.22 + 0.44 * sweep;
+        this.model.head.rotation.set(0.04, 0.5 - 1.05 * sweep, 0);
+        this.model.leftLegPivot.rotation.x = 0.06 - 0.2 * sweep;
+        this.model.rightLegPivot.rotation.x = -0.14 + 0.2 * sweep;
         this.model.leftArmPivot.rotation.set(
-          -0.55 + 0.9 * sweep,
-          0.45 - 0.85 * sweep,
-          0.28
+          -0.6 + 1.12 * sweep,
+          0.35 - 0.75 * sweep,
+          0.4 + 0.04 * sweep
         );
         this.model.weaponPivot.rotation.set(
-          -1.26 - 0.18 * Math.sin(progress * Math.PI),
-          -0.78 + 2.24 * sweep,
-          -0.84 + 1.18 * sweep
+          0,
+          -0.35 + 2.45 * sweep,
+          -1.42 - 0.04 * Math.sin(progress * Math.PI)
         );
-        this.model.rightElbowPivot.rotation.set(-0.18, 0, 0.2);
-        this.model.club.rotation.set(Math.PI * 0.48, 0, -0.35 + 1.0 * sweep);
+        this.model.rightElbowPivot.rotation.set(-0.08, 0, 0.14);
+        this.model.club.rotation.set(2.96, 0, 0);
         this.model.eyeMat.color.setHex(0xffffff);
 
         // Slight heavy step into the wide cleave
@@ -776,7 +796,7 @@ export class Troll extends Entity {
         this.model.upperBody.rotation.x += (-0.24 - this.model.upperBody.rotation.x) * k;
         this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
         this.model.upperBody.rotation.z *= Math.exp(-10 * dt);
-        this.model.body.position.y *= Math.exp(-10 * dt);
+        this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
         if (this.stateTimer <= 0) {
           this.state = TrollState.CHASE;
         }
@@ -786,21 +806,26 @@ export class Troll extends Entity {
       case TrollState.STUNNED: {
         this.stateTimer -= dt;
         const k = Math.min(1, 10 * dt);
-        this.model.body.position.y += (-0.1 - this.model.body.position.y) * k;
+        this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
         this.model.body.rotation.x *= Math.exp(-10 * dt);
         this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-        this.model.upperBody.rotation.x += (0.52 - this.model.upperBody.rotation.x) * k;
+        this.model.upperBody.rotation.x += (0.42 - this.model.upperBody.rotation.x) * k;
         this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
         this.model.upperBody.rotation.z *= Math.exp(-10 * dt);
-        this.model.head.rotation.x += (0.3 - this.model.head.rotation.x) * k;
+        this.model.head.rotation.x += (0.28 - this.model.head.rotation.x) * k;
         this.model.head.rotation.y *= Math.exp(-10 * dt);
         this.model.leftLegPivot.rotation.x *= Math.exp(-10 * dt);
         this.model.rightLegPivot.rotation.x *= Math.exp(-10 * dt);
-        this.model.leftArmPivot.rotation.x += (0.28 - this.model.leftArmPivot.rotation.x) * k;
+        this.model.leftArmPivot.rotation.x += (-0.22 - this.model.leftArmPivot.rotation.x) * k;
         this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
-        this.model.weaponPivot.rotation.x += (0.32 - this.model.weaponPivot.rotation.x) * k;
+        this.model.leftArmPivot.rotation.z += (0.24 - this.model.leftArmPivot.rotation.z) * k;
+        this.model.weaponPivot.rotation.x += (-0.34 - this.model.weaponPivot.rotation.x) * k;
         this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
-        this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+        this.model.weaponPivot.rotation.z += (-0.18 - this.model.weaponPivot.rotation.z) * k;
+        this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
+        this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
+        this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
+        this.model.club.rotation.z += (DEFAULT_CLUB_ROT.z - this.model.club.rotation.z) * k;
         this.model.shadowDisc.scale.set(1, 1, 1);
         this.model.eyeMat.color.setHex(Math.sin(this.animTime * 8) > 0 ? 0xf5d66b : 0x5c5338);
 
@@ -823,23 +848,23 @@ export class Troll extends Entity {
 
   _relaxPose(dt, speed = 7) {
     const k = Math.min(1, speed * dt);
-    this.model.body.position.y += (0 - this.model.body.position.y) * k;
+    this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
     this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
     this.model.body.rotation.z += (0 - this.model.body.rotation.z) * k;
     this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-    this.model.upperBody.rotation.x += (0.08 - this.model.upperBody.rotation.x) * k;
+    this.model.upperBody.rotation.x += (0.06 - this.model.upperBody.rotation.x) * k;
     this.model.upperBody.rotation.y += (0 - this.model.upperBody.rotation.y) * k;
     this.model.upperBody.rotation.z += (0 - this.model.upperBody.rotation.z) * k;
     this.model.head.rotation.x += (0 - this.model.head.rotation.x) * k;
     this.model.head.rotation.y += (0 - this.model.head.rotation.y) * k;
     this.model.leftLegPivot.rotation.x += (0 - this.model.leftLegPivot.rotation.x) * k;
     this.model.rightLegPivot.rotation.x += (0 - this.model.rightLegPivot.rotation.x) * k;
-    this.model.leftArmPivot.rotation.x += (-0.14 - this.model.leftArmPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.x += (-0.26 - this.model.leftArmPivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.y += (0 - this.model.leftArmPivot.rotation.y) * k;
-    this.model.leftArmPivot.rotation.z += (0.08 - this.model.leftArmPivot.rotation.z) * k;
-    this.model.weaponPivot.rotation.x += (-0.16 - this.model.weaponPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.z += (0.16 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.x += (-0.34 - this.model.weaponPivot.rotation.x) * k;
     this.model.weaponPivot.rotation.y += (0 - this.model.weaponPivot.rotation.y) * k;
-    this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.z += (-0.14 - this.model.weaponPivot.rotation.z) * k;
     this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
     this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
     this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
@@ -851,22 +876,22 @@ export class Troll extends Entity {
   _animateIdle(dt) {
     const k = Math.min(1, 8 * dt);
     const breath = Math.sin(this.animTime * 1.9);
-    this.model.body.position.y += (breath * 0.035 - this.model.body.position.y) * k;
+    this.model.body.position.y += (0.02 + breath * 0.02 - this.model.body.position.y) * k;
     this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
     this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-    this.model.upperBody.rotation.x += (0.08 + breath * 0.025 - this.model.upperBody.rotation.x) * k;
+    this.model.upperBody.rotation.x += (0.06 + breath * 0.025 - this.model.upperBody.rotation.x) * k;
     this.model.upperBody.rotation.y += (0 - this.model.upperBody.rotation.y) * k;
     this.model.upperBody.rotation.z += (Math.sin(this.animTime * 0.95) * 0.02 - this.model.upperBody.rotation.z) * k;
     this.model.head.rotation.x += (breath * 0.04 - this.model.head.rotation.x) * k;
     this.model.head.rotation.y += (Math.sin(this.animTime * 1.1) * 0.07 - this.model.head.rotation.y) * k;
     this.model.leftLegPivot.rotation.x *= Math.exp(-10 * dt);
     this.model.rightLegPivot.rotation.x *= Math.exp(-10 * dt);
-    this.model.leftArmPivot.rotation.x += (-0.14 + Math.sin(this.animTime * 1.8) * 0.05 - this.model.leftArmPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.x += (-0.26 + Math.sin(this.animTime * 1.8) * 0.05 - this.model.leftArmPivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.leftArmPivot.rotation.z += (0.08 - this.model.leftArmPivot.rotation.z) * k;
-    this.model.weaponPivot.rotation.x += (-0.16 - Math.sin(this.animTime * 1.8) * 0.05 - this.model.weaponPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.z += (0.16 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.x += (-0.34 - Math.sin(this.animTime * 1.8) * 0.05 - this.model.weaponPivot.rotation.x) * k;
     this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.z += (-0.14 - this.model.weaponPivot.rotation.z) * k;
     this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
     this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
     this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
@@ -880,22 +905,24 @@ export class Troll extends Entity {
     const stepSin = Math.sin(stride);
     const stepBob = Math.abs(stepSin);
 
-    this.model.body.position.y += (stepBob * 0.09 - this.model.body.position.y) * k;
-    this.model.body.rotation.x += (0.06 - this.model.body.rotation.x) * k;
+    // Contralateral bipedal gait: leftLegPivot (-X, anatomical right leg) pairs with leftArmPivot (+X, anatomical left arm),
+    // and rightLegPivot (+X, anatomical left leg) pairs with weaponPivot (-X, anatomical right arm).
+    this.model.body.position.y += (0.04 + stepBob * 0.07 - this.model.body.position.y) * k;
+    this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
     this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
     this.model.upperBody.rotation.x += (0.14 + stepBob * 0.05 - this.model.upperBody.rotation.x) * k;
-    this.model.upperBody.rotation.y += (stepSin * 0.08 - this.model.upperBody.rotation.y) * k;
-    this.model.upperBody.rotation.z += (stepSin * 0.09 - this.model.upperBody.rotation.z) * k;
+    this.model.upperBody.rotation.y += (stepSin * 0.09 - this.model.upperBody.rotation.y) * k;
+    this.model.upperBody.rotation.z += (stepSin * 0.08 - this.model.upperBody.rotation.z) * k;
     this.model.head.rotation.x += (-0.04 - this.model.head.rotation.x) * k;
     this.model.head.rotation.y += (-stepSin * 0.06 - this.model.head.rotation.y) * k;
-    this.model.leftLegPivot.rotation.x = stepSin * 0.44;
-    this.model.rightLegPivot.rotation.x = -stepSin * 0.44;
-    this.model.leftArmPivot.rotation.x += (-0.18 - stepSin * 0.34 - this.model.leftArmPivot.rotation.x) * k;
+    this.model.leftLegPivot.rotation.x = stepSin * 0.42;
+    this.model.rightLegPivot.rotation.x = -stepSin * 0.42;
+    this.model.leftArmPivot.rotation.x += (-0.28 + stepSin * 0.34 - this.model.leftArmPivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.leftArmPivot.rotation.z += (0.08 - this.model.leftArmPivot.rotation.z) * k;
-    this.model.weaponPivot.rotation.x += (-0.2 + stepSin * 0.28 - this.model.weaponPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.z += (0.16 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.x += (-0.36 - stepSin * 0.28 - this.model.weaponPivot.rotation.x) * k;
     this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.weaponPivot.rotation.z += (-0.08 - this.model.weaponPivot.rotation.z) * k;
+    this.model.weaponPivot.rotation.z += (-0.14 - this.model.weaponPivot.rotation.z) * k;
     this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
     this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
     this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
