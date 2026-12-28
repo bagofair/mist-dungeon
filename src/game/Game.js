@@ -21,7 +21,13 @@ import {
 } from './systems/Combat.js';
 import { LevelDirector } from './systems/LevelDirector.js';
 import { clearSave, loadPrefs, loadSave, writePrefs, writeSave } from './save.js';
-import { BOON_POOL, buildDiaryEntry, formatOrdinal } from './data/boons.js';
+import {
+  BOON_POOL,
+  buildDiaryEntry,
+  formatOrdinal,
+  getExpectedFireLevel,
+  getFireNumberForLevel,
+} from './data/boons.js';
 import { cloneEquipment, sanitizeEquipment } from './data/equipment.js';
 import { VALID_FALLEN_IDS } from './data/fallenSoldiers.js';
 import { DialogueController } from './ui/DialogueController.js';
@@ -551,18 +557,36 @@ export class Game {
     this.dom.boonMenu?.classList.add('hidden');
     this.controls.setEnabled(false);
 
-    this.diaryEntries.push(buildDiaryEntry(this.diaryEntries.length + 1, learnedText));
-    this.fireCount = this.diaryEntries.length;
+    const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
+    const expectedLevel = getExpectedFireLevel(fireNumber, WORLD.bonfireEvery);
+    if (this.level !== expectedLevel) {
+      console.warn(
+        `[Diary] Level mismatch for ${formatOrdinal(fireNumber)} fire: expected Lv ${expectedLevel}, got Lv ${this.level}`
+      );
+    }
 
-    if (this.diaryEntries.length === 2 && !this.seenSecondBonfireAfterRest) {
+    const expectedTitle = `${formatOrdinal(fireNumber)} fire:`;
+    const newEntry = buildDiaryEntry(fireNumber, learnedText, expectedLevel);
+    const existingIdx = this.diaryEntries.findIndex(
+      (e) => e.fireNumber === fireNumber || e.title === expectedTitle
+    );
+    if (existingIdx >= 0) {
+      this.diaryEntries[existingIdx] = newEntry;
+    } else {
+      this.diaryEntries.push(newEntry);
+      this.diaryEntries.sort((a, b) => (a.fireNumber ?? 0) - (b.fireNumber ?? 0));
+    }
+    this.fireCount = Math.max(this.fireCount, fireNumber);
+
+    if (fireNumber === 2 && !this.seenSecondBonfireAfterRest) {
       this.seenSecondBonfireAfterRest = true;
       this._savePrefs();
       this._pendingAfterRestDialogue = 'secondBonfireAfterRest';
-    } else if (this.diaryEntries.length === 3 && !this.seenThirdBonfireAfterRest) {
+    } else if (fireNumber === 3 && !this.seenThirdBonfireAfterRest) {
       this.seenThirdBonfireAfterRest = true;
       this._savePrefs();
       this._pendingAfterRestDialogue = 'thirdBonfireAfterRest';
-    } else if (this.diaryEntries.length === 4 && !this.seenFourthBonfireAfterRest) {
+    } else if (fireNumber === 4 && !this.seenFourthBonfireAfterRest) {
       this.seenFourthBonfireAfterRest = true;
       this._savePrefs();
       this._pendingAfterRestDialogue = 'fourthBonfireAfterRest';
@@ -583,6 +607,8 @@ export class Game {
         boons: { ...this.player.boons },
         equipment: cloneEquipment(this.player.equipment),
         diaryEntries: this.diaryEntries.map((e) => ({
+          fireNumber: e.fireNumber,
+          level: e.level,
           title: e.title,
           bullets: [...e.bullets],
         })),
@@ -1131,9 +1157,8 @@ export class Game {
       }
       this._rollRainForLevel();
       if (this.level % WORLD.bonfireEvery === 0) {
-        const fireNumber = Math.round(this.level / WORLD.bonfireEvery);
-        const hasWoundedMan =
-          (this.diaryEntries.length === 2 || fireNumber === 3) && !this.seenThirdBonfire;
+        const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
+        const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
         this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan);
         this.levelState = 'rest';
         this.forwardLimitZ = -Infinity;
@@ -1182,7 +1207,7 @@ export class Game {
         this.pendingBonfire = b;
         this.controls.setEnabled(false);
 
-        const fireNumber = Math.round(this.level / WORLD.bonfireEvery);
+        const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
         if (fireNumber === 1 && !this.seenFirstBonfire) {
           this.seenFirstBonfire = true;
           this._savePrefs();
@@ -1191,11 +1216,11 @@ export class Game {
           this.seenSecondBonfire = true;
           this._savePrefs();
           this.dialogue.play('secondBonfire', () => this.menu.openBonfireMenu(this.controls));
-        } else if ((this.diaryEntries.length === 2 || fireNumber === 3) && !this.seenThirdBonfire) {
+        } else if (fireNumber === 3 && !this.seenThirdBonfire) {
           this.seenThirdBonfire = true;
           this._savePrefs();
           this.dialogue.play('thirdBonfire', () => this.menu.openBonfireMenu(this.controls));
-        } else if ((this.diaryEntries.length === 3 || fireNumber === 4) && !this.seenFourthBonfire) {
+        } else if (fireNumber === 4 && !this.seenFourthBonfire) {
           this.seenFourthBonfire = true;
           this._savePrefs();
           this.dialogue.play('fourthBonfire', () => this.menu.openBonfireMenu(this.controls));
@@ -1470,13 +1495,18 @@ export class Game {
         this.player.boons = { ...this.player.boons, ...cp.boons };
         cp.equipment = cloneEquipment(keptEquipment);
         this.diaryEntries = cp.diaryEntries.map((e) => ({
+          fireNumber: e.fireNumber,
+          level: e.level,
           title: e.title,
           bullets: [...e.bullets],
         }));
         if (this.diaryEntries.length > 0) {
           this.dom.btnDiary?.classList.remove('hidden');
         }
-        this.fireCount = this.diaryEntries.length;
+        this.fireCount = this.diaryEntries.reduce(
+          (max, e, i) => Math.max(max, e.fireNumber ?? i + 1),
+          0
+        );
       } else {
         this.diaryEntries = [];
         this.fireCount = 0;
@@ -1789,7 +1819,7 @@ export class Game {
           this._finishBonfireStop(0.2, `${boon.name} · +20% Vitality`, boon.name);
         },
         () => this._finishBonfireStop(0.2, 'Mastery Complete · +20% Vitality', 'complete mastery'),
-        this.diaryEntries.length + 1
+        getFireNumberForLevel(this.level, WORLD.bonfireEvery)
       );
     });
 

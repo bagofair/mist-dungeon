@@ -64,17 +64,45 @@ const DIARY_ENTRIES_BY_FIRE = {
   ],
 };
 
+// Expected dungeon level for each purifying blue bonfire checkpoint.
+export const FIRE_LEVELS = {
+  1: 10,
+  2: 20,
+  3: 30,
+  4: 40,
+  5: 50,
+  6: 60,
+  7: 70,
+  8: 80,
+  9: 90,
+  10: 100,
+};
+
+export function getExpectedFireLevel(fireNumber, bonfireEvery = 10) {
+  return FIRE_LEVELS[fireNumber] ?? fireNumber * bonfireEvery;
+}
+
+export function getFireNumberForLevel(level, bonfireEvery = 10) {
+  for (const [fire, expectedLevel] of Object.entries(FIRE_LEVELS)) {
+    if (expectedLevel === level) return Number(fire);
+  }
+  return Math.max(1, Math.round(level / bonfireEvery));
+}
+
 export function formatOrdinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-export function buildDiaryEntry(entryNumber, learnedText) {
+export function buildDiaryEntry(entryNumber, learnedText, level = null) {
+  const expectedLevel = getExpectedFireLevel(entryNumber);
   const storyBullets = DIARY_ENTRIES_BY_FIRE[entryNumber] || [
     'Reached another purifying blue fire.',
   ];
   return {
+    fireNumber: entryNumber,
+    level: level ?? expectedLevel,
     title: `${formatOrdinal(entryNumber)} fire:`,
     bullets: [...storyBullets, `Learn ${learnedText}`],
   };
