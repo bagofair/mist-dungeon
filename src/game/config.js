@@ -171,14 +171,15 @@ export const TROLL = {
   staggerDuration: 0.22,
   stunDuration: 1.0,
 
-  // Attack 1: Jump to slam ground (screen shakes)
-  jumpMinRange: 2.0,
+  // Attack 1: Jump to slam ground after every 5 club attacks (slower arc, lands on back stunned for 3s)
+  attacksBeforeJump: 5,
+  jumpMinRange: 0.0,
   jumpMaxRange: 7.2,
-  jumpCooldown: 3.4,
-  jumpWindupDuration: 0.58,
-  jumpAirDuration: 0.62,
-  jumpLandDuration: 0.36,
-  jumpHeight: 2.35,
+  jumpWindupDuration: 0.78,
+  jumpAirDuration: 1.15,
+  jumpLandStunDuration: 3.0,
+  jumpStandUpDuration: 0.65,
+  jumpHeight: 2.65,
   jumpSlamRadius: 2.85,
   jumpSlamDamage: 30,
   jumpSlamKnockback: 6.2,
