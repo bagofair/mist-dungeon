@@ -256,18 +256,20 @@ export class ForestWorld {
     });
 
     this.bushMat = new THREE.MeshStandardMaterial({
-      color: 0x4b5c2b,
-      bumpMap: this.textures.pineFoliage,
-      bumpScale: 0.08,
+      map: this.textures.bushFoliage,
+      color: 0xe8eedc,
+      bumpMap: this.textures.bushFoliage,
+      bumpScale: 0.06,
       roughness: 0.96,
       metalness: 0.0,
       flatShading: true,
     });
 
     this.bushTipMat = new THREE.MeshStandardMaterial({
-      color: 0x627437,
-      bumpMap: this.textures.pineFoliage,
-      bumpScale: 0.06,
+      map: this.textures.bushFoliage,
+      color: 0xffffff,
+      bumpMap: this.textures.bushFoliage,
+      bumpScale: 0.05,
       roughness: 0.95,
       metalness: 0.0,
       flatShading: true,
