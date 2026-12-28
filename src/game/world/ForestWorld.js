@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PLAYER, WEATHER, WORLD } from '../config.js';
+import { createLoftedMeshGeometry } from '../models/lowPolyMesh.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -289,17 +290,28 @@ export class ForestWorld {
     ];
 
     this.ravenBodyMat = new THREE.MeshStandardMaterial({
-      color: 0x262d38,
+      color: 0x1d232d,
+      roughness: 0.36,
+      metalness: 0.34,
+      flatShading: true,
+    });
+
+    this.ravenFeatherMat = new THREE.MeshStandardMaterial({
+      color: 0x2a3342,
       roughness: 0.42,
       metalness: 0.28,
       flatShading: true,
     });
 
     this.ravenBeakMat = new THREE.MeshStandardMaterial({
-      color: 0x737b86,
-      roughness: 0.5,
-      metalness: 0.2,
+      color: 0x5c646f,
+      roughness: 0.46,
+      metalness: 0.22,
       flatShading: true,
+    });
+
+    this.ravenEyeMat = new THREE.MeshBasicMaterial({
+      color: 0x9fb0c4,
     });
 
     // Shared tree geometries (origin at y=0)
@@ -334,18 +346,64 @@ export class ForestWorld {
     this.mushroomStemGeo.translate(0, 0.09, 0);
     this.mushroomCapGeo = new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
 
-    // Shared raven geometries
-    this.ravenBodyGeo = new THREE.ConeGeometry(0.125, 0.38, 5);
-    this.ravenBodyGeo.rotateX(Math.PI * 0.42);
-    this.ravenHeadGeo = new THREE.DodecahedronGeometry(0.082, 0);
-    this.ravenBeakGeo = new THREE.ConeGeometry(0.028, 0.13, 4);
-    this.ravenBeakGeo.rotateX(Math.PI * 0.5);
-    this.ravenTailGeo = new THREE.BoxGeometry(0.12, 0.022, 0.2);
-    this.ravenWingGeo = new THREE.BoxGeometry(0.32, 0.024, 0.16);
-    this.ravenWingGeo.translate(0.16, 0, 0);
-    this.ravenWingRightGeo = new THREE.BoxGeometry(0.32, 0.024, 0.16);
-    this.ravenWingRightGeo.translate(-0.16, 0, 0);
-    this.ravenLegGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.16, 4);
+    // Shared detailed low-poly raven geometries (body lofted along local Y, then tilted to face +Z)
+    this.ravenBodyGeo = createLoftedMeshGeometry(
+      [
+        { y: -0.22, z: -0.02, rx: 0.028, rz: 0.024 }, // Tail base / rump
+        { y: -0.14, z: -0.01, rx: 0.075, rz: 0.068 }, // Lower torso
+        { y: -0.02, z: 0.012, rx: 0.112, rz: 0.102 }, // Broad chest / belly
+        { y: 0.09,  z: 0.018, rx: 0.106, rz: 0.096 }, // Rounded breast / shoulders
+        { y: 0.18,  z: 0.008, rx: 0.072, rz: 0.066 }, // Shaggy neck ruff base
+        { y: 0.23,  z: 0.0,   rx: 0.052, rz: 0.052 }, // Neck socket
+      ],
+      8
+    );
+    this.ravenBodyGeo.rotateX(Math.PI * 0.36);
+
+    // Subtle throat / hackle tuft under the chin
+    this.ravenRuffGeo = new THREE.ConeGeometry(0.058, 0.11, 5);
+    this.ravenRuffGeo.rotateX(Math.PI * 0.85);
+
+    // Sculpted head (slightly elongated crown)
+    this.ravenHeadGeo = createLoftedMeshGeometry(
+      [
+        { y: -0.055, z: -0.01, rx: 0.055, rz: 0.058 },
+        { y: 0.0,    z: 0.006, rx: 0.072, rz: 0.082 },
+        { y: 0.05,   z: 0.004, rx: 0.058, rz: 0.068 },
+        { y: 0.078,  z: -0.01, rx: 0.032, rz: 0.036 },
+      ],
+      8
+    );
+
+    // Slightly hooked upper mandible + slender lower beak
+    this.ravenUpperBeakGeo = new THREE.ConeGeometry(0.024, 0.135, 5);
+    this.ravenUpperBeakGeo.rotateX(Math.PI * 0.52);
+    this.ravenLowerBeakGeo = new THREE.ConeGeometry(0.017, 0.11, 4);
+    this.ravenLowerBeakGeo.rotateX(Math.PI * 0.46);
+    this.ravenEyeGeo = new THREE.SphereGeometry(0.012, 6, 5);
+
+    // Tapered feather blade reused for fanned wedge tail and wing tip primaries
+    this.ravenTailFeatherGeo = new THREE.BoxGeometry(0.046, 0.014, 0.21);
+    this.ravenTailFeatherGeo.translate(0, 0, -0.095);
+
+    // Inner wing (shoulder/coverts) + outer primary wing feathers per side
+    this.ravenInnerWingLGeo = new THREE.BoxGeometry(0.18, 0.028, 0.145);
+    this.ravenInnerWingLGeo.translate(0.09, 0, -0.02);
+    this.ravenOuterWingLGeo = new THREE.BoxGeometry(0.17, 0.018, 0.11);
+    this.ravenOuterWingLGeo.translate(0.085, 0, -0.018);
+
+    this.ravenInnerWingRGeo = new THREE.BoxGeometry(0.18, 0.028, 0.145);
+    this.ravenInnerWingRGeo.translate(-0.09, 0, -0.02);
+    this.ravenOuterWingRGeo = new THREE.BoxGeometry(0.17, 0.018, 0.11);
+    this.ravenOuterWingRGeo.translate(-0.085, 0, -0.018);
+
+    this.ravenPrimaryTipGeo = new THREE.BoxGeometry(0.075, 0.012, 0.026);
+
+    // Articulated leg (feathered thigh, slender tarsus, and splayed toes)
+    this.ravenThighGeo = new THREE.ConeGeometry(0.028, 0.075, 5);
+    this.ravenThighGeo.rotateX(Math.PI);
+    this.ravenLegGeo = new THREE.CylinderGeometry(0.009, 0.011, 0.125, 4);
+    this.ravenToeGeo = new THREE.BoxGeometry(0.011, 0.01, 0.055);
   }
 
   _initLighting() {
@@ -688,80 +746,161 @@ export class ForestWorld {
     return group;
   }
 
-  _buildRaven(rng, x, z, chunkGroup) {
+  _buildRaven(rng, x, z, chunkGroup, perch = null) {
     const root = new THREE.Group();
-    const scale = 1.5 + rng() * 0.25;
-    const baseY = 0.24 * scale;
+    const scale = 0.78 + rng() * 0.2;
+    const isTreeTop = Boolean(perch && perch.y > 0.5);
+    // Foot bottom sits at local y = -0.195; ground sits slightly above grass base
+    const baseY = isTreeTop ? perch.y + 0.195 * scale : 0.21 * scale;
     root.position.set(x, baseY, z);
     root.scale.setScalar(scale);
     const baseYaw = rng() * Math.PI * 2;
     root.rotation.y = baseYaw;
 
+    // Sculpted plump chest/back torso + throat ruff
     const body = new THREE.Mesh(this.ravenBodyGeo, this.ravenBodyMat);
     body.castShadow = true;
     root.add(body);
 
-    const tail = new THREE.Mesh(this.ravenTailGeo, this.ravenBodyMat);
-    tail.position.set(0, -0.02, -0.2);
-    tail.rotation.x = 0.2;
-    root.add(tail);
+    const ruff = new THREE.Mesh(this.ravenRuffGeo, this.ravenFeatherMat);
+    ruff.position.set(0, 0.08, 0.13);
+    root.add(ruff);
 
-    // Legs so the perched raven stands clearly above the forest floor
+    // 3-feather fanned wedge tail characteristic of ravens
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(0, -0.06, -0.17);
+    tailGroup.rotation.x = 0.24;
+    for (const [offsetX, yaw, lenScale] of [
+      [-0.03, 0.24, 0.88],
+      [0, 0, 1.08],
+      [0.03, -0.24, 0.88],
+    ]) {
+      const feather = new THREE.Mesh(
+        this.ravenTailFeatherGeo,
+        yaw === 0 ? this.ravenBodyMat : this.ravenFeatherMat
+      );
+      feather.position.x = offsetX;
+      feather.rotation.y = yaw;
+      feather.scale.set(1, 1, lenScale);
+      feather.castShadow = true;
+      tailGroup.add(feather);
+    }
+    root.add(tailGroup);
+
+    // Feathered thighs, slender tarsi & splayed talons
     for (const side of [-1, 1]) {
+      const thigh = new THREE.Mesh(this.ravenThighGeo, this.ravenFeatherMat);
+      thigh.position.set(side * 0.048, -0.075, -0.005);
+      root.add(thigh);
+
       const leg = new THREE.Mesh(this.ravenLegGeo, this.ravenBeakMat);
-      leg.position.set(side * 0.045, -0.14, 0.01);
+      leg.position.set(side * 0.046, -0.135, 0.004);
+      leg.rotation.x = -0.12;
       root.add(leg);
+
+      for (const toeAngle of [-0.36, 0, 0.36]) {
+        const toe = new THREE.Mesh(this.ravenToeGeo, this.ravenBeakMat);
+        toe.position.set(
+          side * 0.046 + Math.sin(toeAngle) * 0.018,
+          -0.192,
+          0.02 + Math.cos(toeAngle) * 0.018
+        );
+        toe.rotation.y = toeAngle;
+        root.add(toe);
+      }
+      const hallux = new THREE.Mesh(this.ravenToeGeo, this.ravenBeakMat);
+      hallux.position.set(side * 0.046, -0.192, -0.018);
+      hallux.scale.set(1, 1, 0.7);
+      root.add(hallux);
     }
 
+    // Articulated head with sculpted crown, eyes, and two-part slightly hooked beak
     const headPivot = new THREE.Group();
-    headPivot.position.set(0, 0.11, 0.16);
+    headPivot.position.set(0, 0.135, 0.155);
     const head = new THREE.Mesh(this.ravenHeadGeo, this.ravenBodyMat);
     head.castShadow = true;
     headPivot.add(head);
 
-    const beak = new THREE.Mesh(this.ravenBeakGeo, this.ravenBeakMat);
-    beak.position.set(0, -0.01, 0.11);
-    headPivot.add(beak);
+    const upperBeak = new THREE.Mesh(this.ravenUpperBeakGeo, this.ravenBeakMat);
+    upperBeak.position.set(0, 0.004, 0.105);
+    headPivot.add(upperBeak);
+
+    const lowerBeak = new THREE.Mesh(this.ravenLowerBeakGeo, this.ravenBeakMat);
+    lowerBeak.position.set(0, -0.014, 0.095);
+    headPivot.add(lowerBeak);
+
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(this.ravenEyeGeo, this.ravenEyeMat);
+      eye.position.set(side * 0.048, 0.024, 0.046);
+      headPivot.add(eye);
+    }
     root.add(headPivot);
 
-    // Fold wings tightly against the flanks while perched; unfold cleanly when taking flight
-    const leftWingPivot = new THREE.Group();
-    leftWingPivot.position.set(0.068, 0.045, 0.02);
-    leftWingPivot.rotation.order = 'YZX';
-    leftWingPivot.rotation.set(1.25, 1.38, -0.18);
-    const leftWing = new THREE.Mesh(this.ravenWingGeo, this.ravenBodyMat);
-    leftWing.castShadow = true;
-    leftWingPivot.add(leftWing);
-    root.add(leftWingPivot);
+    // Layered articulated wings (inner coverts + outer primaries + splayed tip feathers)
+    const buildWing = (side) => {
+      const isLeft = side > 0;
+      const shoulderPivot = new THREE.Group();
+      shoulderPivot.position.set(side * 0.072, 0.055, 0.025);
+      shoulderPivot.rotation.order = 'YZX';
+      shoulderPivot.rotation.set(1.22, side * 1.42, -side * 0.16);
 
-    const rightWingPivot = new THREE.Group();
-    rightWingPivot.position.set(-0.068, 0.045, 0.02);
-    rightWingPivot.rotation.order = 'YZX';
-    rightWingPivot.rotation.set(1.25, -1.38, 0.18);
-    const rightWing = new THREE.Mesh(this.ravenWingRightGeo, this.ravenBodyMat);
-    rightWing.castShadow = true;
-    rightWingPivot.add(rightWing);
-    root.add(rightWingPivot);
+      const inner = new THREE.Mesh(
+        isLeft ? this.ravenInnerWingLGeo : this.ravenInnerWingRGeo,
+        this.ravenBodyMat
+      );
+      inner.castShadow = true;
+      shoulderPivot.add(inner);
+
+      const outerPivot = new THREE.Group();
+      outerPivot.position.set(side * 0.165, 0.002, -0.015);
+      outerPivot.rotation.z = -side * 0.18;
+
+      const outer = new THREE.Mesh(
+        isLeft ? this.ravenOuterWingLGeo : this.ravenOuterWingRGeo,
+        this.ravenFeatherMat
+      );
+      outer.castShadow = true;
+      outerPivot.add(outer);
+
+      // 3 splayed primary flight-feather tips for a sharp raven silhouette in flight
+      for (let f = 0; f < 3; f++) {
+        const tip = new THREE.Mesh(this.ravenPrimaryTipGeo, this.ravenBodyMat);
+        tip.position.set(side * (0.165 + f * 0.012), 0, -0.055 + f * 0.036);
+        tip.rotation.y = side * (-0.28 + f * 0.24);
+        outerPivot.add(tip);
+      }
+
+      shoulderPivot.add(outerPivot);
+      root.add(shoulderPivot);
+      return { shoulderPivot, outerPivot };
+    };
+
+    const leftWing = buildWing(1);
+    const rightWing = buildWing(-1);
 
     chunkGroup.add(root);
 
     return {
       root,
       headPivot,
-      leftWingPivot,
-      rightWingPivot,
+      leftWingPivot: leftWing.shoulderPivot,
+      rightWingPivot: rightWing.shoulderPivot,
+      leftOuterWingPivot: leftWing.outerPivot,
+      rightOuterWingPivot: rightWing.outerPivot,
       x,
       y: baseY,
       baseY,
       z,
       baseYaw,
+      isTreeTop,
+      treeIdx: isTreeTop ? perch.treeIdx : -1,
       phase: rng() * Math.PI * 2,
       state: 'perched', // 'perched' | 'flying' | 'gone'
       flightTime: 0,
       vx: 0,
       vy: 0,
       vz: 0,
-      triggerDist: 4.1 + rng() * 1.1,
+      triggerDist: isTreeTop ? 5.2 + rng() * 1.4 : 4.2 + rng() * 1.1,
     };
   }
 
@@ -983,16 +1122,43 @@ export class ForestWorld {
         decorProps.push({ x, z, radius: 0.35, group: tuftGroup });
       }
 
-      // Multiple ravens per chunk (65% chance for 1-3 ravens that fly off when approached)
-      if (rng() < 0.65) {
-        const ravenCount = 1 + Math.floor(rng() * 3);
+      // Ravens (rare atmospheric detail: 30% chance per chunk, 1 raven or occasional pair; ~45% perch on treetops)
+      if (rng() < 0.3) {
+        const ravenCount = rng() < 0.25 ? 2 : 1;
+        const usedTreeIdxs = new Set();
         for (let i = 0; i < ravenCount; i++) {
+          const perchOnTree = rng() < 0.45;
+          if (perchOnTree) {
+            // Prefer trail trees & front-row boundary trees close to the camera view
+            const candidates = [];
+            for (let ti = 0; ti < treeTransforms.length; ti++) {
+              if (usedTreeIdxs.has(ti)) continue;
+              const tr = treeTransforms[ti];
+              if (tr.isTrail || Math.abs(tr.x) <= WORLD.halfWidth + 1.25) {
+                candidates.push({ ti, tr });
+              }
+            }
+            if (candidates.length > 0) {
+              const pick = candidates[Math.floor(rng() * candidates.length)];
+              usedTreeIdxs.add(pick.ti);
+              // Exact apex of cone3Geo (translated to 4.02, height 1.35 => tip at 4.695)
+              const treeTopY = 4.695 * pick.tr.scale;
+              ravens.push(
+                this._buildRaven(rng, pick.tr.x, pick.tr.z, chunkGroup, {
+                  y: treeTopY,
+                  treeIdx: pick.ti,
+                })
+              );
+              continue;
+            }
+          }
+
           const x = (rng() - 0.5) * 2 * (WORLD.halfWidth - 1.2);
           const z = zMin + 1.0 + rng() * (C - 2.0);
           const inPuddle = puddles.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.3);
           if (inPuddle) continue;
           ravens.push(this._buildRaven(rng, x, z, chunkGroup));
-          clearZones.push({ x, z, r: 0.55 });
+          clearZones.push({ x, z, r: 0.45 });
         }
       }
     } else {
@@ -1579,10 +1745,14 @@ export class ForestWorld {
         if (r.state === 'gone') continue;
 
         if (r.state === 'perched') {
-          const peck = Math.max(0, Math.sin(time * 2.3 + r.phase));
-          r.headPivot.rotation.x = peck * 0.42;
-          r.headPivot.rotation.y = Math.sin(time * 1.1 + r.phase * 1.7) * 0.35;
-          r.root.position.y = r.baseY + Math.max(0, Math.sin(time * 4.5 + r.phase)) * 0.022;
+          const peck = r.isTreeTop ? 0 : Math.max(0, Math.sin(time * 2.3 + r.phase));
+          r.headPivot.rotation.x = r.isTreeTop
+            ? Math.sin(time * 0.9 + r.phase) * 0.12
+            : peck * 0.42;
+          r.headPivot.rotation.y = Math.sin(time * 1.1 + r.phase * 1.7) * (r.isTreeTop ? 0.52 : 0.35);
+          r.root.position.y = r.isTreeTop
+            ? r.baseY
+            : r.baseY + Math.max(0, Math.sin(time * 4.5 + r.phase)) * 0.016;
 
           if (playerPos) {
             const dist = Math.hypot(playerPos.x - r.x, playerPos.z - r.z);
@@ -1600,7 +1770,7 @@ export class ForestWorld {
               const speed = 5.6 + (r.phase % 1.4);
               r.vx = (dirX / dirLen) * speed;
               r.vz = (dirZ / dirLen) * speed;
-              r.vy = 3.2 + (r.phase % 1.2);
+              r.vy = (r.isTreeTop ? 2.4 : 3.2) + (r.phase % 1.2);
               r.root.rotation.y = Math.atan2(r.vx, r.vz);
               r.root.rotation.x = -0.24;
             }
@@ -1616,8 +1786,15 @@ export class ForestWorld {
           const openT = Math.min(1, r.flightTime / 0.16);
           const fold = 1 - openT;
           const flap = Math.sin(time * 24 + r.phase);
-          r.leftWingPivot.rotation.set(1.25 * fold, 1.38 * fold, -0.18 * fold + (0.15 + flap * 0.78) * openT);
-          r.rightWingPivot.rotation.set(1.25 * fold, -1.38 * fold, 0.18 * fold + (-0.15 - flap * 0.78) * openT);
+          const outerFlap = Math.sin(time * 24 + r.phase - 0.65);
+          r.leftWingPivot.rotation.set(1.22 * fold, 1.42 * fold, -0.16 * fold + (0.14 + flap * 0.62) * openT);
+          r.rightWingPivot.rotation.set(1.22 * fold, -1.42 * fold, 0.16 * fold + (-0.14 - flap * 0.62) * openT);
+          if (r.leftOuterWingPivot) {
+            r.leftOuterWingPivot.rotation.z = -0.18 * fold + outerFlap * 0.42 * openT;
+          }
+          if (r.rightOuterWingPivot) {
+            r.rightOuterWingPivot.rotation.z = 0.18 * fold - outerFlap * 0.42 * openT;
+          }
           r.headPivot.rotation.x = 0;
           r.headPivot.rotation.y = 0;
 

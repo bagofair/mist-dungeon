@@ -12,6 +12,7 @@ import { createWoundedManModel } from './game/models/woundedManModel.js';
 import { createDeadSoldierModel } from './game/models/deadSoldierModel.js';
 import { createDeadScoutModel } from './game/models/deadScoutModel.js';
 import { Effects } from './game/systems/Effects.js';
+import { Chest } from './game/world/Chest.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -97,6 +98,7 @@ let deadSoldierAModel = null;
 let deadSoldierBModel = null;
 let deadScoutAModel = null;
 let deadScoutBModel = null;
+let chestModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -116,7 +118,8 @@ function applyModelLayout() {
     !deadSoldierAModel ||
     !deadSoldierBModel ||
     !deadScoutAModel ||
-    !deadScoutBModel
+    !deadScoutBModel ||
+    !chestModel
   )
     return;
 
@@ -131,6 +134,7 @@ function applyModelLayout() {
   deadSoldierBModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadSoldierB';
   deadScoutAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutA';
   deadScoutBModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutB';
+  chestModel.group.visible = activeModelMode === 'all' || activeModelMode === 'chest';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
@@ -152,6 +156,8 @@ function applyModelLayout() {
     deadSoldierBModel.root.position.set(-0.7, 0, 1.6);
     deadScoutAModel.root.position.set(0.85, 0, 1.6);
     deadScoutBModel.root.position.set(2.35, 0, 1.6);
+    chestModel.group.position.set(3.7, 0, 1.6);
+    chestModel.group.rotation.y = -0.35;
   } else {
     playerModel.root.position.set(0, 0, 0);
     goblinModel.root.position.set(0, 0, 0);
@@ -164,28 +170,35 @@ function applyModelLayout() {
     deadSoldierBModel.root.position.set(0, 0, 0);
     deadScoutAModel.root.position.set(0, 0, 0);
     deadScoutBModel.root.position.set(0, 0, 0);
+    chestModel.group.position.set(0, 0, 0);
+    chestModel.group.rotation.y = 0;
   }
 }
 
 function setCameraPreset(preset) {
   const isCorpse = activeModelMode.startsWith('dead');
+  const isChest = activeModelMode === 'chest';
   const targetY =
     activeModelMode === 'troll'
       ? 1.05
       : activeModelMode === 'bolgan'
         ? 0.5
-        : isCorpse
-          ? 0.25
-          : 0.85;
+        : isChest
+          ? 0.34
+          : isCorpse
+            ? 0.25
+            : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
       ? 1.75
       : activeModelMode === 'troll'
         ? 1.15
-        : activeModelMode === 'bolgan' || isCorpse
-          ? 0.65
-          : 0.85;
+        : isChest
+          ? 0.42
+          : activeModelMode === 'bolgan' || isCorpse
+            ? 0.65
+            : 0.85;
 
   if (preset === 'front') {
     camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
@@ -212,6 +225,7 @@ function updateWireframe() {
     deadSoldierBModel,
     deadScoutAModel,
     deadScoutBModel,
+    chestModel ? { root: chestModel.group } : null,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -240,6 +254,8 @@ const ANIM_DEFS = {
   trollDoubleSlam: 'Double Slam',
   trollJumpSlam: 'Jump Slam',
   trollWideArc: 'Wide Arc',
+  chestClosed: 'Closed',
+  chestOpen: 'Open',
   stagger: 'Stagger',
   stunned: 'Stunned',
   death: 'Death',
@@ -294,6 +310,7 @@ const MODEL_ANIMATIONS = {
   deadSoldierB: ['idle'],
   deadScoutA: ['idle'],
   deadScoutB: ['idle'],
+  chest: ['chestClosed', 'chestOpen'],
 };
 
 const TROLL_DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
@@ -1122,6 +1139,39 @@ function animateModels(t) {
 
   // Bolgan wounded breathing animation
   bolganModel?.update(t);
+
+  // Chest closed / open preview animation
+  if (chestModel) {
+    if (activeAnim === 'chestOpen') {
+      chestModel.opened = true;
+      chestModel.openProgress = Math.min(1, t * 2.2);
+      const eased = 1 - Math.pow(1 - chestModel.openProgress, 3);
+      chestModel.lidPivot.rotation.x = -1.22 * eased;
+      if (chestModel.padlockPivot) {
+        chestModel.padlockPivot.rotation.x = 0.26 * eased;
+        chestModel.padlockPivot.rotation.z = 0.22 * eased;
+      }
+      if (chestModel.shackleGroup) {
+        chestModel.shackleGroup.position.y = 0.028 * eased;
+        chestModel.shackleGroup.rotation.y = 0.35 * eased;
+      }
+      chestModel.glint.visible = false;
+      chestModel.light.intensity = Math.max(0, 2.2 * (1 - eased));
+    } else {
+      chestModel.opened = false;
+      chestModel.openProgress = 0;
+      chestModel.lidPivot.rotation.x = 0;
+      if (chestModel.padlockPivot) {
+        chestModel.padlockPivot.rotation.set(0, 0, 0);
+      }
+      if (chestModel.shackleGroup) {
+        chestModel.shackleGroup.position.y = 0;
+        chestModel.shackleGroup.rotation.y = 0;
+      }
+      chestModel.glint.visible = activeModelMode !== 'chest';
+      chestModel.update(0.016, t);
+    }
+  }
 }
 
 const animButtonsContainer = document.getElementById('anim-buttons');
@@ -1230,6 +1280,7 @@ async function init() {
   deadSoldierBModel = createDeadSoldierModel(textures, 1);
   deadScoutAModel = createDeadScoutModel(textures, 0);
   deadScoutBModel = createDeadScoutModel(textures, 1);
+  chestModel = new Chest(textures, 0, 0, null, 'tree');
 
   scene.add(
     playerModel.root,
@@ -1242,7 +1293,8 @@ async function init() {
     deadSoldierAModel.root,
     deadSoldierBModel.root,
     deadScoutAModel.root,
-    deadScoutBModel.root
+    deadScoutBModel.root,
+    chestModel.group
   );
   resetModelPoses();
   applyModelLayout();
