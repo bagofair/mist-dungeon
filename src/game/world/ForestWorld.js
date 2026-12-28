@@ -1125,7 +1125,7 @@ export class ForestWorld {
         if (canPlaceObstacle(x, z, colR)) {
           placedLocal.push({ x, z, r: colR });
           const rotY = rng() * Math.PI * 2;
-          const isDead = rng() < 0.45;
+          const isDead = rng() < 0.22;
           if (isDead) {
             const deadGroup = this._buildDeadTree(rng, x, z, scale, rotY, chunkGroup);
             obstacles.push({
