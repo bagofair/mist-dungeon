@@ -148,6 +148,17 @@ export class DialogueController {
         },
         { capture: true }
       );
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          if (!this._onTap || e.code !== 'Space' || e.repeat) return;
+          e.stopPropagation();
+          e.preventDefault();
+          this.audio.unlock();
+          this._onTap();
+        },
+        { capture: true }
+      );
     }
 
     this._onTap = () => {
