@@ -32,10 +32,15 @@ const dom = {
   deathChoices: document.getElementById('death-choices'),
   theEndScreen: document.getElementById('the-end-screen'),
   titleScreen: document.getElementById('title-screen'),
+  loadingOverlay: document.getElementById('loading-overlay'),
 };
 
+const titleCoverBg = `url('${import.meta.env.BASE_URL}textures/title_cover.jpg')`;
 if (dom.titleScreen) {
-  dom.titleScreen.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/title_cover.jpg')`;
+  dom.titleScreen.style.backgroundImage = titleCoverBg;
+}
+if (dom.loadingOverlay) {
+  dom.loadingOverlay.style.backgroundImage = titleCoverBg;
 }
 
 const menu = new MenuController(dom);
@@ -125,6 +130,7 @@ function clearAll() {
   dom.deathChoices?.classList.add('hidden');
   dom.theEndScreen?.classList.add('hidden');
   dom.titleScreen?.classList.add('dismissed');
+  dom.loadingOverlay?.classList.add('loaded');
   dom.toastEl?.classList.remove('visible');
 }
 
@@ -161,6 +167,9 @@ function triggerUI(mode) {
       break;
     case 'title':
       dom.titleScreen?.classList.remove('dismissed');
+      break;
+    case 'loading':
+      dom.loadingOverlay?.classList.remove('loaded');
       break;
     case 'the-end':
       dom.theEndScreen?.classList.remove('hidden');

@@ -180,8 +180,16 @@
         <!-- Gothic Title Screen -->
         <div id="title-screen" class="title-screen" role="dialog" aria-label="Cursed Trail: Wylom's Domain Title Screen">
           <div class="title-header">
-            <h1 class="title-main">Cursed Trail</h1>
-            <p class="title-sub">Wylom's Domain</p>
+            <h1 class="title-logo-heading">
+              <img
+                src="/src/assets/cursedtrail_logo.svg"
+                alt="Cursed Trail: Wylom's Domain"
+                class="title-logo"
+                width="196"
+                height="143"
+                decoding="sync"
+              />
+            </h1>
           </div>
           <div class="title-actions">
             <button id="btn-continue" class="menu-btn title-btn hidden" type="button">
@@ -213,12 +221,23 @@
 
         <!-- Subtle loading veil while all assets preload -->
         <div id="loading-overlay">
-          <h1 class="loading-title">Cursed Trail</h1>
-          <p id="loading-sub" class="loading-sub">Wylom's Domain</p>
-          <div class="loading-bar-frame" aria-hidden="true">
-            <div id="loading-bar-fill" class="loading-bar-fill"></div>
+          <div class="loading-header">
+            <img
+              src="/src/assets/cursedtrail_logo.svg"
+              alt="Cursed Trail: Wylom's Domain"
+              class="loading-logo"
+              width="196"
+              height="143"
+              decoding="sync"
+            />
           </div>
-          <span id="loading-pct" class="loading-pct">0%</span>
+          <div class="loading-progress">
+            <div class="loading-bar-frame" aria-hidden="true">
+              <div id="loading-bar-fill" class="loading-bar-fill"></div>
+            </div>
+            <span id="loading-pct" class="loading-pct">0%</span>
+            <p id="loading-sub" class="loading-sub hidden"></p>
+          </div>
         </div>
       </div>
     </main>

@@ -114,7 +114,8 @@
           radial-gradient(circle at 50% 38%, rgba(44, 58, 66, 0.55) 0%, rgba(16, 20, 23, 0.92) 75%),
           linear-gradient(180deg, #1b242a 0%, #0d1114 100%);
       }
-      #title-screen.dismissed {
+      #title-screen.dismissed,
+      #loading-overlay.loaded {
         transition: none;
       }
       @media (max-width: 720px) {
@@ -158,6 +159,7 @@
           <div class="sb-group-label">Screens &amp; Dialogues</div>
           <div class="sb-btn-grid">
             <button class="sb-btn" data-ui="title">Title Screen</button>
+            <button class="sb-btn" data-ui="loading">Loading</button>
             <button class="sb-btn" data-ui="the-end">The End</button>
             <button class="sb-btn" data-ui="death-first">Death (1st)</button>
             <button class="sb-btn" data-ui="death-regular">Death (Reg)</button>
@@ -301,8 +303,16 @@
 
         <div id="title-screen" class="title-screen dismissed" role="dialog" aria-label="Cursed Trail: Wylom's Domain Title Screen">
           <div class="title-header">
-            <h1 class="title-main">Cursed Trail</h1>
-            <p class="title-sub">Wylom's Domain</p>
+            <h1 class="title-logo-heading">
+              <img
+                src="/src/assets/cursedtrail_logo.svg"
+                alt="Cursed Trail: Wylom's Domain"
+                class="title-logo"
+                width="196"
+                height="143"
+                decoding="sync"
+              />
+            </h1>
           </div>
           <div class="title-actions">
             <button id="btn-continue" class="menu-btn title-btn" type="button">
@@ -323,6 +333,26 @@
             <span class="immersive-box" aria-hidden="true"></span>
             <span class="immersive-label">Immersive Mode</span>
           </label>
+        </div>
+
+        <div id="loading-overlay" class="loaded">
+          <div class="loading-header">
+            <img
+              src="/src/assets/cursedtrail_logo.svg"
+              alt="Cursed Trail: Wylom's Domain"
+              class="loading-logo"
+              width="196"
+              height="143"
+              decoding="sync"
+            />
+          </div>
+          <div class="loading-progress">
+            <div class="loading-bar-frame" aria-hidden="true">
+              <div id="loading-bar-fill" class="loading-bar-fill" style="width: 64%"></div>
+            </div>
+            <span id="loading-pct" class="loading-pct">64%</span>
+            <p id="loading-sub" class="loading-sub hidden"></p>
+          </div>
         </div>
       </div>
     </main>

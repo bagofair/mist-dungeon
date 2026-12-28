@@ -63,8 +63,12 @@ const dom = {
   titleErrorMsg: document.getElementById('title-error-msg'),
 };
 
+const titleCoverBg = `url('${import.meta.env.BASE_URL}textures/title_cover.jpg')`;
 if (dom.titleScreen) {
-  dom.titleScreen.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/title_cover.jpg')`;
+  dom.titleScreen.style.backgroundImage = titleCoverBg;
+}
+if (dom.loadingOverlay) {
+  dom.loadingOverlay.style.backgroundImage = titleCoverBg;
 }
 
 let lastVersionCheck = 0;
@@ -114,6 +118,9 @@ game.init().catch((err) => {
     dom.loadingOverlay?.classList.add('loaded');
   } else {
     const sub = dom.loadingOverlay?.querySelector('.loading-sub');
-    if (sub) sub.textContent = 'Failed to load dungeon assets. Check console.';
+    if (sub) {
+      sub.textContent = 'Failed to load dungeon assets. Check console.';
+      sub.classList.remove('hidden');
+    }
   }
 });
