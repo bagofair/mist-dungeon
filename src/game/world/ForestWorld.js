@@ -214,6 +214,15 @@ export class ForestWorld {
       flatShading: true,
     });
 
+    this.deadBarkMat = new THREE.MeshStandardMaterial({
+      map: this.textures.deadBark,
+      bumpMap: this.textures.deadBark,
+      bumpScale: 0.06,
+      roughness: 0.95,
+      metalness: 0.02,
+      flatShading: true,
+    });
+
     this.foliageMat = new THREE.MeshStandardMaterial({
       map: this.textures.pineFoliage,
       roughness: 0.9,
@@ -329,6 +338,27 @@ export class ForestWorld {
     // Shared tree geometries (origin at y=0)
     this.trunkGeo = new THREE.CylinderGeometry(0.17, 0.27, 1.85, 6);
     this.trunkGeo.translate(0, 0.92, 0);
+
+    // Shared low-poly gnarled dead tree geometries (weathered trail variant, no foliage)
+    this.deadTrunkGeo = createLoftedMeshGeometry(
+      [
+        { y: -0.06, x: 0.0,   z: 0.0,   rx: 0.36, rz: 0.34 }, // Flared root collar
+        { y: 0.42,  x: 0.03,  z: 0.01,  rx: 0.24, rz: 0.22 }, // Lower trunk
+        { y: 1.05,  x: -0.05, z: 0.04,  rx: 0.21, rz: 0.19 }, // Mid bend
+        { y: 1.75,  x: 0.04,  z: -0.03, rx: 0.17, rz: 0.16 }, // Upper lean
+        { y: 2.55,  x: -0.06, z: 0.02,  rx: 0.12, rz: 0.11 }, // Forked crown
+        { y: 3.25,  x: -0.02, z: -0.04, rx: 0.07, rz: 0.065 }, // Tapered snag
+        { y: 3.72,  x: 0.02,  z: -0.02, rx: 0.028, rz: 0.024 }, // Broken jagged tip
+      ],
+      6,
+      { uvScaleX: 1, uvScaleY: 2.8 }
+    );
+    this.deadBranchGeo = new THREE.CylinderGeometry(0.028, 0.092, 1.38, 5);
+    this.deadBranchGeo.translate(0, 0.69, 0);
+    this.deadTwigGeo = new THREE.CylinderGeometry(0.012, 0.036, 0.78, 4);
+    this.deadTwigGeo.translate(0, 0.39, 0);
+    this.deadRootGeo = new THREE.CylinderGeometry(0.035, 0.11, 0.68, 5);
+    this.deadRootGeo.translate(0, 0.34, 0);
 
     this.cone1Geo = new THREE.ConeGeometry(1.18, 1.9, 7);
     this.cone1Geo.translate(0, 2.15, 0);
@@ -663,6 +693,78 @@ export class ForestWorld {
       bar.castShadow = true;
       bar.receiveShadow = true;
       group.add(bar);
+    }
+
+    chunkGroup.add(group);
+    return group;
+  }
+
+  _buildDeadTree(rng, x, z, scale, rotY, chunkGroup) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+    group.scale.setScalar(scale);
+
+    // Gnarled main trunk
+    const trunk = new THREE.Mesh(this.deadTrunkGeo, this.deadBarkMat);
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    group.add(trunk);
+
+    // 3-4 exposed knobby roots gripping the ground
+    const rootCount = 3 + Math.floor(rng() * 2);
+    for (let i = 0; i < rootCount; i++) {
+      const a = (i / rootCount) * Math.PI * 2 + rng() * 0.45;
+      const root = new THREE.Mesh(this.deadRootGeo, this.deadBarkMat);
+      root.position.set(Math.cos(a) * 0.14, 0.22, Math.sin(a) * 0.14);
+      root.rotation.order = 'YXZ';
+      root.rotation.y = -a + Math.PI / 2;
+      root.rotation.x = 1.92 + rng() * 0.25;
+      root.scale.set(0.85 + rng() * 0.3, 0.8 + rng() * 0.45, 0.85 + rng() * 0.3);
+      root.castShadow = true;
+      root.receiveShadow = true;
+      group.add(root);
+    }
+
+    // 4-5 bare crooked primary branches radiating at staggered heights
+    const branchCount = 4 + Math.floor(rng() * 2);
+    for (let i = 0; i < branchCount; i++) {
+      const t = i / Math.max(1, branchCount - 1);
+      const y = 1.35 + t * 1.55 + (rng() - 0.5) * 0.22;
+      const a = (i / branchCount) * Math.PI * 2 + rng() * 0.7;
+      const tilt = 0.62 + (1 - t) * 0.36 + rng() * 0.24;
+      const bScale = 0.78 + (1 - t) * 0.42 + rng() * 0.2;
+
+      const branchPivot = new THREE.Group();
+      branchPivot.position.set(0, y, 0);
+      branchPivot.rotation.order = 'YXZ';
+      branchPivot.rotation.y = a;
+      branchPivot.rotation.z = tilt;
+
+      const branch = new THREE.Mesh(this.deadBranchGeo, this.deadBarkMat);
+      branch.scale.set(0.88 + rng() * 0.25, bScale, 0.88 + rng() * 0.25);
+      branch.castShadow = true;
+      branch.receiveShadow = true;
+      branchPivot.add(branch);
+
+      // Secondary fork / twig off each limb for a spooky skeletal silhouette
+      const twigCount = rng() < 0.75 ? 2 : 1;
+      for (let j = 0; j < twigCount; j++) {
+        const twig = new THREE.Mesh(this.deadTwigGeo, this.deadBarkMat);
+        const along = (0.48 + j * 0.28 + rng() * 0.14) * bScale;
+        twig.position.set(0, along * 1.12, 0);
+        twig.rotation.set(
+          (rng() - 0.5) * 0.8,
+          rng() * Math.PI * 2,
+          (j % 2 === 0 ? 1 : -1) * (0.48 + rng() * 0.42)
+        );
+        twig.scale.setScalar(0.7 + rng() * 0.48);
+        twig.castShadow = true;
+        twig.receiveShadow = true;
+        branchPivot.add(twig);
+      }
+
+      group.add(branchPivot);
     }
 
     chunkGroup.add(group);
@@ -1022,22 +1124,35 @@ export class ForestWorld {
         const colR = 0.42 * scale;
         if (canPlaceObstacle(x, z, colR)) {
           placedLocal.push({ x, z, r: colR });
-          const treeIdx = treeTransforms.length;
-          treeTransforms.push({
-            x,
-            z,
-            scale,
-            rotY: rng() * Math.PI * 2,
-            tint: 0.76 + rng() * 0.25,
-            isTrail: true,
-          });
-          obstacles.push({
-            x,
-            z,
-            radius: colR,
-            kind: 'tree',
-            instanceIdx: treeIdx,
-          });
+          const rotY = rng() * Math.PI * 2;
+          const isDead = rng() < 0.45;
+          if (isDead) {
+            const deadGroup = this._buildDeadTree(rng, x, z, scale, rotY, chunkGroup);
+            obstacles.push({
+              x,
+              z,
+              radius: colR,
+              kind: 'deadTree',
+              group: deadGroup,
+            });
+          } else {
+            const treeIdx = treeTransforms.length;
+            treeTransforms.push({
+              x,
+              z,
+              scale,
+              rotY,
+              tint: 0.76 + rng() * 0.25,
+              isTrail: true,
+            });
+            obstacles.push({
+              x,
+              z,
+              radius: colR,
+              kind: 'tree',
+              instanceIdx: treeIdx,
+            });
+          }
         }
       }
 
@@ -1436,6 +1551,7 @@ export class ForestWorld {
       for (let i = chunk.obstacles.length - 1; i >= 0; i--) {
         const obs = chunk.obstacles[i];
         if (obs.z >= minZ && obs.z <= maxZ && Math.abs(obs.x) < newHalfWidth + 0.45) {
+          if (obs.group) obs.group.visible = false;
           chunk.obstacles.splice(i, 1);
           changed = true;
         }

@@ -7,6 +7,7 @@ const TEXTURE_PATHS = {
   forestFloor: `${BASE}textures/forest_floor.jpg${VERSION_QS}`,
   grassGround: `${BASE}textures/grass_ground.jpg${VERSION_QS}`,
   treeBark: `${BASE}textures/tree_bark.jpg${VERSION_QS}`,
+  deadBark: `${BASE}textures/dead_bark.jpg${VERSION_QS}`,
   pineFoliage: `${BASE}textures/pine_foliage.jpg${VERSION_QS}`,
   bushFoliage: `${BASE}textures/bush_foliage.jpg${VERSION_QS}`,
   mossyRock: `${BASE}textures/mossy_rock.jpg${VERSION_QS}`,
