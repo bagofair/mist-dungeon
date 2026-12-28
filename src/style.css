@@ -1826,3 +1826,72 @@ body {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   white-space: nowrap;
 }
+
+/* Hidden bottom-left next-level adjuster */
+.debug-level-btn {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  z-index: 9;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.debug-level-menu {
+  z-index: 15;
+  max-width: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.debug-level-info {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  color: var(--bone-dim, #b7a994);
+  margin: -4px 0 0;
+}
+
+.debug-level-input {
+  width: 100%;
+  padding: 9px 12px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  color: var(--bone);
+  background: rgba(8, 6, 6, 0.9);
+  border: 1px solid rgba(184, 150, 93, 0.55);
+  outline: none;
+}
+
+.debug-level-input:focus {
+  border-color: rgba(224, 186, 118, 0.9);
+  box-shadow: 0 0 10px rgba(184, 150, 93, 0.28);
+}
+
+.debug-level-actions {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.debug-level-action-btn {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.debug-level-apply {
+  border-color: rgba(204, 166, 98, 0.8);
+  background: rgba(46, 33, 20, 0.92);
+}

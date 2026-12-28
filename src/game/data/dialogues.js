@@ -94,6 +94,23 @@ export const DIALOGUES = {
     { text: 'Be safe, Captain.', speaker: 'bolgan' },
   ],
 
+  // Act II — Scene 7: Plays once when approaching the fourth bonfire (past the troll) before resting
+  fourthBonfire: [
+    'I actually made it past that thing...',
+    'My hands are still shaking.',
+    '...Ugh. Another wave of memories.',
+    'I remember stepping into the mist now. We were all marching in formation.',
+    'Then the air went cold... and suddenly everyone was gone.',
+    "This fire isn't just keeping the monsters away. It's piecing my head back together.",
+  ],
+
+  // Act II — Scene 7: Plays once after resting at the fourth bonfire
+  fourthBonfireAfterRest: [
+    { text: 'You are stronger than you remember.', style: 'voice' },
+    '...You again. Who are you?',
+    { text: 'Follow the blue flames. You are getting closer.', style: 'voice' },
+  ],
+
   // Plays once when encountering a forked road for the first time
   firstFork: [
     'huh... a forked road?',

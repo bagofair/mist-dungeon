@@ -47,11 +47,16 @@ export class Game {
     this.pendingBonfire = null;
     this.pendingChestLoot = null;
     this.statusMenuOpen = false;
+    this.debugLevelOpen = false;
+    this._debugLevelPrevControlsEnabled = false;
+    this._pendingNextLevel = null;
     this.seenFirstBonfire = false;
     this.seenSecondBonfire = false;
     this.seenSecondBonfireAfterRest = false;
     this.seenThirdBonfire = false;
     this.seenThirdBonfireAfterRest = false;
+    this.seenFourthBonfire = false;
+    this.seenFourthBonfireAfterRest = false;
     this._pendingAfterRestDialogue = null;
     this.seenIntro = false;
     this.hasDiedOnce = false;
@@ -239,6 +244,8 @@ export class Game {
     this.seenSecondBonfireAfterRest = prefs.seenSecondBonfireAfterRest;
     this.seenThirdBonfire = prefs.seenThirdBonfire;
     this.seenThirdBonfireAfterRest = prefs.seenThirdBonfireAfterRest;
+    this.seenFourthBonfire = prefs.seenFourthBonfire;
+    this.seenFourthBonfireAfterRest = prefs.seenFourthBonfireAfterRest;
     this.seenFirstRevive = prefs.seenFirstRevive;
     this.seenFirstFork = prefs.seenFirstFork;
     this.immersiveMode = Boolean(prefs.immersiveMode);
@@ -324,6 +331,8 @@ export class Game {
       seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
       seenThirdBonfire: this.seenThirdBonfire,
       seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
+      seenFourthBonfire: this.seenFourthBonfire,
+      seenFourthBonfireAfterRest: this.seenFourthBonfireAfterRest,
       seenFirstRevive: this.seenFirstRevive,
       seenFirstFork: this.seenFirstFork,
     });
@@ -346,6 +355,8 @@ export class Game {
       seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
       seenThirdBonfire: this.seenThirdBonfire,
       seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
+      seenFourthBonfire: this.seenFourthBonfire,
+      seenFourthBonfireAfterRest: this.seenFourthBonfireAfterRest,
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
       seenFirstRevive: this.seenFirstRevive,
@@ -421,6 +432,9 @@ export class Game {
     this.seenThirdBonfire = this.seenThirdBonfire || Boolean(saved.seenThirdBonfire);
     this.seenThirdBonfireAfterRest =
       this.seenThirdBonfireAfterRest || Boolean(saved.seenThirdBonfireAfterRest);
+    this.seenFourthBonfire = this.seenFourthBonfire || Boolean(saved.seenFourthBonfire);
+    this.seenFourthBonfireAfterRest =
+      this.seenFourthBonfireAfterRest || Boolean(saved.seenFourthBonfireAfterRest);
     this.seenIntro = this.seenIntro || Boolean(saved.seenIntro);
     this.seenFirstClear = this.seenFirstClear || Boolean(saved.seenFirstClear);
     this.seenFirstRevive = this.seenFirstRevive || Boolean(saved.seenFirstRevive);
@@ -474,6 +488,62 @@ export class Game {
     this.menu.closeStatusMenu(this.controls);
   }
 
+  _getNextLevelToGenerate() {
+    if (this._pendingNextLevel != null) return this._pendingNextLevel;
+    return this.levelState === 'travel' ? this.level : this.level + 1;
+  }
+
+  _openDebugLevelMenu() {
+    if (this.debugLevelOpen) {
+      this._closeDebugLevelMenu();
+      return;
+    }
+    const menu = this.dom.debugLevelMenu;
+    const input = this.dom.debugLevelInput;
+    if (!menu || !input) return;
+
+    this._debugLevelPrevControlsEnabled = this.controls.enabled;
+    this.controls.setEnabled(false);
+    this.debugLevelOpen = true;
+
+    const nextLv = this._getNextLevelToGenerate();
+    input.value = String(nextLv);
+    if (this.dom.debugLevelInfo) {
+      this.dom.debugLevelInfo.textContent = `Current: Lv ${this.level} (${this.levelState})`;
+    }
+    menu.classList.remove('hidden');
+    window.setTimeout(() => {
+      input.focus();
+      input.select();
+    }, 30);
+  }
+
+  _closeDebugLevelMenu() {
+    if (!this.debugLevelOpen) return;
+    this.debugLevelOpen = false;
+    this.dom.debugLevelMenu?.classList.add('hidden');
+    if (this.player?.alive && !this.menu.isBlockingModalOpen(this.dialogue.isActive) && !this.statusMenuOpen && !this.pendingChestLoot) {
+      this.controls.setEnabled(this._debugLevelPrevControlsEnabled);
+    }
+  }
+
+  _applyDebugLevel() {
+    const raw = Number(this.dom.debugLevelInput?.value);
+    if (!Number.isFinite(raw) || raw < 1) {
+      this._closeDebugLevelMenu();
+      return;
+    }
+    const target = Math.max(1, Math.floor(raw));
+    if (this.levelState === 'travel') {
+      this.level = target;
+      this._pendingNextLevel = null;
+    } else {
+      this._pendingNextLevel = target;
+    }
+    this.showToast(`Next level · Lv ${target}`, 1.8);
+    this._closeDebugLevelMenu();
+  }
+
   _finishBonfireStop(healFraction, toastMsg, learnedText = 'to rest by the flame') {
     const b = this.pendingBonfire;
     this.pendingBonfire = null;
@@ -492,6 +562,10 @@ export class Game {
       this.seenThirdBonfireAfterRest = true;
       this._savePrefs();
       this._pendingAfterRestDialogue = 'thirdBonfireAfterRest';
+    } else if (this.diaryEntries.length === 4 && !this.seenFourthBonfireAfterRest) {
+      this.seenFourthBonfireAfterRest = true;
+      this._savePrefs();
+      this._pendingAfterRestDialogue = 'fourthBonfireAfterRest';
     }
 
     const applyAndFadeIn = () => {
@@ -517,6 +591,8 @@ export class Game {
         seenSecondBonfireAfterRest: this.seenSecondBonfireAfterRest,
         seenThirdBonfire: this.seenThirdBonfire,
         seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
+        seenFourthBonfire: this.seenFourthBonfire,
+        seenFourthBonfireAfterRest: this.seenFourthBonfireAfterRest,
         seenIntro: this.seenIntro,
       };
       this.showToast(toastMsg, 2.2);
@@ -1049,6 +1125,10 @@ export class Game {
     if (!this.player.alive) return;
 
     if (this.levelState === 'travel' && this.player.z <= this.levelTriggerZ) {
+      if (this._pendingNextLevel != null) {
+        this.level = this._pendingNextLevel;
+        this._pendingNextLevel = null;
+      }
       this._rollRainForLevel();
       if (this.level % WORLD.bonfireEvery === 0) {
         const fireNumber = Math.round(this.level / WORLD.bonfireEvery);
@@ -1115,6 +1195,10 @@ export class Game {
           this.seenThirdBonfire = true;
           this._savePrefs();
           this.dialogue.play('thirdBonfire', () => this.menu.openBonfireMenu(this.controls));
+        } else if ((this.diaryEntries.length === 3 || fireNumber === 4) && !this.seenFourthBonfire) {
+          this.seenFourthBonfire = true;
+          this._savePrefs();
+          this.dialogue.play('fourthBonfire', () => this.menu.openBonfireMenu(this.controls));
         } else {
           this.menu.openBonfireMenu(this.controls);
         }
@@ -1258,6 +1342,8 @@ export class Game {
     this.controls.setEnabled(false);
     this.pendingChestLoot = null;
     this.statusMenuOpen = false;
+    this.debugLevelOpen = false;
+    this.dom.debugLevelMenu?.classList.add('hidden');
     this.menu.hideAllOverlays();
     this._clearDeathSequence();
     this.audio.playPlayerDead();
@@ -1526,6 +1612,9 @@ export class Game {
     this.interactedBodyIds.clear();
     this._clearArrows();
     this.statusMenuOpen = false;
+    this.debugLevelOpen = false;
+    this._pendingNextLevel = null;
+    this.dom.debugLevelMenu?.classList.add('hidden');
 
     this.menu.hideAllOverlays();
     this.dom.btnDiary?.classList.add('hidden');
@@ -1585,6 +1674,8 @@ export class Game {
       this.seenSecondBonfireAfterRest = false;
       this.seenThirdBonfire = false;
       this.seenThirdBonfireAfterRest = false;
+      this.seenFourthBonfire = false;
+      this.seenFourthBonfireAfterRest = false;
       this.seenFirstRevive = false;
       this.seenFirstFork = false;
       this._savePrefs();
@@ -1650,6 +1741,32 @@ export class Game {
     this.dom.btnStatusClose?.addEventListener('click', () => {
       this.audio.unlock();
       this._closeStatusMenu();
+    });
+
+    this.dom.btnDebugLevel?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+    this.dom.btnDebugLevel?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._openDebugLevelMenu();
+    });
+    this.dom.debugLevelMenu?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+    this.dom.btnDebugLevelClose?.addEventListener('click', () => {
+      this._closeDebugLevelMenu();
+    });
+    this.dom.btnDebugLevelApply?.addEventListener('click', () => {
+      this._applyDebugLevel();
+    });
+    this.dom.debugLevelInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this._applyDebugLevel();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this._closeDebugLevelMenu();
+      }
     });
 
     this.dom.btnBonfireRest?.addEventListener('click', () => {
@@ -1976,8 +2093,8 @@ export class Game {
       return;
     }
 
-    // Pause combat while the player inspects a wooden chest or the Player Status UI
-    if (this.pendingChestLoot || this.statusMenuOpen) {
+    // Pause combat while the player inspects a wooden chest, Player Status UI, or debug level window
+    if (this.pendingChestLoot || this.statusMenuOpen || this.debugLevelOpen) {
       this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac, maxGenZ);
       this._syncAtmosphere();
       this.levelDirector.updateVisuals(rawDt, this.elapsed);

@@ -186,6 +186,32 @@
 
         <div id="version-badge" class="version-badge" aria-hidden="true"></div>
 
+        <!-- Hidden bottom-left button to inspect/override the next generated level -->
+        <button
+          id="btn-debug-level"
+          class="debug-level-btn"
+          type="button"
+          aria-label="Set next level"
+        ></button>
+
+        <div id="debug-level-menu" class="bonfire-menu debug-level-menu hidden" role="dialog" aria-label="Next Level">
+          <h2 class="menu-title">Next Level</h2>
+          <p id="debug-level-info" class="debug-level-info">Current: Lv 1</p>
+          <input
+            id="debug-level-input"
+            class="debug-level-input"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            aria-label="Next level value"
+          />
+          <div class="debug-level-actions">
+            <button id="btn-debug-level-close" class="gothic-btn debug-level-action-btn" type="button">Cancel</button>
+            <button id="btn-debug-level-apply" class="gothic-btn debug-level-action-btn debug-level-apply" type="button">Set</button>
+          </div>
+        </div>
+
         <!-- Gothic Title Screen -->
         <div id="title-screen" class="title-screen" role="dialog" aria-label="Cursed Trail: Wylom's Domain Title Screen">
           <div class="title-header">

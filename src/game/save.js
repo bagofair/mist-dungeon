@@ -55,6 +55,8 @@ export function loadPrefs() {
         seenSecondBonfireAfterRest: false,
         seenThirdBonfire: false,
         seenThirdBonfireAfterRest: false,
+        seenFourthBonfire: false,
+        seenFourthBonfireAfterRest: false,
         seenFirstRevive: false,
         seenFirstFork: false,
       };
@@ -71,6 +73,8 @@ export function loadPrefs() {
       seenSecondBonfireAfterRest: Boolean(parsed?.seenSecondBonfireAfterRest),
       seenThirdBonfire: Boolean(parsed?.seenThirdBonfire),
       seenThirdBonfireAfterRest: Boolean(parsed?.seenThirdBonfireAfterRest),
+      seenFourthBonfire: Boolean(parsed?.seenFourthBonfire),
+      seenFourthBonfireAfterRest: Boolean(parsed?.seenFourthBonfireAfterRest),
       seenFirstRevive: Boolean(parsed?.seenFirstRevive),
       seenFirstFork: Boolean(parsed?.seenFirstFork),
     };
@@ -86,6 +90,8 @@ export function loadPrefs() {
       seenSecondBonfireAfterRest: false,
       seenThirdBonfire: false,
       seenThirdBonfireAfterRest: false,
+      seenFourthBonfire: false,
+      seenFourthBonfireAfterRest: false,
       seenFirstRevive: false,
       seenFirstFork: false,
     };

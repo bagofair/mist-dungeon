@@ -61,6 +61,12 @@ const dom = {
   loadingPct: document.getElementById('loading-pct'),
   titleError: document.getElementById('title-error'),
   titleErrorMsg: document.getElementById('title-error-msg'),
+  btnDebugLevel: document.getElementById('btn-debug-level'),
+  debugLevelMenu: document.getElementById('debug-level-menu'),
+  debugLevelInfo: document.getElementById('debug-level-info'),
+  debugLevelInput: document.getElementById('debug-level-input'),
+  btnDebugLevelApply: document.getElementById('btn-debug-level-apply'),
+  btnDebugLevelClose: document.getElementById('btn-debug-level-close'),
 };
 
 const titleCoverBg = `url('${import.meta.env.BASE_URL}textures/title_cover.jpg')`;
