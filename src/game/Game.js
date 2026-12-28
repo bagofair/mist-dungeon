@@ -64,6 +64,7 @@ export class Game {
     this.seenFourthBonfire = false;
     this.seenFourthBonfireAfterRest = false;
     this._pendingAfterRestDialogue = null;
+    this._pendingBetaEnd = false;
     this.seenIntro = false;
     this.hasDiedOnce = false;
     this._deathFocusActive = false;
@@ -302,7 +303,11 @@ export class Game {
       this._saveProgress();
     }
 
-    if (isContinue || this.seenIntro) {
+    if (isContinue && this.fireCount >= 4) {
+      window.setTimeout(() => {
+        this._openBetaEndModal();
+      }, 650);
+    } else if (isContinue || this.seenIntro) {
       window.setTimeout(() => {
         this.controls.setEnabled(true);
         if (isContinue && this.fireCount > 0) {
@@ -464,9 +469,51 @@ export class Game {
     const afterScene = this._pendingAfterRestDialogue;
     this._pendingAfterRestDialogue = null;
     if (afterScene) {
-      this.dialogue.play(afterScene, () => this.controls.setEnabled(true));
+      this.dialogue.play(afterScene, () => {
+        if (this._pendingBetaEnd) {
+          this._pendingBetaEnd = false;
+          this._openBetaEndModal();
+        } else {
+          this.controls.setEnabled(true);
+        }
+      });
+    } else if (this._pendingBetaEnd) {
+      this._pendingBetaEnd = false;
+      this._openBetaEndModal();
     } else {
       this.controls.setEnabled(true);
+    }
+  }
+
+  _openBetaEndModal() {
+    this.controls.setEnabled(false);
+    this.dom.betaEndMenu?.classList.remove('hidden');
+  }
+
+  _returnToTitleFromBeta() {
+    if (!this.dom.betaEndMenu || this.dom.betaEndMenu.classList.contains('hidden')) {
+      return;
+    }
+
+    const showTitle = () => {
+      this.dom.betaEndMenu?.classList.add('hidden');
+      if (this.fireCount > 0) {
+        this.dom.btnContinue?.classList.remove('hidden');
+        if (this.dom.continueDesc) {
+          this.dom.continueDesc.textContent = `${formatOrdinal(this.fireCount)} fire`;
+        }
+      }
+      this.dom.titleScreen?.classList.remove('dismissed');
+      this.controls.setEnabled(false);
+      this.audio.playTheme();
+      this.dom.introFade?.classList.add('fade-out');
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(showTitle, 460);
+    } else {
+      showTitle();
     }
   }
 
@@ -590,6 +637,9 @@ export class Game {
       this.seenFourthBonfireAfterRest = true;
       this._savePrefs();
       this._pendingAfterRestDialogue = 'fourthBonfireAfterRest';
+      this._pendingBetaEnd = true;
+    } else if (this.fireCount >= 4) {
+      this._pendingBetaEnd = true;
     }
 
     const applyAndFadeIn = () => {
@@ -1637,6 +1687,7 @@ export class Game {
     this.pendingBonfire = null;
     this.pendingChestLoot = null;
     this._pendingAfterRestDialogue = null;
+    this._pendingBetaEnd = false;
     this._forkCutscene = null;
     this.diaryEntries = [];
     this.interactedBodyIds.clear();
@@ -1650,6 +1701,7 @@ export class Game {
     this.dom.btnDiary?.classList.add('hidden');
     this.dom.deathScreen?.classList.add('hidden');
     this.dom.theEndScreen?.classList.add('hidden');
+    this.dom.betaEndMenu?.classList.add('hidden');
     this.dom.btnRevive?.classList.add('hidden');
     this.dom.deathChoices?.classList.add('hidden');
     this.controls.setEnabled(true);
@@ -1683,6 +1735,11 @@ export class Game {
     this.dom.theEndScreen?.addEventListener('pointerdown', () => {
       this.audio.unlock();
       this._returnToTitleFromEnd();
+    });
+
+    this.dom.btnBetaReturn?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._returnToTitleFromBeta();
     });
 
     this.dom.btnContinue?.addEventListener('click', () => {

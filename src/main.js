@@ -45,6 +45,9 @@ const dom = {
   btnDeathRevive: document.getElementById('btn-death-revive'),
   btnDeathGiveup: document.getElementById('btn-death-giveup'),
   theEndScreen: document.getElementById('the-end-screen'),
+  betaEndMenu: document.getElementById('beta-end-menu'),
+  btnBetaReturn: document.getElementById('btn-beta-return'),
+  lowHpVignette: document.getElementById('low-hp-vignette'),
   controlZone: document.getElementById('control-zone'),
   joystickEl: document.getElementById('joystick'),
   knobEl: document.getElementById('joystick-knob'),
@@ -75,6 +78,9 @@ if (dom.titleScreen) {
 }
 if (dom.loadingOverlay) {
   dom.loadingOverlay.style.backgroundImage = titleCoverBg;
+}
+if (dom.lowHpVignette) {
+  dom.lowHpVignette.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/low_hp_vignette.jpg')`;
 }
 
 let lastVersionCheck = 0;

@@ -21,6 +21,7 @@ const TEXTURE_PATHS = {
 const UI_IMAGE_PATHS = [
   `${BASE}textures/title_cover.jpg${VERSION_QS}`,
   `${BASE}textures/old_paper.jpg${VERSION_QS}`,
+  `${BASE}textures/low_hp_vignette.jpg${VERSION_QS}`,
 ];
 
 export function getTextureAssetCount() {

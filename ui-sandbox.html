@@ -173,6 +173,8 @@
           <div class="sb-group-label">HUD &amp; Reset</div>
           <div class="sb-btn-grid">
             <button class="sb-btn" data-ui="toast">Toast Banner</button>
+            <button class="sb-btn" data-ui="low-hp">Low HP FX</button>
+            <button class="sb-btn" data-ui="beta-end">Beta End</button>
             <button class="sb-btn" data-ui="clear">HUD Only</button>
           </div>
         </div>
@@ -181,6 +183,7 @@
       <div id="game-frame" aria-label="Mist Dungeon UI Preview Viewport">
         <div id="sandbox-stage-bg" aria-hidden="true"></div>
         <div class="vignette" aria-hidden="true"></div>
+        <div id="low-hp-vignette" class="low-hp-vignette" aria-hidden="true"></div>
         <div class="grain" aria-hidden="true"></div>
         <div id="fx-layer" aria-hidden="true"></div>
 
@@ -301,6 +304,17 @@
             <h2 class="the-end-title">The End</h2>
             <p class="the-end-hint">Tap anywhere to continue</p>
           </div>
+        </div>
+
+        <div id="beta-end-menu" class="bonfire-menu beta-end-menu hidden" role="dialog" aria-label="To Be Continued">
+          <h2 class="menu-title">To Be Continued</h2>
+          <p class="beta-end-text">
+            This concludes the current narrative. The story will resume in a future update.
+          </p>
+          <p class="beta-end-text beta-end-sub">
+            At this point, you will be redirected to the title screen. Thank you for playing!
+          </p>
+          <button id="btn-beta-return" class="ui-btn ui-btn--primary beta-end-btn" type="button">Return to Title</button>
         </div>
 
         <section id="control-zone" aria-label="Touch and pointer controls">

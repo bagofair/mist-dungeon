@@ -33,6 +33,7 @@
 
         <!-- Atmospheric retro gothic overlays -->
         <div class="vignette" aria-hidden="true"></div>
+        <div id="low-hp-vignette" class="low-hp-vignette" aria-hidden="true"></div>
         <div class="grain" aria-hidden="true"></div>
 
         <!-- Floating damage & callout layer -->
@@ -165,6 +166,18 @@
             <h2 class="the-end-title">The End</h2>
             <p class="the-end-hint">Tap anywhere to continue</p>
           </div>
+        </div>
+
+        <!-- Beta End Screen (after 4th fire scene) -->
+        <div id="beta-end-menu" class="bonfire-menu beta-end-menu hidden" role="dialog" aria-label="To Be Continued">
+          <h2 class="menu-title">To Be Continued</h2>
+          <p class="beta-end-text">
+            This concludes the current narrative. The story will resume in a future update.
+          </p>
+          <p class="beta-end-text beta-end-sub">
+            At this point, you will be redirected to the title screen. Thank you for playing!
+          </p>
+          <button id="btn-beta-return" class="ui-btn ui-btn--primary beta-end-btn" type="button">Return to Title</button>
         </div>
 
         <!-- Dedicated bottom control surface (drag to move, quick swipe to dash) -->

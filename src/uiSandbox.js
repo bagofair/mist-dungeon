@@ -31,6 +31,9 @@ const dom = {
   btnRevive: document.getElementById('btn-revive'),
   deathChoices: document.getElementById('death-choices'),
   theEndScreen: document.getElementById('the-end-screen'),
+  betaEndMenu: document.getElementById('beta-end-menu'),
+  btnBetaReturn: document.getElementById('btn-beta-return'),
+  lowHpVignette: document.getElementById('low-hp-vignette'),
   titleScreen: document.getElementById('title-screen'),
   loadingOverlay: document.getElementById('loading-overlay'),
 };
@@ -41,6 +44,9 @@ if (dom.titleScreen) {
 }
 if (dom.loadingOverlay) {
   dom.loadingOverlay.style.backgroundImage = titleCoverBg;
+}
+if (dom.lowHpVignette) {
+  dom.lowHpVignette.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/low_hp_vignette.jpg')`;
 }
 
 const menu = new MenuController(dom);
@@ -223,6 +229,12 @@ function triggerUI(mode) {
     case 'toast':
       menu.showToast('Health Potion · +50% Vitality', 4.0);
       break;
+    case 'low-hp':
+      menu.updateHud({ ...mockPlayer, hp: 18 });
+      break;
+    case 'beta-end':
+      dom.betaEndMenu?.classList.remove('hidden');
+      break;
     case 'clear':
     default:
       break;
@@ -243,6 +255,7 @@ dom.btnStatusClose?.addEventListener('click', () => triggerUI('clear'));
 dom.btnDiaryClose?.addEventListener('click', () => triggerUI('clear'));
 dom.btnChestLeave?.addEventListener('click', () => triggerUI('clear'));
 dom.btnChestTake?.addEventListener('click', () => triggerUI('clear'));
+dom.btnBetaReturn?.addEventListener('click', () => triggerUI('title'));
 
 const params = new URLSearchParams(window.location.search);
 triggerUI(params.get('ui') || 'status');

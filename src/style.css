@@ -93,6 +93,38 @@ body {
   z-index: 2;
 }
 
+.low-hp-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.low-hp-vignette.active {
+  opacity: var(--low-hp-intensity, 0);
+  animation: low-hp-pulse 1.5s ease-in-out infinite;
+}
+
+.low-hp-vignette.active.critical {
+  animation-duration: 0.9s;
+}
+
+@keyframes low-hp-pulse {
+  0%,
+  100% {
+    opacity: calc(var(--low-hp-intensity, 0) * 0.58);
+  }
+  50% {
+    opacity: var(--low-hp-intensity, 0);
+  }
+}
+
 .grain {
   position: absolute;
   inset: 0;
@@ -1348,6 +1380,29 @@ body {
   text-transform: uppercase;
   color: var(--brass);
   opacity: 0.8;
+}
+
+/* Beta "To Be Continued" Modal */
+.beta-end-menu {
+  z-index: 14;
+  text-align: center;
+}
+
+.beta-end-text {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--bone);
+  margin: 0 0 10px;
+}
+
+.beta-end-sub {
+  color: var(--bone-muted);
+  margin-bottom: 18px;
+}
+
+.beta-end-btn {
+  width: 100%;
 }
 
 /* Gothic Title Screen */

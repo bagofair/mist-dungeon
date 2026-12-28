@@ -124,6 +124,16 @@ export class MenuController {
     const energyPct = (player.getEnergyFraction() * 100).toFixed(1);
     this.dom.energyFill.style.width = `${energyPct}%`;
     this.dom.energyGhost.style.width = `${energyPct}%`;
+
+    const vig = this.dom.lowHpVignette;
+    if (vig) {
+      const hpRatio = player.maxHp > 0 ? player.hp / player.maxHp : 1;
+      const intensity =
+        player.hp > 0 && hpRatio <= 0.4 ? Math.max(0, Math.min(1, (0.4 - hpRatio) / 0.3)) : 0;
+      vig.style.setProperty('--low-hp-intensity', intensity.toFixed(3));
+      vig.classList.toggle('active', intensity > 0);
+      vig.classList.toggle('critical', player.hp > 0 && hpRatio <= 0.22);
+    }
   }
 
   flashEnergyEmpty() {
@@ -244,7 +254,8 @@ export class MenuController {
       (this.dom.bonfireMenu && !this.dom.bonfireMenu.classList.contains('hidden')) ||
       (this.dom.boonMenu && !this.dom.boonMenu.classList.contains('hidden')) ||
       (this.dom.diaryMenu && !this.dom.diaryMenu.classList.contains('hidden')) ||
-      (this.dom.deathScreen && !this.dom.deathScreen.classList.contains('hidden'))
+      (this.dom.deathScreen && !this.dom.deathScreen.classList.contains('hidden')) ||
+      (this.dom.betaEndMenu && !this.dom.betaEndMenu.classList.contains('hidden'))
     );
   }
 
@@ -516,5 +527,6 @@ export class MenuController {
     this.dom.diaryMenu?.classList.add('hidden');
     this.dom.statusMenu?.classList.add('hidden');
     this.dom.chestMenu?.classList.add('hidden');
+    this.dom.betaEndMenu?.classList.add('hidden');
   }
 }
