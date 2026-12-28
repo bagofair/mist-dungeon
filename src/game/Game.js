@@ -297,6 +297,12 @@ export class Game {
 
   _startGameFlow(isContinue) {
     this.dom.titleScreen?.classList.add('dismissed');
+    this.audio.playSuspense();
+    if (this.rainLevelsRemaining > 0) {
+      this.audio.playRain();
+    } else {
+      this.audio.stopRain();
+    }
 
     if (isContinue) {
       this.player.refreshLantern();
@@ -1194,7 +1200,13 @@ export class Game {
     if (this.rainLevelsRemaining === 0 && Math.random() < WEATHER.rainChance) {
       this.rainLevelsRemaining = WEATHER.rainMinLevels;
     }
-    this.world.setRaining(this.rainLevelsRemaining > 0);
+    const isRaining = this.rainLevelsRemaining > 0;
+    this.world.setRaining(isRaining);
+    if (isRaining) {
+      this.audio.playRain();
+    } else {
+      this.audio.stopRain();
+    }
   }
 
   _updateLevelFlow() {
@@ -1421,6 +1433,8 @@ export class Game {
     this.dom.debugLevelMenu?.classList.add('hidden');
     this.menu.hideAllOverlays();
     this._clearDeathSequence();
+    this.audio.stopSuspense();
+    this.audio.stopRain();
     this.audio.playPlayerDead();
     this.audio.playTheme();
 
@@ -1512,6 +1526,12 @@ export class Game {
   reviveAtBonfire() {
     this.audio.stopTheme();
     this.audio.playStartGame();
+    this.audio.playSuspense();
+    if (this.rainLevelsRemaining > 0) {
+      this.audio.playRain();
+    } else {
+      this.audio.stopRain();
+    }
     const isFirstRevive = !this.seenFirstRevive;
     this.hasDiedOnce = true;
     this.seenFirstRevive = true;
@@ -1710,6 +1730,8 @@ export class Game {
     this.player.reset();
     this.rainLevelsRemaining = 0;
     this.world.setRaining(false);
+    this.audio.stopSuspense();
+    this.audio.stopRain();
     this._puddleState.clear();
     this._bushState.clear();
     this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);

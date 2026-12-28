@@ -20,6 +20,10 @@ const SFX_PATHS = {
   theme: `${BASE}audio/theme.m4a${VERSION_QS}`,
   groundSlam: `${BASE}audio/ground_slam.m4a${VERSION_QS}`,
   trollGrowl: `${BASE}audio/troll_growl.m4a${VERSION_QS}`,
+  suspense: `${BASE}audio/suspense.m4a${VERSION_QS}`,
+  rain: `${BASE}audio/rain.m4a${VERSION_QS}`,
+  birdFly: `${BASE}audio/bird_fly.m4a${VERSION_QS}`,
+  raven: `${BASE}audio/raven.m4a${VERSION_QS}`,
 };
 
 export function getAudioAssetCount() {
@@ -39,6 +43,14 @@ export class GothicAudio {
     this._themeVolume = 0.35;
     this._themeSource = null;
     this._themeGain = null;
+    this._suspenseDesired = false;
+    this._suspenseVolume = 0.28;
+    this._suspenseSource = null;
+    this._suspenseGain = null;
+    this._rainDesired = false;
+    this._rainVolume = 0.26;
+    this._rainSource = null;
+    this._rainGain = null;
     this._preloadRaw();
   }
 
@@ -78,6 +90,12 @@ export class GothicAudio {
               if (key === 'theme' && this._themeDesired && !this._themeSource && !this.muted) {
                 this._startThemeLoop();
               }
+              if (key === 'suspense' && this._suspenseDesired && !this._suspenseSource && !this.muted) {
+                this._startSuspenseLoop();
+              }
+              if (key === 'rain' && this._rainDesired && !this._rainSource && !this.muted) {
+                this._startRainLoop();
+              }
               return decoded;
             })
             .catch(() => null);
@@ -100,16 +118,30 @@ export class GothicAudio {
     if (this._themeDesired && !this._themeSource && this.buffers.theme) {
       this._startThemeLoop();
     }
+    if (this._suspenseDesired && !this._suspenseSource && this.buffers.suspense) {
+      this._startSuspenseLoop();
+    }
+    if (this._rainDesired && !this._rainSource && this.buffers.rain) {
+      this._startRainLoop();
+    }
   }
 
   toggleMute() {
     this.muted = !this.muted;
     if (this.muted) {
       this._stopThemeNode(0.05);
+      this._stopSuspenseNode(0.05);
+      this._stopRainNode(0.05);
     } else {
       this.unlock();
       if (this._themeDesired && !this._themeSource && this.buffers.theme) {
         this._startThemeLoop();
+      }
+      if (this._suspenseDesired && !this._suspenseSource && this.buffers.suspense) {
+        this._startSuspenseLoop();
+      }
+      if (this._rainDesired && !this._rainSource && this.buffers.rain) {
+        this._startRainLoop();
       }
     }
     return this.muted;
@@ -449,7 +481,7 @@ export class GothicAudio {
   playPuddleStep() {
     if (this.muted || !this.ctx) return;
     const pitch = 0.75 + Math.random() * 0.5;
-    if (this._playBuffer('walkWet', 0.55, pitch)) return;
+    if (this._playBuffer('walkWet', 0.42, pitch)) return;
 
     const now = this.ctx.currentTime;
 
@@ -733,5 +765,150 @@ export class GothicAudio {
     const key = Math.random() < 0.5 ? 'goblinDeath1' : 'goblinDeath2';
     this._playBuffer(key, 0.82, 0.45);
     this.playTrollSlam(true);
+  }
+
+  playSuspense(volume = 0.28) {
+    this._suspenseVolume = volume;
+    this._suspenseDesired = true;
+    if (this.muted || !this.ctx) return;
+    if (!this._suspenseSource && this.buffers.suspense) {
+      this._startSuspenseLoop();
+    }
+  }
+
+  stopSuspense(fadeSeconds = 0.6) {
+    this._suspenseDesired = false;
+    this._stopSuspenseNode(fadeSeconds);
+  }
+
+  _startSuspenseLoop() {
+    if (this.muted || !this.ctx || !this.buffers.suspense || this._suspenseSource) return;
+    const startNow = () => {
+      if (this.muted || !this.ctx || !this._suspenseDesired || !this.buffers.suspense || this._suspenseSource) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.suspense;
+      src.loop = true;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(this._suspenseVolume, now + 1.0);
+
+      src.connect(gain).connect(this.ctx.destination);
+      src.start(now);
+
+      this._suspenseSource = src;
+      this._suspenseGain = gain;
+    };
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(startNow).catch(() => {});
+    } else {
+      startNow();
+    }
+  }
+
+  _stopSuspenseNode(fadeSeconds = 0.45) {
+    const src = this._suspenseSource;
+    const gain = this._suspenseGain;
+    this._suspenseSource = null;
+    this._suspenseGain = null;
+    if (!src || !this.ctx) return;
+
+    try {
+      const now = this.ctx.currentTime;
+      if (gain && fadeSeconds > 0) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + fadeSeconds);
+        src.stop(now + fadeSeconds + 0.03);
+      } else {
+        src.stop(now);
+      }
+    } catch {
+      // Ignore if already stopped
+    }
+  }
+
+  playRain(volume = 0.26) {
+    this._rainVolume = volume;
+    this._rainDesired = true;
+    if (this.muted || !this.ctx) return;
+    if (!this._rainSource && this.buffers.rain) {
+      this._startRainLoop();
+    }
+  }
+
+  stopRain(fadeSeconds = 0.8) {
+    this._rainDesired = false;
+    this._stopRainNode(fadeSeconds);
+  }
+
+  _startRainLoop() {
+    if (this.muted || !this.ctx || !this.buffers.rain || this._rainSource) return;
+    const startNow = () => {
+      if (this.muted || !this.ctx || !this._rainDesired || !this.buffers.rain || this._rainSource) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.rain;
+      src.loop = true;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(this._rainVolume, now + 0.9);
+
+      src.connect(gain).connect(this.ctx.destination);
+      src.start(now);
+
+      this._rainSource = src;
+      this._rainGain = gain;
+    };
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(startNow).catch(() => {});
+    } else {
+      startNow();
+    }
+  }
+
+  _stopRainNode(fadeSeconds = 0.6) {
+    const src = this._rainSource;
+    const gain = this._rainGain;
+    this._rainSource = null;
+    this._rainGain = null;
+    if (!src || !this.ctx) return;
+
+    try {
+      const now = this.ctx.currentTime;
+      if (gain && fadeSeconds > 0) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + fadeSeconds);
+        src.stop(now + fadeSeconds + 0.03);
+      } else {
+        src.stop(now);
+      }
+    } catch {
+      // Ignore if already stopped
+    }
+  }
+
+  playBirdFly() {
+    if (this.muted || !this.ctx) return;
+    const pitch = 0.9 + Math.random() * 0.25;
+    this._playBuffer('birdFly', 0.62, pitch);
+  }
+
+  playRaven() {
+    if (this.muted || !this.ctx) return;
+    const pitch = 0.85 + Math.random() * 0.3;
+    this._playBuffer('raven', 0.58, pitch);
+  }
+
+  playRavenFlyAway(cawChance = 0.45) {
+    this.playBirdFly();
+    if (Math.random() < cawChance) {
+      this.playRaven();
+    }
   }
 }
