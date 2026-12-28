@@ -129,6 +129,10 @@ export class Troll extends Entity {
     return false;
   }
 
+  isStunnedOpening() {
+    return this.state === TrollState.JUMP_LAND;
+  }
+
   _isInAttackCommit() {
     return (
       this.state === TrollState.JUMP_WINDUP ||

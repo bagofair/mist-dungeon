@@ -19,6 +19,7 @@ const SFX_PATHS = {
   playerDead: `${BASE}audio/player_dead.m4a${VERSION_QS}`,
   theme: `${BASE}audio/theme.m4a${VERSION_QS}`,
   groundSlam: `${BASE}audio/ground_slam.m4a${VERSION_QS}`,
+  trollGrowl: `${BASE}audio/troll_growl.m4a${VERSION_QS}`,
 };
 
 export function getAudioAssetCount() {
@@ -632,6 +633,9 @@ export class GothicAudio {
 
   playTrollRoar() {
     if (this.muted || !this.ctx) return;
+    const pitch = 0.88 + Math.random() * 0.2;
+    if (this._playBuffer('trollGrowl', 0.88, pitch)) return;
+
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
@@ -694,22 +698,31 @@ export class GothicAudio {
 
   playTrollSwing() {
     if (this.muted || !this.ctx) return;
-    if (this._playBuffer('swing2', 0.78, 0.52)) return;
+
+    // Occasionally play the troll growl sound on attacks with slight pitch variation
+    if (Math.random() < 0.42) {
+      const growlPitch = 0.85 + Math.random() * 0.25;
+      this._playBuffer('trollGrowl', 0.72, growlPitch);
+    }
+
+    const swingKey = Math.random() < 0.5 ? 'swing1' : 'swing2';
+    const swingPitch = 0.34 + Math.random() * 0.1;
+    if (this._playBuffer(swingKey, 0.85, swingPitch)) return;
 
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
-    src.buffer = this._noiseBuffer(0.32);
+    src.buffer = this._noiseBuffer(0.38);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(540, now);
-    filter.frequency.exponentialRampToValueAtTime(140, now + 0.28);
+    filter.frequency.setValueAtTime(340, now);
+    filter.frequency.exponentialRampToValueAtTime(85, now + 0.34);
     filter.Q.value = 1.2;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.32, now + 0.05);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+    gain.gain.linearRampToValueAtTime(0.34, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.37);
 
     src.connect(filter).connect(gain).connect(this.ctx.destination);
     src.start(now);

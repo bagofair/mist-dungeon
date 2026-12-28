@@ -57,7 +57,8 @@ export function resolvePlayerSwordSwing(player, enemies, hooks, options = {}) {
       continue;
     }
 
-    const isCrit = Math.random() < PLAYER.critChance;
+    const isCrit =
+      Boolean(enemy.isStunnedOpening?.()) || Math.random() < PLAYER.critChance;
     const baseAtk = (player.getAttackDamage ? player.getAttackDamage() : PLAYER.attackDamage) * damageMultiplier;
     let dmg = Math.max(
       1,
