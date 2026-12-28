@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { createStylizedFire } from './fireEffect.js';
 
-// Real camp bonfire with firewood logs and flickering red/crimson fire for large 5+ enemy packs.
+// Real camp bonfire with firewood logs, glowing coal bed, and realistic flickering fire for large 5+ enemy packs.
 export class CampBonfire {
   constructor(textures, x = 0, z = 0) {
     this.x = x;
@@ -10,7 +11,6 @@ export class CampBonfire {
     this.group.position.set(x, 0, z);
 
     this._disposables = [];
-    this.flames = [];
     this._buildMesh(textures);
   }
 
@@ -22,116 +22,123 @@ export class CampBonfire {
   _buildMesh(textures) {
     const stoneMat = new THREE.MeshStandardMaterial({
       map: textures.mossyRock,
-      color: 0x5c5550,
+      color: 0x625a54,
       roughness: 0.92,
       metalness: 0.08,
       flatShading: true,
     });
     const logMat = new THREE.MeshStandardMaterial({
       map: textures.treeBark,
-      color: 0x4f3524,
-      roughness: 0.94,
-      metalness: 0.04,
+      color: 0x523726,
+      roughness: 0.95,
+      metalness: 0.03,
       flatShading: true,
     });
-    const emberMat = new THREE.MeshBasicMaterial({ color: 0x8f1a0e });
-    const outerFireMat = new THREE.MeshBasicMaterial({
-      color: 0xd9291c,
-      transparent: true,
-      opacity: 0.9,
+    const charMat = new THREE.MeshStandardMaterial({
+      color: 0x1d1816,
+      roughness: 0.97,
+      metalness: 0.02,
+      flatShading: true,
     });
-    const midFireMat = new THREE.MeshBasicMaterial({
-      color: 0xff5121,
-      transparent: true,
-      opacity: 0.92,
-    });
-    const innerFireMat = new THREE.MeshBasicMaterial({
-      color: 0xff9a36,
-      transparent: true,
-      opacity: 0.95,
-    });
-    this._disposables.push(stoneMat, logMat, emberMat, outerFireMat, midFireMat, innerFireMat);
+    const coalMat = new THREE.MeshBasicMaterial({ color: 0xbd2d12 });
+    const coalHotMat = new THREE.MeshBasicMaterial({ color: 0xff8d29 });
+    this._disposables.push(stoneMat, logMat, charMat, coalMat, coalHotMat);
 
-    // Stone fire ring
-    const rockGeo = new THREE.DodecahedronGeometry(0.14, 0);
+    // Irregular stone fire ring
+    const rockGeo = new THREE.DodecahedronGeometry(0.145, 0);
     this._track(rockGeo);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    const rockCount = 9;
+    for (let i = 0; i < rockCount; i++) {
+      const a = (i / rockCount) * Math.PI * 2 + (i % 2 === 0 ? 0.08 : -0.06);
+      const r = 0.56 + (i % 3) * 0.03;
       const rock = new THREE.Mesh(rockGeo, stoneMat);
-      rock.position.set(Math.cos(a) * 0.56, 0.07, Math.sin(a) * 0.56);
-      rock.scale.set(1.1, 0.72, 0.95);
-      rock.rotation.y = a;
+      rock.position.set(Math.cos(a) * r, 0.065 + (i % 2) * 0.015, Math.sin(a) * r);
+      rock.scale.set(1.0 + (i % 3) * 0.18, 0.62 + (i % 2) * 0.24, 0.88 + ((i + 1) % 3) * 0.14);
+      rock.rotation.set(i * 0.35, a + i * 0.4, i * 0.2);
       rock.castShadow = true;
       rock.receiveShadow = true;
       this.group.add(rock);
     }
 
-    // Glowing red coal/ember bed
-    const emberGeo = new THREE.CylinderGeometry(0.42, 0.46, 0.06, 8);
-    const emberBed = new THREE.Mesh(emberGeo, emberMat);
-    emberBed.position.y = 0.03;
-    this.group.add(emberBed);
-    this._track(emberGeo);
+    // Dark charred ash mound
+    const ashGeo = new THREE.CylinderGeometry(0.46, 0.52, 0.075, 9);
+    const ashBed = new THREE.Mesh(ashGeo, charMat);
+    ashBed.position.y = 0.036;
+    ashBed.receiveShadow = true;
+    this.group.add(ashBed);
+    this._track(ashGeo);
 
-    // Crossed wooden firewood logs stacked into a teepee/campfire
-    const logGeo = new THREE.CylinderGeometry(0.065, 0.085, 0.95, 6);
-    this._track(logGeo);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.25;
-      const log = new THREE.Mesh(logGeo, logMat);
-      log.position.set(Math.cos(a) * 0.2, 0.24, Math.sin(a) * 0.2);
-      log.rotation.order = 'YXZ';
-      log.rotation.y = a;
-      log.rotation.x = 0.85;
-      log.castShadow = true;
-      log.receiveShadow = true;
-      this.group.add(log);
+    // Scattered glowing red-orange coal chunks
+    const coalGeo = new THREE.DodecahedronGeometry(0.082, 0);
+    this._track(coalGeo);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + (i % 2) * 0.22;
+      const r = i === 0 ? 0.02 : 0.11 + (i % 3) * 0.095;
+      const coal = new THREE.Mesh(coalGeo, i % 3 === 0 ? coalHotMat : coalMat);
+      coal.position.set(Math.cos(a) * r, 0.07 + (i % 2) * 0.025, Math.sin(a) * r);
+      coal.scale.set(1.1 + (i % 2) * 0.25, 0.56 + (i % 3) * 0.16, 0.92);
+      coal.rotation.set(i * 0.6, a, i * 0.3);
+      this.group.add(coal);
     }
 
-    // Base horizontal logs
+    // Crossed wooden firewood logs stacked into a teepee/campfire
+    const logGeo = new THREE.CylinderGeometry(0.058, 0.088, 0.96, 6);
+    this._track(logGeo);
+    const tipGeo = new THREE.CylinderGeometry(0.052, 0.062, 0.22, 6);
+    this._track(tipGeo);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.22 + (i % 2) * 0.12;
+      const logGroup = new THREE.Group();
+      logGroup.position.set(Math.cos(a) * 0.22, 0.23, Math.sin(a) * 0.22);
+      logGroup.rotation.order = 'YXZ';
+      logGroup.rotation.y = a;
+      logGroup.rotation.x = 0.8 + (i % 2) * 0.1;
+
+      const log = new THREE.Mesh(logGeo, logMat);
+      log.scale.set(1, 0.92 + (i % 3) * 0.08, 1);
+      log.castShadow = true;
+      log.receiveShadow = true;
+      logGroup.add(log);
+
+      // Charred top inner tip facing the flames
+      const charredTip = new THREE.Mesh(tipGeo, charMat);
+      charredTip.position.y = -0.34;
+      logGroup.add(charredTip);
+
+      this.group.add(logGroup);
+    }
+
+    // Base horizontal split logs resting in the coals
     for (const rotY of [0.3, 1.85]) {
       const baseLog = new THREE.Mesh(logGeo, logMat);
-      baseLog.position.set(0, 0.07, 0);
+      baseLog.position.set(0, 0.075, 0);
       baseLog.rotation.z = Math.PI / 2;
       baseLog.rotation.y = rotY;
       baseLog.castShadow = true;
+      baseLog.receiveShadow = true;
       this.group.add(baseLog);
     }
 
-    // Layered red/crimson fire tongues
-    const outerGeo = new THREE.ConeGeometry(0.32, 0.92, 6);
-    const outer = new THREE.Mesh(outerGeo, outerFireMat);
-    outer.position.y = 0.56;
-    this.group.add(outer);
-    this.flames.push({ mesh: outer, baseScale: 1.0, baseY: 0.56 });
-    this._track(outerGeo);
-
-    const midGeo = new THREE.ConeGeometry(0.22, 0.72, 6);
-    const mid = new THREE.Mesh(midGeo, midFireMat);
-    mid.position.y = 0.5;
-    this.group.add(mid);
-    this.flames.push({ mesh: mid, baseScale: 0.95, baseY: 0.5 });
-    this._track(midGeo);
-
-    const innerGeo = new THREE.ConeGeometry(0.13, 0.48, 5);
-    const inner = new THREE.Mesh(innerGeo, innerFireMat);
-    inner.position.y = 0.42;
-    this.group.add(inner);
-    this.flames.push({ mesh: inner, baseScale: 0.9, baseY: 0.42 });
-    this._track(innerGeo);
-
-    // Side flame licks
-    const lickGeo = new THREE.ConeGeometry(0.13, 0.5, 5);
-    this._track(lickGeo);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      const lick = new THREE.Mesh(lickGeo, outerFireMat);
-      lick.position.set(Math.cos(a) * 0.18, 0.44, Math.sin(a) * 0.18);
-      lick.rotation.z = Math.cos(a) * -0.22;
-      lick.rotation.x = Math.sin(a) * 0.22;
-      this.group.add(lick);
-      this.flames.push({ mesh: lick, baseScale: 0.82, baseY: 0.44 });
-    }
+    // Realistic layered shader fire with rising orange-gold ember sparks & light smoke wisps
+    this.fire = createStylizedFire({
+      width: 0.88,
+      height: 1.18,
+      colorOuter: 0xc92214,
+      colorMid: 0xff621a,
+      colorCore: 0xffe484,
+      glowColor: 0xff5a1f,
+      emberHot: 0xffebb0,
+      emberFade: 0xff4214,
+      wispColor: 0x615652,
+      wispOpacity: 0.16,
+      emberCount: 20,
+      emberHeight: 1.95,
+      emberSpread: 0.4,
+      wispCount: 6,
+      seed: Math.floor(Math.abs(this.x * 17 + this.z * 23)) + 11,
+    });
+    this.fire.group.position.y = 0.08;
+    this.group.add(this.fire.group);
 
     // Warm red-orange firelight (emits infinitely)
     this.light = new THREE.PointLight(0xff4c24, 9.8, 12.5, 1.4);
@@ -140,16 +147,13 @@ export class CampBonfire {
   }
 
   update(time) {
+    this.fire.update(time, 1.0);
     const pulse = Math.sin(time * 13.0 + this.x) * 0.14 + Math.cos(time * 19.5 + this.z) * 0.09;
-    this.flames.forEach((f, idx) => {
-      const s = f.baseScale * (1 + pulse * (idx % 2 === 0 ? 1 : -0.75));
-      f.mesh.scale.set(s, s * (1 + pulse * 0.95), s);
-      f.mesh.rotation.y = time * (idx % 2 === 0 ? 1.8 : -1.4);
-    });
     this.light.intensity = 9.8 + pulse * 2.6;
   }
 
   dispose() {
+    this.fire?.dispose();
     for (const item of this._disposables) {
       item.dispose?.();
     }
