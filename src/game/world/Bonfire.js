@@ -13,8 +13,8 @@ export class Bonfire {
     this.group.position.set(x, 0, z);
     this.woundedMan = null;
     this._disposables = [];
-    this.fireIntensity = 0.62;
-    this.targetFireIntensity = 0.62;
+    this.fireIntensity = 0.85;
+    this.targetFireIntensity = 0.85;
 
     this._buildMesh(textures);
 
@@ -163,8 +163,8 @@ export class Bonfire {
 
     // Realistic layered blue fire shader with subtle rising cyan spark particles & wisps
     this.fire = createStylizedFire({
-      width: 0.78,
-      height: 1.02,
+      width: 1.12,
+      height: 1.55,
       colorOuter: 0x0b4fc9,
       colorMid: 0x26a8ff,
       colorCore: 0xc2f6ff,
@@ -172,25 +172,25 @@ export class Bonfire {
       emberHot: 0xd9fbff,
       emberFade: 0x1c79f2,
       wispColor: 0x5c7f99,
-      wispOpacity: 0.13,
-      emberCount: 22,
-      emberHeight: 1.85,
-      emberSpread: 0.34,
-      wispCount: 5,
+      wispOpacity: 0.15,
+      emberCount: 30,
+      emberHeight: 2.35,
+      emberSpread: 0.44,
+      wispCount: 6,
       seed: Math.floor(Math.abs(this.x * 13 + this.z * 29)) + 31,
     });
     this.fire.group.position.y = 1.17;
     this.group.add(this.fire.group);
 
-    this.light = new THREE.PointLight(0x38a6ff, 6.2, 12.5, 1.4);
-    this.light.position.set(0, 1.65, 0);
+    this.light = new THREE.PointLight(0x38a6ff, 7.8, 13.5, 1.38);
+    this.light.position.set(0, 1.8, 0);
     this.group.add(this.light);
   }
 
   ignite() {
     if (this.used) return false;
     this.used = true;
-    this.targetFireIntensity = 1.28;
+    this.targetFireIntensity = 1.42;
     return true;
   }
 
@@ -199,7 +199,7 @@ export class Bonfire {
     this.fire.update(time, this.fireIntensity);
 
     const pulse = Math.sin(time * 11.5) * 0.12 + Math.cos(time * 17.5) * 0.08;
-    const targetIntensity = this.used ? 12.2 + pulse * 2.8 : 6.2 + pulse * 1.1;
+    const targetIntensity = this.used ? 13.5 + pulse * 2.8 : 7.8 + pulse * 1.2;
     this.light.intensity += (targetIntensity - this.light.intensity) * 0.15;
     this.woundedMan?.update(time);
   }

@@ -920,7 +920,7 @@ function animateTroll(t) {
     if (cycle < 0.78) {
       const p = cycle / 0.78;
       const ease = 1 - Math.pow(1 - Math.min(1, p * 1.25), 2);
-      trollModel.body.position.y = 0.02;
+      trollModel.body.position.set(0, 0.02, 0);
       trollModel.body.rotation.x = 0;
       trollModel.upperBody.position.y = 0.66;
       trollModel.upperBody.rotation.set(0.34 * ease, 0, 0);
@@ -945,6 +945,7 @@ function animateTroll(t) {
       if (p < 0.45) {
         const u = p / 0.45;
         const lift = 1 - Math.pow(1 - u, 2);
+        trollModel.body.position.z = 0.18 * lift;
         trollModel.body.rotation.x = -0.35 * lift;
         trollModel.upperBody.position.y = 0.66;
         trollModel.upperBody.rotation.set(0.34 * (1 - lift) - 0.16 * lift, 0, 0);
@@ -959,10 +960,11 @@ function animateTroll(t) {
           TROLL_DEFAULT_RIGHT_ELBOW.z * (1 - lift) + 0.15 * lift
         );
         trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, TROLL_DEFAULT_CLUB.z * (1 - lift));
-        trollModel.shadowDisc.position.z = -0.18 * lift;
+        trollModel.shadowDisc.position.z = 0;
       } else {
         const u = (p - 0.45) / 0.55;
         const flip = u * u * (3 - 2 * u);
+        trollModel.body.position.z = 0.18 + 0.67 * flip;
         trollModel.body.rotation.x = -0.35 - 1.17 * flip;
         trollModel.upperBody.position.y = 0.66;
         trollModel.upperBody.rotation.set(-0.16 * (1 - flip), 0, 0);
@@ -973,13 +975,13 @@ function animateTroll(t) {
         trollModel.weaponPivot.rotation.set(0, 0, -1.36 - 0.08 * flip);
         trollModel.rightElbowPivot.rotation.set(0, 0, 0.15);
         trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, 0);
-        trollModel.shadowDisc.position.z = -0.18 - 0.67 * flip;
+        trollModel.shadowDisc.position.z = 0;
       }
     } else if (cycle < 4.93) {
       const elapsed = cycle - 1.93;
       const settleBounce = Math.exp(-elapsed * 8.5) * Math.sin(elapsed * 22) * 0.08;
       const dizzy = Math.sin(t * 4.2);
-      trollModel.body.position.y = 0.46 + Math.max(0, settleBounce);
+      trollModel.body.position.set(0, 0.46 + Math.max(0, settleBounce), 0.85);
       trollModel.body.rotation.x = -1.52;
       trollModel.upperBody.position.y = 0.66;
       trollModel.upperBody.rotation.set(0, 0, dizzy * 0.03);
@@ -991,7 +993,7 @@ function animateTroll(t) {
       trollModel.leftElbowPivot.rotation.set(0, 0, -0.15);
       trollModel.rightElbowPivot.rotation.set(0, 0, 0.15);
       trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, 0);
-      trollModel.shadowDisc.position.z = -0.85;
+      trollModel.shadowDisc.position.z = 0;
       trollModel.shadowDisc.scale.setScalar(1.15 + Math.max(0, settleBounce) * 0.4);
       trollModel.eyeMat.color.setHex(Math.sin(t * 8) > 0 ? 0xf5d66b : 0x5c5338);
       triggerTrollSandboxFx(`js_${cycleIndex}`, () => {
@@ -1000,7 +1002,7 @@ function animateTroll(t) {
     } else {
       const p = (cycle - 4.93) / 0.65;
       const rise = p * p * (3 - 2 * p);
-      trollModel.body.position.y = 0.46 * (1 - rise) + 0.02 * rise;
+      trollModel.body.position.set(0, 0.46 * (1 - rise) + 0.02 * rise, 0.85 * (1 - rise));
       trollModel.body.rotation.x = -1.52 * (1 - rise);
       trollModel.upperBody.position.y = 0.66;
       trollModel.upperBody.rotation.set(0.06 * rise, 0, 0);
@@ -1016,7 +1018,7 @@ function animateTroll(t) {
         0.15 * (1 - rise) + TROLL_DEFAULT_RIGHT_ELBOW.z * rise
       );
       trollModel.club.rotation.set(TROLL_DEFAULT_CLUB.x, 0, TROLL_DEFAULT_CLUB.z * rise);
-      trollModel.shadowDisc.position.z = -0.85 * (1 - rise);
+      trollModel.shadowDisc.position.z = 0;
       trollModel.shadowDisc.scale.setScalar(1.15 * (1 - rise) + rise);
       trollModel.eyeMat.color.setHex(0x8be2ff);
     }

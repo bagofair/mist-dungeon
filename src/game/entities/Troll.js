@@ -404,6 +404,7 @@ export class Troll extends Entity {
           // Rising: tuck legs slightly and fling arms out/back for heavy belly-up leap
           const u = progress / 0.45;
           const lift = 1 - Math.pow(1 - u, 2);
+          this.model.body.position.z = 0.18 * lift;
           this.model.body.rotation.x = -0.35 * lift;
           this.model.upperBody.position.y = 0.66;
           this.model.upperBody.rotation.set(0.34 * (1 - lift) - 0.16 * lift, 0, 0);
@@ -422,11 +423,12 @@ export class Troll extends Entity {
             0,
             DEFAULT_CLUB_ROT.z * (1 - lift)
           );
-          this.model.shadowDisc.position.z = -0.18 * lift;
+          this.model.shadowDisc.position.z = 0;
         } else {
-          // Descending: rotate onto its back with arms splayed wide to the sides
+          // Descending: rotate onto its back and shift forward so the stomach sits at center
           const u = (progress - 0.45) / 0.55;
           const flip = u * u * (3 - 2 * u);
+          this.model.body.position.z = 0.18 + 0.67 * flip; // reaches +0.85 (stomach centered)
           this.model.body.rotation.x = -0.35 - 1.17 * flip; // reaches -1.52 (flat on back)
           this.model.upperBody.position.y = 0.66;
           this.model.upperBody.rotation.set(-0.16 * (1 - flip), 0, 0);
@@ -437,13 +439,13 @@ export class Troll extends Entity {
           this.model.weaponPivot.rotation.set(0, 0, -1.36 - 0.08 * flip);
           this.model.rightElbowPivot.rotation.set(0, 0, 0.15);
           this.model.club.rotation.set(DEFAULT_CLUB_ROT.x, 0, 0);
-          this.model.shadowDisc.position.z = -0.18 - 0.67 * flip;
+          this.model.shadowDisc.position.z = 0;
         }
 
         if (this.stateTimer <= 0) {
-          this.model.body.position.y = 0.46;
+          this.model.body.position.set(0, 0.46, 0.85);
           this.model.body.rotation.x = -1.52;
-          this.model.shadowDisc.position.z = -0.85;
+          this.model.shadowDisc.position.z = 0;
           this.model.shadowDisc.scale.set(1.22, 1.22, 1.22);
           this.state = TrollState.JUMP_LAND;
           this.stateTimer = TROLL.jumpLandStunDuration;
@@ -473,7 +475,7 @@ export class Troll extends Entity {
         const settleBounce = Math.exp(-elapsed * 8.5) * Math.sin(elapsed * 22) * 0.08;
         const dizzy = Math.sin(this.animTime * 4.2);
 
-        this.model.body.position.y = 0.46 + Math.max(0, settleBounce);
+        this.model.body.position.set(0, 0.46 + Math.max(0, settleBounce), 0.85);
         this.model.body.rotation.x = -1.52;
         this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(0, 0, dizzy * 0.03);
@@ -486,7 +488,7 @@ export class Troll extends Entity {
         this.model.leftElbowPivot.rotation.set(0, 0, -0.15);
         this.model.rightElbowPivot.rotation.set(0, 0, 0.15);
         this.model.club.rotation.set(DEFAULT_CLUB_ROT.x, 0, 0);
-        this.model.shadowDisc.position.z = -0.85;
+        this.model.shadowDisc.position.z = 0;
         this.model.shadowDisc.scale.setScalar(1.15 + Math.max(0, settleBounce) * 0.4);
         this.model.eyeMat.color.setHex(Math.sin(this.animTime * 8) > 0 ? 0xf5d66b : 0x5c5338);
 
@@ -502,7 +504,7 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.jumpStandUpDuration);
         const rise = progress * progress * (3 - 2 * progress);
 
-        this.model.body.position.y = 0.46 * (1 - rise) + 0.02 * rise;
+        this.model.body.position.set(0, 0.46 * (1 - rise) + 0.02 * rise, 0.85 * (1 - rise));
         this.model.body.rotation.x = -1.52 * (1 - rise);
         this.model.upperBody.position.y = 0.66;
         this.model.upperBody.rotation.set(0.06 * rise, 0, 0);
@@ -534,7 +536,7 @@ export class Troll extends Entity {
           0,
           DEFAULT_CLUB_ROT.z * rise
         );
-        this.model.shadowDisc.position.z = -0.85 * (1 - rise);
+        this.model.shadowDisc.position.z = 0;
         this.model.shadowDisc.scale.setScalar(1.15 * (1 - rise) + rise);
         this.model.eyeMat.color.setHex(0x8be2ff);
 
