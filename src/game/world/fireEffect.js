@@ -1,468 +1,439 @@
 import * as THREE from 'three';
 
-const FLAME_VERT = /* glsl */ `
-  uniform float uTime;
-  uniform float uPhase;
-  uniform float uIntensity;
-  uniform float uSway;
-
-  varying vec2 vUv;
-  varying float vSeed;
-
-  void main() {
-    vUv = uv;
-    vSeed = uPhase;
-
-    vec3 pos = position;
-    // Narrow slightly near the very top and sway with rising turbulence
-    float h = clamp(uv.y, 0.0, 1.0);
-    float sway = sin(uTime * 3.8 + uPhase * 4.3 + h * 4.2) * 0.075
-               + cos(uTime * 6.4 - uPhase * 2.7 + h * 6.8) * 0.032;
-    pos.x += sway * h * h * uSway;
-    pos.z += cos(uTime * 3.1 + uPhase * 5.1 + h * 3.6) * 0.045 * h * h * uSway;
-
-    // Gentle breathing height & width scaled by fire intensity
-    float breathe = 1.0 + sin(uTime * 7.2 + uPhase * 3.0) * 0.06
-                        + cos(uTime * 11.4 + uPhase * 1.7) * 0.035;
-    pos.y *= uIntensity * breathe;
-    pos.x *= mix(0.75, 1.08, clamp(uIntensity, 0.2, 1.4));
-
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-  }
-`;
-
-const FLAME_FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uPhase;
-  uniform float uIntensity;
-  uniform float uOpacity;
-  uniform vec3 uColorOuter;
-  uniform vec3 uColorMid;
-  uniform vec3 uColorCore;
-
-  varying vec2 vUv;
-  varying float vSeed;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p = rot * p * 2.04 + vec2(13.1, 7.7);
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  void main() {
-    vec2 uv = vUv;
-    float x = (uv.x - 0.5) * 2.0;
-    float y = uv.y;
-
-    // Rising turbulent noise coordinates
-    float n1 = fbm(vec2(uv.x * 3.4 + uPhase, uv.y * 3.0 - uTime * 2.55));
-    float n2 = fbm(vec2(uv.x * 6.2 - uPhase * 0.7, uv.y * 4.8 - uTime * 3.9));
-    float n = n1 * 0.68 + n2 * 0.32;
-
-    // Teardrop silhouette pinched softly at bottom, tapering sharply into licking wisps at top
-    float width = mix(0.82, 0.14, pow(y, 0.78));
-    float baseRound = smoothstep(0.0, 0.18, y);
-    float dist = abs(x + (n - 0.5) * mix(0.18, 0.72, y)) / max(0.05, width * mix(0.65, 1.0, baseRound));
-
-    // Carve flame shape with scrolling noise erosion so tips break into organic tongues
-    float shape = 1.0 - dist;
-    float heightFade = smoothstep(1.0, 0.12, y);
-    float field = shape * heightFade + (n - 0.42) * mix(0.18, 0.78, y);
-
-    float alpha = smoothstep(0.16, 0.52, field) * baseRound;
-    // Softly dissolve very top edge
-    alpha *= smoothstep(1.0, 0.72, y + (n2 - 0.5) * 0.25);
-
-    if (alpha < 0.01) discard;
-
-    // Temperature gradient from cool outer rim -> vivid mid flame -> bright hot core
-    float heat = clamp(field * 1.15 + (1.0 - y) * 0.32, 0.0, 1.0);
-    vec3 col = mix(uColorOuter, uColorMid, smoothstep(0.18, 0.56, heat));
-    col = mix(col, uColorCore, smoothstep(0.56, 0.92, heat));
-
-    // Slight intensity boost at base core when ignited
-    float boost = mix(0.82, 1.25, clamp(uIntensity, 0.0, 1.4));
-    gl_FragColor = vec4(col * boost, alpha * uOpacity);
-  }
-`;
-
-const GLOW_VERT = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const GLOW_FRAG = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  uniform float uTime;
-  varying vec2 vUv;
-
-  void main() {
-    float d = length((vUv - 0.5) * 2.0);
-    float falloff = smoothstep(1.0, 0.0, d);
-    float pulse = 0.88 + 0.12 * sin(uTime * 8.4) + 0.06 * cos(uTime * 13.7);
-    float a = falloff * falloff * uOpacity * pulse;
-    if (a < 0.01) discard;
-    gl_FragColor = vec4(uColor, a);
-  }
-`;
-
-const EMBER_VERT = /* glsl */ `
-  attribute float aSeed;
-  attribute float aSpeed;
-  attribute float aRadius;
-  attribute float aSize;
-
-  uniform float uTime;
-  uniform float uHeight;
-  uniform float uSpread;
-  uniform float uIntensity;
-
-  varying float vLife;
-  varying float vSeed;
-
-  void main() {
-    float life = fract(uTime * aSpeed + aSeed);
-    vLife = life;
-    vSeed = aSeed;
-
-    float angle = aSeed * 6.2831853 + uTime * (0.9 + aSpeed * 1.4) + life * 2.6;
-    float radial = aRadius * uSpread * (0.45 + life * 0.85);
-    vec3 pos = vec3(
-      cos(angle) * radial + sin(uTime * 2.4 + aSeed * 19.0) * 0.05 * life,
-      life * uHeight * mix(0.7, 1.15, clamp(uIntensity, 0.2, 1.4)),
-      sin(angle) * radial + cos(uTime * 2.1 + aSeed * 13.0) * 0.05 * life
-    );
-
-    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    float sizeFade = smoothstep(0.0, 0.14, life) * smoothstep(1.0, 0.35, life);
-    gl_PointSize = aSize * sizeFade * (180.0 / max(1.0, -mvPos.z));
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const EMBER_FRAG = /* glsl */ `
-  uniform vec3 uColorHot;
-  uniform vec3 uColorFade;
-  uniform float uOpacity;
-  uniform float uTime;
-
-  varying float vLife;
-  varying float vSeed;
-
-  void main() {
-    float d = length((gl_PointCoord - 0.5) * 2.0);
-    float circle = smoothstep(1.0, 0.15, d);
-    if (circle < 0.01) discard;
-
-    float twinkle = 0.72 + 0.28 * sin(uTime * 12.0 + vSeed * 43.0);
-    float fade = smoothstep(0.0, 0.12, vLife) * smoothstep(1.0, 0.45, vLife);
-    vec3 col = mix(uColorHot, uColorFade, smoothstep(0.15, 0.85, vLife));
-    gl_FragColor = vec4(col * 1.25, circle * fade * twinkle * uOpacity);
-  }
-`;
-
-const WISP_VERT = /* glsl */ `
-  attribute float aSeed;
-  attribute float aSpeed;
-  attribute float aSize;
-
-  uniform float uTime;
-  uniform float uHeight;
-  uniform float uSpread;
-
-  varying float vLife;
-
-  void main() {
-    float life = fract(uTime * aSpeed + aSeed);
-    vLife = life;
-
-    float angle = aSeed * 6.2831853 + life * 1.5;
-    float r = uSpread * (0.2 + life * 0.9);
-    vec3 pos = vec3(
-      cos(angle) * r + sin(uTime * 1.1 + aSeed * 11.0) * 0.08 * life,
-      0.35 + life * uHeight,
-      sin(angle) * r + cos(uTime * 0.9 + aSeed * 7.0) * 0.08 * life
-    );
-
-    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = aSize * (0.75 + life * 0.9) * (170.0 / max(1.0, -mvPos.z));
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const WISP_FRAG = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying float vLife;
-
-  void main() {
-    float d = length((gl_PointCoord - 0.5) * 2.0);
-    float puff = smoothstep(1.0, 0.0, d);
-    float alpha = puff * puff * smoothstep(0.0, 0.22, vLife) * smoothstep(1.0, 0.35, vLife);
-    if (alpha < 0.01) discard;
-    gl_FragColor = vec4(uColor, alpha * uOpacity);
-  }
-`;
-
-function seededRand(seed) {
-  let s = seed % 2147483647;
-  if (s <= 0) s += 2147483646;
+function makeRng(seed) {
+  let s = (seed >>> 0) || 1;
   return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
   };
 }
 
 /**
- * Builds a layered volumetric-feeling stylized fire with crossed GLSL flame ribbons,
- * an animated coal glow disc, slight rising ember sparks, and soft drifting wisps.
+ * Builds a sculpted, slightly S-curved low-poly teardrop flame tongue
+ * (swelled belly near the base, sharp tapered tip, flat-faceted silhouette).
  */
-export function createStylizedFire({
-  width = 0.78,
-  height = 1.05,
-  colorOuter = 0xd9291c,
-  colorMid = 0xff6b1a,
-  colorCore = 0xffdf7e,
-  glowColor = 0xff5a22,
-  emberHot = 0xffe49e,
-  emberFade = 0xff4518,
-  wispColor = 0x5c5350,
-  wispOpacity = 0.16,
-  emberCount = 22,
-  emberHeight = 1.85,
-  emberSpread = 0.36,
-  wispCount = 6,
-  seed = 17,
+function createFlameTongueGeometry({
+  radius = 0.25,
+  height = 1.0,
+  radialSegments = 5,
+  heightSegments = 5,
+  bendX = 0.08,
+  bendZ = 0.04,
+  twist = 0.35,
 } = {}) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let iy = 0; iy <= heightSegments; iy++) {
+    const t = iy / heightSegments;
+    const y = t * height;
+
+    // Teardrop profile: slightly tucked base, full belly at ~26%, crisp tapering tip
+    const baseTuck = t < 0.26 ? 0.58 + 0.42 * Math.sin((t / 0.26) * (Math.PI * 0.5)) : 1.0;
+    const tipTaper = t >= 0.26 ? Math.pow(1 - (t - 0.26) / 0.74, 1.38) : 1.0;
+    const r = radius * baseTuck * tipTaper;
+
+    // Subtle organic S-curve sway baked into the tongue silhouette
+    const curve = Math.sin(t * Math.PI * 1.15) * t;
+    const ox = bendX * curve;
+    const oz = bendZ * Math.sin(t * Math.PI * 0.9) * t;
+    const ringTwist = twist * t;
+
+    for (let ix = 0; ix <= radialSegments; ix++) {
+      const u = ix / radialSegments;
+      const a = u * Math.PI * 2 + ringTwist;
+      const ripple = 1 + 0.08 * Math.sin(a * 2 + t * 3.0);
+      const px = ox + Math.cos(a) * r * ripple;
+      const pz = oz + Math.sin(a) * r * ripple;
+      positions.push(px, y, pz);
+      uvs.push(u, t);
+    }
+  }
+
+  const row = radialSegments + 1;
+  for (let iy = 0; iy < heightSegments; iy++) {
+    for (let ix = 0; ix < radialSegments; ix++) {
+      const a = iy * row + ix;
+      const b = a + 1;
+      const c = a + row;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  const flatGeo = geo.toNonIndexed();
+  geo.dispose();
+  flatGeo.computeVertexNormals();
+  return flatGeo;
+}
+
+/**
+ * Stylized, detailed low-poly flame assembly shared by both the blue sanctuary pedestal
+ * fire (Bonfire.js) and the warm red-orange camp bonfire (CampBonfire.js).
+ */
+export function createStylizedFire(options = {}) {
+  const {
+    width = 1.0,
+    height = 1.3,
+    colorOuter = 0xd9291c,
+    colorMid = 0xff621a,
+    colorCore = 0xffe484,
+    glowColor = colorMid,
+    emberHot = colorCore,
+    emberFade = colorOuter,
+    emberCount = 16,
+    emberHeight = height * 1.65,
+    emberSpread = width * 0.42,
+    seed = 7,
+  } = options;
+
+  const rng = makeRng(seed);
   const group = new THREE.Group();
   const disposables = [];
-  const flameMaterials = [];
-  const rng = seededRand(seed);
+  const tongues = [];
+  const sparks = [];
 
-  // Soft radial glow disc sitting right above the ember bed
-  const glowGeo = new THREE.PlaneGeometry(width * 1.45, width * 1.45);
-  glowGeo.rotateX(-Math.PI / 2);
-  const glowMat = new THREE.ShaderMaterial({
-    vertexShader: GLOW_VERT,
-    fragmentShader: GLOW_FRAG,
-    uniforms: {
-      uColor: { value: new THREE.Color(glowColor) },
-      uOpacity: { value: 0.55 },
-      uTime: { value: 0 },
-    },
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: colorOuter,
     transparent: true,
+    opacity: 0.86,
+  });
+  const midMat = new THREE.MeshBasicMaterial({
+    color: colorMid,
+    transparent: true,
+    opacity: 0.94,
+  });
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: colorCore,
+  });
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: glowColor,
+    transparent: true,
+    opacity: 0.34,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  const glowMesh = new THREE.Mesh(glowGeo, glowMat);
-  glowMesh.position.y = 0.03;
-  group.add(glowMesh);
-  disposables.push(glowGeo, glowMat);
+  const sparkHotMat = new THREE.MeshBasicMaterial({
+    color: emberHot,
+    transparent: true,
+    opacity: 0.95,
+  });
+  const sparkFadeMat = new THREE.MeshBasicMaterial({
+    color: emberFade,
+    transparent: true,
+    opacity: 0.9,
+  });
+  disposables.push(outerMat, midMat, coreMat, glowMat, sparkHotMat, sparkFadeMat);
 
-  // Helper to create a curved vertical flame ribbon anchored at y = 0
-  const makeFlamePlane = (w, h, rotY, phase, opacity, sway, yOffset = 0, radiusOffset = 0) => {
-    const geo = new THREE.PlaneGeometry(w, h, 3, 6);
-    geo.translate(0, h * 0.5, 0);
-    // Subtle vertical curve so the flame reads with volume from top-down camera angles
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const t = y / h;
-      const curveZ = -Math.sin(t * Math.PI) * (0.045 * w) + (x * x) * 0.14;
-      pos.setZ(i, pos.getZ(i) + curveZ);
-    }
-    geo.computeVertexNormals();
+  // Subtle stylized base glow disc nestled inside the embers
+  const glowGeo = new THREE.CircleGeometry(width * 0.48, 8);
+  glowGeo.rotateX(-Math.PI / 2);
+  const glowDisc = new THREE.Mesh(glowGeo, glowMat);
+  glowDisc.position.y = 0.025;
+  group.add(glowDisc);
+  disposables.push(glowGeo);
 
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: FLAME_VERT,
-      fragmentShader: FLAME_FRAG,
-      uniforms: {
-        uTime: { value: 0 },
-        uPhase: { value: phase },
-        uIntensity: { value: 1.0 },
-        uOpacity: { value: opacity },
-        uSway: { value: sway },
-        uColorOuter: { value: new THREE.Color(colorOuter) },
-        uColorMid: { value: new THREE.Color(colorMid) },
-        uColorCore: { value: new THREE.Color(colorCore) },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    });
-
+  const addTongue = ({
+    geo,
+    mat,
+    x = 0,
+    y = 0,
+    z = 0,
+    rotY = 0,
+    tiltX = 0,
+    tiltZ = 0,
+    scale = 1,
+    spinSpeed = 0,
+    swayAmp = 0.1,
+    swaySpeed = 5.5,
+    pulseAmp = 0.12,
+    pulseSpeed = 8.5,
+    phase = 0,
+  }) => {
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.rotation.y = rotY;
-    mesh.position.set(
-      Math.cos(rotY) * radiusOffset,
-      yOffset,
-      Math.sin(rotY) * radiusOffset
-    );
+    mesh.position.set(x, y, z);
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.set(tiltX, rotY, tiltZ);
+    mesh.scale.setScalar(scale);
     group.add(mesh);
-    flameMaterials.push(mat);
-    disposables.push(geo, mat);
+    tongues.push({
+      mesh,
+      baseY: y,
+      baseRotY: rotY,
+      baseTiltX: tiltX,
+      baseTiltZ: tiltZ,
+      baseScale: scale,
+      spinSpeed,
+      swayAmp,
+      swaySpeed,
+      pulseAmp,
+      pulseSpeed,
+      phase,
+    });
   };
 
-  // Outer crossed main flame ribbons (3 planes spaced 60°)
-  for (let i = 0; i < 3; i++) {
-    makeFlamePlane(
-      width * (0.94 + i * 0.05),
-      height * (0.92 + (i === 1 ? 0.1 : 0.0)),
-      (i * Math.PI) / 3,
-      i * 1.9 + seed * 0.13,
-      0.86,
-      1.0
-    );
-  }
-
-  // Hotter inner core ribbons (2 crossed smaller planes)
-  for (let i = 0; i < 2; i++) {
-    makeFlamePlane(
-      width * 0.62,
-      height * 0.72,
-      Math.PI / 6 + (i * Math.PI) / 2,
-      5.2 + i * 2.4 + seed * 0.17,
-      0.92,
-      0.65,
-      0.02
-    );
-  }
-
-  // 3 small angled perimeter licks so the base looks rich and organic from above
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.4;
-    makeFlamePlane(
-      width * 0.44,
-      height * 0.56,
-      a,
-      9.4 + i * 2.1 + seed * 0.11,
-      0.72,
-      1.15,
-      0.0,
-      width * 0.2
-    );
-  }
-
-  // Rising glowing ember / spark particles
-  const emberGeo = new THREE.BufferGeometry();
-  const emberPositions = new Float32Array(emberCount * 3);
-  const emberSeeds = new Float32Array(emberCount);
-  const emberSpeeds = new Float32Array(emberCount);
-  const emberRadii = new Float32Array(emberCount);
-  const emberSizes = new Float32Array(emberCount);
-  for (let i = 0; i < emberCount; i++) {
-    emberSeeds[i] = rng();
-    emberSpeeds[i] = 0.28 + rng() * 0.34;
-    emberRadii[i] = 0.2 + rng() * 0.85;
-    emberSizes[i] = 0.16 + rng() * 0.22;
-  }
-  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
-  emberGeo.setAttribute('aSeed', new THREE.BufferAttribute(emberSeeds, 1));
-  emberGeo.setAttribute('aSpeed', new THREE.BufferAttribute(emberSpeeds, 1));
-  emberGeo.setAttribute('aRadius', new THREE.BufferAttribute(emberRadii, 1));
-  emberGeo.setAttribute('aSize', new THREE.BufferAttribute(emberSizes, 1));
-
-  const emberMat = new THREE.ShaderMaterial({
-    vertexShader: EMBER_VERT,
-    fragmentShader: EMBER_FRAG,
-    uniforms: {
-      uTime: { value: 0 },
-      uHeight: { value: emberHeight },
-      uSpread: { value: emberSpread },
-      uIntensity: { value: 1.0 },
-      uColorHot: { value: new THREE.Color(emberHot) },
-      uColorFade: { value: new THREE.Color(emberFade) },
-      uOpacity: { value: 0.92 },
-    },
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
+  // Sculpted reusable low-poly flame geometries
+  const heroOuterGeo = createFlameTongueGeometry({
+    radius: width * 0.34,
+    height: height * 0.98,
+    radialSegments: 6,
+    heightSegments: 5,
+    bendX: width * 0.09,
+    bendZ: width * 0.04,
+    twist: 0.42,
   });
-  const embers = new THREE.Points(emberGeo, emberMat);
-  embers.frustumCulled = false;
-  group.add(embers);
-  disposables.push(emberGeo, emberMat);
+  const sideOuterGeo = createFlameTongueGeometry({
+    radius: width * 0.21,
+    height: height * 0.7,
+    radialSegments: 5,
+    heightSegments: 4,
+    bendX: width * 0.12,
+    bendZ: width * 0.05,
+    twist: 0.28,
+  });
+  const skirtOuterGeo = createFlameTongueGeometry({
+    radius: width * 0.15,
+    height: height * 0.42,
+    radialSegments: 5,
+    heightSegments: 3,
+    bendX: width * 0.1,
+    bendZ: width * 0.03,
+    twist: -0.2,
+  });
+  const heroMidGeo = createFlameTongueGeometry({
+    radius: width * 0.24,
+    height: height * 0.78,
+    radialSegments: 6,
+    heightSegments: 5,
+    bendX: -width * 0.07,
+    bendZ: width * 0.04,
+    twist: -0.36,
+  });
+  const sideMidGeo = createFlameTongueGeometry({
+    radius: width * 0.145,
+    height: height * 0.54,
+    radialSegments: 5,
+    heightSegments: 4,
+    bendX: width * 0.09,
+    bendZ: -width * 0.03,
+    twist: 0.32,
+  });
+  const coreGeo = createFlameTongueGeometry({
+    radius: width * 0.15,
+    height: height * 0.52,
+    radialSegments: 5,
+    heightSegments: 4,
+    bendX: width * 0.04,
+    bendZ: -width * 0.03,
+    twist: 0.22,
+  });
+  const heartGeo = new THREE.OctahedronGeometry(width * 0.12, 0);
+  disposables.push(
+    heroOuterGeo,
+    sideOuterGeo,
+    skirtOuterGeo,
+    heroMidGeo,
+    sideMidGeo,
+    coreGeo,
+    heartGeo
+  );
 
-  // Subtle low-opacity rising wisps / smoke puffs
-  let wispMat = null;
-  if (wispCount > 0) {
-    const wispGeo = new THREE.BufferGeometry();
-    const wispPos = new Float32Array(wispCount * 3);
-    const wispSeeds = new Float32Array(wispCount);
-    const wispSpeeds = new Float32Array(wispCount);
-    const wispSizes = new Float32Array(wispCount);
-    for (let i = 0; i < wispCount; i++) {
-      wispSeeds[i] = rng();
-      wispSpeeds[i] = 0.14 + rng() * 0.12;
-      wispSizes[i] = 0.8 + rng() * 0.7;
-    }
-    wispGeo.setAttribute('position', new THREE.BufferAttribute(wispPos, 3));
-    wispGeo.setAttribute('aSeed', new THREE.BufferAttribute(wispSeeds, 1));
-    wispGeo.setAttribute('aSpeed', new THREE.BufferAttribute(wispSpeeds, 1));
-    wispGeo.setAttribute('aSize', new THREE.BufferAttribute(wispSizes, 1));
+  // Outer crown: central hero flame
+  addTongue({
+    geo: heroOuterGeo,
+    mat: outerMat,
+    y: 0,
+    rotY: rng() * Math.PI * 2,
+    spinSpeed: 0.55,
+    swayAmp: 0.07,
+    swaySpeed: 4.8,
+    pulseAmp: 0.1,
+    pulseSpeed: 7.8,
+    phase: rng() * 6.28,
+  });
 
-    wispMat = new THREE.ShaderMaterial({
-      vertexShader: WISP_VERT,
-      fragmentShader: WISP_FRAG,
-      uniforms: {
-        uTime: { value: 0 },
-        uHeight: { value: emberHeight * 0.95 },
-        uSpread: { value: emberSpread * 0.85 },
-        uColor: { value: new THREE.Color(wispColor) },
-        uOpacity: { value: wispOpacity },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
+  // Outer angled side licks (4 fanning tongues for rich silhouette from all angles)
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.35 + (rng() - 0.5) * 0.22;
+    const dist = width * (0.14 + rng() * 0.05);
+    addTongue({
+      geo: sideOuterGeo,
+      mat: outerMat,
+      x: Math.cos(a) * dist,
+      y: -0.02,
+      z: Math.sin(a) * dist,
+      rotY: -a + Math.PI * 0.5,
+      tiltX: 0.18 + rng() * 0.12,
+      tiltZ: (rng() - 0.5) * 0.14,
+      scale: 0.85 + rng() * 0.28,
+      spinSpeed: (i % 2 === 0 ? 1 : -1) * 0.22,
+      swayAmp: 0.14,
+      swaySpeed: 6.2 + rng() * 1.6,
+      pulseAmp: 0.16,
+      pulseSpeed: 9.2 + rng() * 2.2,
+      phase: i * 1.57 + rng() * 0.8,
     });
-    const wisps = new THREE.Points(wispGeo, wispMat);
-    wisps.frustumCulled = false;
-    group.add(wisps);
-    disposables.push(wispGeo, wispMat);
+  }
+
+  // Low perimeter base licks hugging the coal ring
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4 + (rng() - 0.5) * 0.2;
+    const dist = width * (0.24 + rng() * 0.05);
+    addTongue({
+      geo: skirtOuterGeo,
+      mat: i % 2 === 0 ? outerMat : midMat,
+      x: Math.cos(a) * dist,
+      y: -0.03,
+      z: Math.sin(a) * dist,
+      rotY: -a + Math.PI * 0.5,
+      tiltX: 0.28 + rng() * 0.12,
+      scale: 0.8 + rng() * 0.3,
+      spinSpeed: (i % 2 === 0 ? -1 : 1) * 0.15,
+      swayAmp: 0.16,
+      swaySpeed: 7.4 + rng() * 1.8,
+      pulseAmp: 0.2,
+      pulseSpeed: 10.6 + rng() * 2.4,
+      phase: i * 1.9 + rng() * 0.9,
+    });
+  }
+
+  // Mid layer: counter-rotating inner sculpted body
+  addTongue({
+    geo: heroMidGeo,
+    mat: midMat,
+    y: 0.02,
+    rotY: rng() * Math.PI * 2,
+    spinSpeed: -0.82,
+    swayAmp: 0.08,
+    swaySpeed: 6.0,
+    pulseAmp: 0.12,
+    pulseSpeed: 9.6,
+    phase: 1.4 + rng() * 2.0,
+  });
+
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.18;
+    const dist = width * 0.085;
+    addTongue({
+      geo: sideMidGeo,
+      mat: midMat,
+      x: Math.cos(a) * dist,
+      y: 0.02,
+      z: Math.sin(a) * dist,
+      rotY: -a + Math.PI * 0.5,
+      tiltX: 0.12 + rng() * 0.08,
+      scale: 0.82 + rng() * 0.22,
+      spinSpeed: i % 2 === 0 ? 0.35 : -0.35,
+      swayAmp: 0.12,
+      swaySpeed: 7.2 + rng() * 1.4,
+      pulseAmp: 0.15,
+      pulseSpeed: 10.2 + rng() * 1.8,
+      phase: 3.1 + i * 2.1,
+    });
+  }
+
+  // Hot inner core tongue + faceted heart gem
+  addTongue({
+    geo: coreGeo,
+    mat: coreMat,
+    y: 0.04,
+    rotY: rng() * Math.PI * 2,
+    spinSpeed: 1.15,
+    swayAmp: 0.06,
+    swaySpeed: 7.8,
+    pulseAmp: 0.11,
+    pulseSpeed: 12.0,
+    phase: 0.7 + rng() * 2.0,
+  });
+
+  const heart = new THREE.Mesh(heartGeo, coreMat);
+  heart.position.y = height * 0.11;
+  heart.scale.set(1.0, 1.35, 1.0);
+  group.add(heart);
+
+  // Stylized rising low-poly diamond sparks (crisp octahedrons, no blurry smoke)
+  const sparkCount = Math.max(8, Math.min(24, emberCount));
+  const sparkGeo = new THREE.OctahedronGeometry(0.032 * Math.max(0.85, width * 0.9), 0);
+  disposables.push(sparkGeo);
+
+  for (let i = 0; i < sparkCount; i++) {
+    const mesh = new THREE.Mesh(sparkGeo, i % 3 === 0 ? sparkFadeMat : sparkHotMat);
+    group.add(mesh);
+    sparks.push({
+      mesh,
+      phase: rng(),
+      speed: 0.36 + rng() * 0.34,
+      angle: rng() * Math.PI * 2,
+      orbitSpeed: (rng() < 0.5 ? -1 : 1) * (0.8 + rng() * 1.1),
+      radius: (0.28 + rng() * 0.72) * emberSpread,
+      height: emberHeight * (0.72 + rng() * 0.38),
+      baseScale: 0.65 + rng() * 0.9,
+      spinX: (rng() - 0.5) * 6.0,
+      spinY: (rng() - 0.5) * 6.0,
+    });
   }
 
   return {
     group,
     update(time, intensityScale = 1.0) {
-      for (const mat of flameMaterials) {
-        mat.uniforms.uTime.value = time;
-        mat.uniforms.uIntensity.value = intensityScale;
+      const clampedInt = Math.max(0.35, Math.min(1.6, intensityScale));
+      const heightBoost = Math.pow(clampedInt, 0.9);
+      const widthBoost = 0.8 + 0.2 * clampedInt;
+
+      for (const t of tongues) {
+        const pulse =
+          Math.sin(time * t.pulseSpeed + t.phase) * t.pulseAmp +
+          Math.cos(time * (t.pulseSpeed * 1.63) - t.phase) * (t.pulseAmp * 0.45);
+        const swayX = Math.sin(time * t.swaySpeed + t.phase) * t.swayAmp;
+        const swayZ = Math.cos(time * (t.swaySpeed * 0.82) + t.phase * 1.3) * t.swayAmp;
+
+        const sx = t.baseScale * widthBoost * (1 + pulse * 0.48);
+        const sy = t.baseScale * heightBoost * (1 + pulse * 1.05);
+        t.mesh.scale.set(sx, sy, sx);
+        t.mesh.position.y = t.baseY + Math.max(0, pulse) * 0.03;
+        t.mesh.rotation.y = t.baseRotY + time * t.spinSpeed;
+        t.mesh.rotation.x = t.baseTiltX + swayX;
+        t.mesh.rotation.z = t.baseTiltZ + swayZ;
       }
-      glowMat.uniforms.uTime.value = time;
-      glowMat.uniforms.uOpacity.value = 0.42 + 0.2 * Math.min(1.4, intensityScale);
-      emberMat.uniforms.uTime.value = time;
-      emberMat.uniforms.uIntensity.value = intensityScale;
-      emberMat.uniforms.uOpacity.value = Math.min(1.0, 0.55 + 0.35 * intensityScale);
-      if (wispMat) {
-        wispMat.uniforms.uTime.value = time;
-        wispMat.uniforms.uOpacity.value = wispOpacity * (0.65 + 0.35 * Math.min(1.3, intensityScale));
+
+      // Heart core pulsing briskly
+      const heartPulse = 1 + Math.sin(time * 13.5 + seed) * 0.16;
+      heart.scale.set(
+        widthBoost * heartPulse,
+        heightBoost * 1.35 * heartPulse,
+        widthBoost * heartPulse
+      );
+      heart.rotation.y = -time * 1.8;
+
+      // Stylized base glow disc breathing
+      const glowPulse = 0.9 + 0.12 * Math.sin(time * 9.5 + seed);
+      glowDisc.scale.setScalar(widthBoost * glowPulse);
+      glowMat.opacity = Math.min(0.55, (0.26 + 0.14 * clampedInt) * glowPulse);
+
+      // Rising tumbling low-poly diamond sparks
+      for (const s of sparks) {
+        const life = (time * s.speed + s.phase) % 1;
+        const fadeIn = Math.min(1, life / 0.12);
+        const fadeOut = Math.max(0, 1 - Math.max(0, life - 0.35) / 0.65);
+        const sc = s.baseScale * fadeIn * fadeOut * (0.78 + 0.28 * clampedInt);
+
+        const a = s.angle + time * s.orbitSpeed + life * 1.8;
+        const r = s.radius * (0.45 + life * 0.72);
+        s.mesh.position.set(
+          Math.cos(a) * r,
+          life * s.height * (0.75 + 0.28 * clampedInt),
+          Math.sin(a) * r
+        );
+        s.mesh.scale.setScalar(Math.max(0.001, sc));
+        s.mesh.visible = sc > 0.02;
+        s.mesh.rotation.x = time * s.spinX;
+        s.mesh.rotation.y = time * s.spinY;
       }
     },
     dispose() {

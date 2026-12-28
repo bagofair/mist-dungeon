@@ -13,6 +13,8 @@ import { createDeadSoldierModel } from './game/models/deadSoldierModel.js';
 import { createDeadScoutModel } from './game/models/deadScoutModel.js';
 import { Effects } from './game/systems/Effects.js';
 import { Chest } from './game/world/Chest.js';
+import { Bonfire } from './game/world/Bonfire.js';
+import { CampBonfire } from './game/world/CampBonfire.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -99,6 +101,8 @@ let deadSoldierBModel = null;
 let deadScoutAModel = null;
 let deadScoutBModel = null;
 let chestModel = null;
+let bonfireModel = null;
+let campBonfireModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -119,7 +123,9 @@ function applyModelLayout() {
     !deadSoldierBModel ||
     !deadScoutAModel ||
     !deadScoutBModel ||
-    !chestModel
+    !chestModel ||
+    !bonfireModel ||
+    !campBonfireModel
   )
     return;
 
@@ -135,6 +141,8 @@ function applyModelLayout() {
   deadScoutAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutA';
   deadScoutBModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutB';
   chestModel.group.visible = activeModelMode === 'all' || activeModelMode === 'chest';
+  bonfireModel.group.visible = activeModelMode === 'all' || activeModelMode === 'bonfire';
+  campBonfireModel.group.visible = activeModelMode === 'all' || activeModelMode === 'campFire';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
@@ -152,12 +160,14 @@ function applyModelLayout() {
     archerGoblinModel.root.position.set(1.1, 0, -0.5);
     trollModel.root.position.set(2.45, 0, -0.5);
     bolganModel.root.position.set(3.85, 0, -0.4);
-    deadSoldierAModel.root.position.set(-2.2, 0, 1.6);
-    deadSoldierBModel.root.position.set(-0.7, 0, 1.6);
-    deadScoutAModel.root.position.set(0.85, 0, 1.6);
-    deadScoutBModel.root.position.set(2.35, 0, 1.6);
-    chestModel.group.position.set(3.7, 0, 1.6);
+    deadSoldierAModel.root.position.set(-2.8, 0, 1.6);
+    deadSoldierBModel.root.position.set(-1.3, 0, 1.6);
+    deadScoutAModel.root.position.set(0.25, 0, 1.6);
+    deadScoutBModel.root.position.set(1.7, 0, 1.6);
+    chestModel.group.position.set(3.0, 0, 1.6);
     chestModel.group.rotation.y = -0.35;
+    bonfireModel.group.position.set(-1.4, 0, -2.5);
+    campBonfireModel.group.position.set(1.4, 0, -2.5);
   } else {
     playerModel.root.position.set(0, 0, 0);
     goblinModel.root.position.set(0, 0, 0);
@@ -172,12 +182,16 @@ function applyModelLayout() {
     deadScoutBModel.root.position.set(0, 0, 0);
     chestModel.group.position.set(0, 0, 0);
     chestModel.group.rotation.y = 0;
+    bonfireModel.group.position.set(0, 0, 0);
+    campBonfireModel.group.position.set(0, 0, 0);
   }
 }
 
 function setCameraPreset(preset) {
   const isCorpse = activeModelMode.startsWith('dead');
   const isChest = activeModelMode === 'chest';
+  const isBlueFire = activeModelMode === 'bonfire';
+  const isCampFire = activeModelMode === 'campFire';
   const targetY =
     activeModelMode === 'troll'
       ? 1.05
@@ -185,20 +199,28 @@ function setCameraPreset(preset) {
         ? 0.5
         : isChest
           ? 0.34
-          : isCorpse
-            ? 0.25
-            : 0.85;
+          : isBlueFire
+            ? 1.45
+            : isCampFire
+              ? 0.72
+              : isCorpse
+                ? 0.25
+                : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
-      ? 1.75
+      ? 1.85
       : activeModelMode === 'troll'
         ? 1.15
         : isChest
           ? 0.42
-          : activeModelMode === 'bolgan' || isCorpse
-            ? 0.65
-            : 0.85;
+          : isBlueFire
+            ? 1.05
+            : isCampFire
+              ? 0.8
+              : activeModelMode === 'bolgan' || isCorpse
+                ? 0.65
+                : 0.85;
 
   if (preset === 'front') {
     camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
@@ -226,6 +248,8 @@ function updateWireframe() {
     deadScoutAModel,
     deadScoutBModel,
     chestModel ? { root: chestModel.group } : null,
+    bonfireModel ? { root: bonfireModel.group } : null,
+    campBonfireModel ? { root: campBonfireModel.group } : null,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -256,6 +280,7 @@ const ANIM_DEFS = {
   trollWideArc: 'Wide Arc',
   chestClosed: 'Closed',
   chestOpen: 'Open',
+  fireIgnited: 'Ignited',
   stagger: 'Stagger',
   stunned: 'Stunned',
   death: 'Death',
@@ -311,6 +336,8 @@ const MODEL_ANIMATIONS = {
   deadScoutA: ['idle'],
   deadScoutB: ['idle'],
   chest: ['chestClosed', 'chestOpen'],
+  bonfire: ['idle', 'fireIgnited'],
+  campFire: ['idle'],
 };
 
 const TROLL_DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
@@ -1193,6 +1220,17 @@ function animateModels(t) {
       chestModel.update(0.016, t);
     }
   }
+
+  if (bonfireModel) {
+    const isIgnited = activeModelMode === 'bonfire' && activeAnim === 'fireIgnited';
+    bonfireModel.used = isIgnited;
+    bonfireModel.targetFireIntensity = isIgnited ? 1.22 : 0.78;
+    bonfireModel.update(t);
+  }
+
+  if (campBonfireModel) {
+    campBonfireModel.update(t);
+  }
 }
 
 const animButtonsContainer = document.getElementById('anim-buttons');
@@ -1302,6 +1340,8 @@ async function init() {
   deadScoutAModel = createDeadScoutModel(textures, 0);
   deadScoutBModel = createDeadScoutModel(textures, 1);
   chestModel = new Chest(textures, 0, 0, null, 'tree');
+  bonfireModel = new Bonfire(textures, 0, 0);
+  campBonfireModel = new CampBonfire(textures, 0, 0);
 
   scene.add(
     playerModel.root,
@@ -1315,7 +1355,9 @@ async function init() {
     deadSoldierBModel.root,
     deadScoutAModel.root,
     deadScoutBModel.root,
-    chestModel.group
+    chestModel.group,
+    bonfireModel.group,
+    campBonfireModel.group
   );
   resetModelPoses();
   applyModelLayout();

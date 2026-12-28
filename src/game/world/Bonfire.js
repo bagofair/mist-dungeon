@@ -13,8 +13,8 @@ export class Bonfire {
     this.group.position.set(x, 0, z);
     this.woundedMan = null;
     this._disposables = [];
-    this.fireIntensity = 0.85;
-    this.targetFireIntensity = 0.85;
+    this.fireIntensity = 0.78;
+    this.targetFireIntensity = 0.78;
 
     this._buildMesh(textures);
 
@@ -163,8 +163,8 @@ export class Bonfire {
 
     // Realistic layered blue fire shader with subtle rising cyan spark particles & wisps
     this.fire = createStylizedFire({
-      width: 1.12,
-      height: 1.55,
+      width: 0.72,
+      height: 0.96,
       colorOuter: 0x0b4fc9,
       colorMid: 0x26a8ff,
       colorCore: 0xc2f6ff,
@@ -173,9 +173,9 @@ export class Bonfire {
       emberFade: 0x1c79f2,
       wispColor: 0x5c7f99,
       wispOpacity: 0.15,
-      emberCount: 30,
-      emberHeight: 2.35,
-      emberSpread: 0.44,
+      emberCount: 22,
+      emberHeight: 1.65,
+      emberSpread: 0.34,
       wispCount: 6,
       seed: Math.floor(Math.abs(this.x * 13 + this.z * 29)) + 31,
     });
@@ -190,7 +190,7 @@ export class Bonfire {
   ignite() {
     if (this.used) return false;
     this.used = true;
-    this.targetFireIntensity = 1.42;
+    this.targetFireIntensity = 1.22;
     return true;
   }
 
