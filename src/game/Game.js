@@ -163,6 +163,9 @@ export class Game {
     this.textures = textures;
 
     this.world = new ForestWorld(this.textures, Date.now() & 0xffffffff);
+    this.world.onRavenFly = () => {
+      this.audio.playRavenFlyAway();
+    };
     this.scene.add(this.world.group);
     this.world.update(0, 0, this.camTarget, { x: 0, z: 0 });
 

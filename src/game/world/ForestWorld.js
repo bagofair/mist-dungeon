@@ -95,6 +95,7 @@ export class ForestWorld {
 
     this.raining = false;
     this.rainIntensity = 0;
+    this.onRavenFly = null;
 
     this._initSharedAssets();
     this._initLighting();
@@ -1938,6 +1939,7 @@ export class ForestWorld {
               r.vy = (r.isTreeTop ? 2.4 : 3.2) + (r.phase % 1.2);
               r.root.rotation.y = Math.atan2(r.vx, r.vz);
               r.root.rotation.x = -0.24;
+              this.onRavenFly?.(r);
             }
           }
         } else if (r.state === 'flying') {
