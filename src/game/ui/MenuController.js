@@ -95,6 +95,9 @@ export class MenuController {
     this.toastTimer = 0;
     this._energyFlashTimer = null;
     this._statusPrevControlsEnabled = true;
+    if (this.dom.diaryMenu) {
+      this.dom.diaryMenu.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/old_paper.jpg')`;
+    }
   }
 
   updateToast(dt) {
@@ -158,27 +161,27 @@ export class MenuController {
       const curLv = player.boons[boon.id] || 0;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'menu-btn boon-btn';
+      btn.className = 'ui-btn ui-btn--choice boon-btn';
 
       const iconBox = document.createElement('span');
-      iconBox.className = 'boon-icon-box';
+      iconBox.className = 'boon-icon-cell';
       iconBox.appendChild(createSkyrimIcon(`boon_${boon.id}`, 'boon-icon'));
 
       const body = document.createElement('span');
       body.className = 'boon-btn-body';
 
       const head = document.createElement('span');
-      head.className = 'menu-btn-head';
+      head.className = 'ui-btn-head';
       const title = document.createElement('span');
-      title.className = 'menu-btn-title';
+      title.className = 'ui-btn-title';
       title.textContent = boon.name;
       const lv = document.createElement('span');
-      lv.className = 'menu-btn-lv';
+      lv.className = 'ui-btn-lv';
       lv.textContent = `Lv. ${curLv + 1} / ${boon.max}`;
       head.append(title, lv);
 
       const desc = document.createElement('span');
-      desc.className = 'menu-btn-desc';
+      desc.className = 'ui-btn-desc';
       desc.textContent = boon.desc;
 
       body.append(head, desc);
@@ -307,41 +310,48 @@ export class MenuController {
       const item = entry.item;
       const rarity = getRarityInfo(item?.rank || 2);
       const card = document.createElement('div');
-      card.className = 'chest-item-card status-equip-card';
+      card.className = 'status-equip-card';
 
-      const iconBox = document.createElement('div');
-      iconBox.className = 'status-equip-icon-box';
-      iconBox.appendChild(createEquipmentIcon(entry.isSword, 'status-equip-icon'));
+      const iconCell = document.createElement('div');
+      iconCell.className = 'status-equip-icon-cell';
+      iconCell.appendChild(createEquipmentIcon(entry.isSword, 'status-equip-icon'));
 
       const info = document.createElement('div');
       info.className = 'status-equip-info';
 
-      const head = document.createElement('div');
-      head.className = 'chest-item-kicker';
-      const left = document.createElement('span');
-      left.textContent = entry.slotLabel;
-      const right = document.createElement('span');
-      right.className = `rarity-${rarity.rank}`;
-      right.textContent = `${rarity.label} · ${entry.statLabel} ${entry.statVal}`;
-      head.append(left, right);
+      const topRow = document.createElement('div');
+      topRow.className = 'status-equip-top';
+      const rankEl = document.createElement('span');
+      rankEl.className = 'status-equip-rank';
+      rankEl.textContent = rarity.label;
+      const statLbl = document.createElement('span');
+      statLbl.className = 'status-equip-stat-label';
+      statLbl.textContent = entry.statLabel;
+      topRow.append(rankEl, statLbl);
 
+      const bottomRow = document.createElement('div');
+      bottomRow.className = 'status-equip-bottom';
       const name = document.createElement('div');
-      name.className = `chest-item-name rarity-${rarity.rank}`;
+      name.className = `status-equip-name rarity-${rarity.rank}`;
       name.textContent = item?.name || entry.slotLabel;
+      const statVal = document.createElement('span');
+      statVal.className = 'status-equip-stat-val';
+      statVal.textContent = `${entry.statVal}`;
+      bottomRow.append(name, statVal);
 
-      info.append(head, name);
+      info.append(topRow, bottomRow);
 
       const skill = getEquipmentSkill(item?.skill);
       if (skill) {
         const skillEl = document.createElement('div');
         skillEl.className = 'chest-item-skill';
         const strong = document.createElement('strong');
-        strong.textContent = `✦ ${skill.name}`;
-        skillEl.append(strong, document.createTextNode(` — ${skill.desc}`));
+        strong.textContent = skill.name;
+        skillEl.append(strong, document.createTextNode(skill.desc));
         info.appendChild(skillEl);
       }
 
-      card.append(iconBox, info);
+      card.append(iconCell, info);
       eqList.appendChild(card);
     }
     body.appendChild(eqList);
@@ -366,9 +376,9 @@ export class MenuController {
         const row = document.createElement('div');
         row.className = 'status-skill-row';
 
-        const iconBox = document.createElement('div');
-        iconBox.className = 'status-skill-icon-box';
-        iconBox.appendChild(createSkyrimIcon(`boon_${boon.id}`, 'status-skill-icon'));
+        const iconCell = document.createElement('div');
+        iconCell.className = 'status-skill-icon-cell';
+        iconCell.appendChild(createSkyrimIcon(`boon_${boon.id}`, 'status-skill-icon'));
 
         const info = document.createElement('div');
         info.className = 'status-skill-info';
@@ -388,7 +398,7 @@ export class MenuController {
         desc.textContent = boon.desc;
 
         info.append(head, desc);
-        row.append(iconBox, info);
+        row.append(iconCell, info);
         skillsList.appendChild(row);
       }
       body.appendChild(skillsList);
@@ -421,10 +431,9 @@ export class MenuController {
     const currRarity = getRarityInfo(current.rank);
 
     if (this.dom.chestTitle) {
-      this.dom.chestTitle.replaceChildren(
-        createEquipmentIcon(isSword, 'chest-slot-icon'),
-        document.createTextNode(isSword ? 'You found a sword' : 'You found armor')
-      );
+      this.dom.chestTitle.textContent = isSword
+        ? "You've found a sword"
+        : "You've found armor";
     }
 
     const buildCard = ({ kicker, item, rarity, value, isFound, delta }) => {
@@ -434,11 +443,10 @@ export class MenuController {
       const head = document.createElement('div');
       head.className = 'chest-item-kicker';
       const left = document.createElement('span');
-      left.className = 'chest-item-kicker-left';
-      left.append(createEquipmentIcon(isSword, 'chest-card-icon'), document.createTextNode(kicker));
+      left.className = `rarity-${rarity.rank}`;
+      left.textContent = rarity.label;
       const right = document.createElement('span');
-      right.className = `rarity-${rarity.rank}`;
-      right.textContent = rarity.label;
+      right.textContent = kicker;
       head.append(left, right);
 
       const name = document.createElement('div');
@@ -467,8 +475,8 @@ export class MenuController {
         const skillEl = document.createElement('div');
         skillEl.className = 'chest-item-skill';
         const strong = document.createElement('strong');
-        strong.textContent = `✦ ${skill.name}`;
-        skillEl.append(strong, document.createTextNode(` — ${skill.desc}`));
+        strong.textContent = skill.name;
+        skillEl.append(strong, document.createTextNode(skill.desc));
         card.appendChild(skillEl);
       }
 

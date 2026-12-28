@@ -52,17 +52,17 @@
           </div>
 
           <div class="hud-actions">
-            <button id="btn-status" class="gothic-btn icon-btn" type="button" title="Open Status" aria-label="Open Status">
+            <button id="btn-status" class="ui-btn ui-btn--icon" type="button" title="Open Status" aria-label="Open Status">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
                 <path d="M12 2.5L6.5 5.8v5.4c0 4.2 2.3 7.8 5.5 9.8 3.2-2 5.5-5.6 5.5-9.8V5.8L12 2.5zm0 3.2a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2zm0 6.6c2.1 0 3.8 1.2 4.3 2.9-.9 1.6-2.5 2.9-4.3 3.8-1.8-.9-3.4-2.2-4.3-3.8.5-1.7 2.2-2.9 4.3-2.9z"/>
               </svg>
             </button>
-            <button id="btn-diary" class="gothic-btn icon-btn hidden" type="button" title="Open Diary" aria-label="Open Diary">
+            <button id="btn-diary" class="ui-btn ui-btn--icon hidden" type="button" title="Open Log Book" aria-label="Open Log Book">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
                 <path d="M3.5 4.5C6.4 4.5 9.5 5.4 11.5 7v12.2c-2-1.4-5.1-2.2-8-2.2V4.5zm17 0c-2.9 0-6 .9-8 2.5v12.2c2-1.4 5.1-2.2 8-2.2V4.5z"/>
               </svg>
             </button>
-            <button id="btn-mute" class="gothic-btn icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">
+            <button id="btn-mute" class="ui-btn ui-btn--icon" type="button" title="Toggle Sound" aria-label="Toggle Sound">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
                 <path class="wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
@@ -84,13 +84,19 @@
         <div id="bonfire-menu" class="bonfire-menu hidden" role="dialog" aria-label="Bonfire Sanctuary">
           <h2 class="menu-title">Sanctuary Flame</h2>
           <div class="menu-choices">
-            <button id="btn-bonfire-rest" class="menu-btn" type="button">
-              <span class="menu-btn-title">Rest</span>
-              <span class="menu-btn-desc">Restore 50% Vitality</span>
+            <button id="btn-bonfire-rest" class="ui-btn ui-btn--choice" type="button">
+              <span class="ui-btn-body">
+                <span class="ui-btn-title">Rest</span>
+                <span class="ui-btn-desc">Restore 50% Vitality</span>
+              </span>
+              <svg class="ui-btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button id="btn-bonfire-train" class="menu-btn" type="button">
-              <span class="menu-btn-title">Train</span>
-              <span class="menu-btn-desc">Choose a Boon &amp; Restore 20%</span>
+            <button id="btn-bonfire-train" class="ui-btn ui-btn--choice" type="button">
+              <span class="ui-btn-body">
+                <span class="ui-btn-title">Train</span>
+                <span class="ui-btn-desc">Choose a Boon &amp; Restore 20% Vitality</span>
+              </span>
+              <svg class="ui-btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
         </div>
@@ -101,18 +107,18 @@
           <div id="boon-list" class="boon-list"></div>
         </div>
 
-        <!-- Knight's Diary Menu -->
-        <div id="diary-menu" class="bonfire-menu diary-menu hidden" role="dialog" aria-label="Knight's Diary">
-          <h2 class="menu-title">Diary</h2>
+        <!-- Knight's Log Book Menu -->
+        <div id="diary-menu" class="bonfire-menu diary-menu hidden" role="dialog" aria-label="Knight's Log Book">
+          <h2 class="menu-title">Log Book</h2>
           <div id="diary-entries" class="diary-entries"></div>
-          <button id="btn-diary-close" class="gothic-btn diary-close-btn" type="button">Close</button>
+          <button id="btn-diary-close" class="ui-btn ui-btn--dark diary-close-btn" type="button">Close</button>
         </div>
 
         <!-- Player Status Modal -->
         <div id="status-menu" class="bonfire-menu status-menu hidden" role="dialog" aria-label="Player Status">
           <h2 class="menu-title">Status</h2>
           <div id="status-body" class="status-body"></div>
-          <button id="btn-status-close" class="gothic-btn status-close-btn" type="button">Close</button>
+          <button id="btn-status-close" class="ui-btn status-close-btn" type="button">Close</button>
         </div>
 
         <!-- Wooden Chest Equipment Comparison Modal -->
@@ -120,12 +126,8 @@
           <h2 id="chest-title" class="menu-title">Wooden Chest</h2>
           <div id="chest-compare" class="chest-compare"></div>
           <div class="chest-actions">
-            <button id="btn-chest-leave" class="menu-btn chest-action-btn chest-leave-btn" type="button">
-              <span class="menu-btn-title">Keep</span>
-            </button>
-            <button id="btn-chest-take" class="menu-btn chest-action-btn chest-take-btn" type="button">
-              <span class="menu-btn-title">Take</span>
-            </button>
+            <button id="btn-chest-leave" class="ui-btn chest-action-btn" type="button">Keep</button>
+            <button id="btn-chest-take" class="ui-btn ui-btn--primary chest-action-btn" type="button">Take</button>
           </div>
         </div>
 
@@ -135,17 +137,23 @@
             <h2 class="death-title">Consumed by the Mist</h2>
           </div>
           <p id="death-tap-hint" class="death-tap-hint hidden">Tap to continue</p>
-          <button id="btn-revive" class="gothic-btn death-revive-btn hidden" type="button">
+          <button id="btn-revive" class="ui-btn ui-btn--primary death-revive-btn hidden" type="button">
             Revive
           </button>
           <div id="death-choices" class="death-choices hidden">
-            <button id="btn-death-revive" class="menu-btn death-choice-btn" type="button">
-              <span class="menu-btn-title">Revive</span>
-              <span class="menu-btn-desc">Return to the last bonfire</span>
+            <button id="btn-death-revive" class="ui-btn ui-btn--choice ui-btn--primary death-choice-btn" type="button">
+              <span class="ui-btn-body">
+                <span class="ui-btn-title">Revive</span>
+                <span class="ui-btn-desc">Return to the last bonfire</span>
+              </span>
+              <svg class="ui-btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button id="btn-death-giveup" class="menu-btn death-choice-btn" type="button">
-              <span class="menu-btn-title">Give Up</span>
-              <span class="menu-btn-desc">Surrender to the mist</span>
+            <button id="btn-death-giveup" class="ui-btn ui-btn--choice death-choice-btn" type="button">
+              <span class="ui-btn-body">
+                <span class="ui-btn-title">Give Up</span>
+                <span class="ui-btn-desc">Surrender to the mist</span>
+              </span>
+              <svg class="ui-btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
         </div>
@@ -192,13 +200,19 @@
             </h1>
           </div>
           <div class="title-actions">
-            <button id="btn-continue" class="menu-btn title-btn hidden" type="button">
-              <span class="menu-btn-title">Continue</span>
-              <span id="continue-desc" class="menu-btn-desc">Resume expedition</span>
+            <button id="btn-continue" class="ui-btn ui-btn--choice ui-btn--primary title-btn hidden" type="button">
+              <span class="ui-btn-body">
+                <span class="ui-btn-title">Continue</span>
+                <span id="continue-desc" class="ui-btn-desc">Resume expedition</span>
+              </span>
+              <svg class="ui-btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button id="btn-new-game" class="menu-btn title-btn" type="button">
-              <span class="menu-btn-title">New Game</span>
-              <span class="menu-btn-desc">Enter the mist</span>
+            <button id="btn-new-game" class="ui-btn ui-btn--choice title-btn" type="button">
+              <span class="ui-btn-body">
+                <span class="ui-btn-title">New Game</span>
+                <span class="ui-btn-desc">Enter the mist</span>
+              </span>
+              <svg class="ui-btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
           <label
