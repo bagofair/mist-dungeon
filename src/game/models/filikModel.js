@@ -1334,7 +1334,12 @@ function resetFilikPose(m) {
   m.hips.position.set(0, THIGH_LEN + SHIN_LEN, 0);
   m.hips.rotation.set(0, 0, 0);
   m.spinePivot.rotation.set(0, 0, 0);
+  m.upperBody.position.set(0, 0, 0);
   m.neckPivot.rotation.set(0, 0, 0);
+  m.leftPauldron.position.y = 0.855;
+  m.rightPauldron.position.y = 0.855;
+  m.leftPauldron.rotation.set(0, 0, 0.34);
+  m.rightPauldron.rotation.set(0, 0, -0.34);
   m.leftLegPivot.rotation.set(0, 0, 0);
   m.rightLegPivot.rotation.set(0, 0, 0);
   m.leftKneePivot.rotation.set(0, 0, 0);
@@ -1362,7 +1367,7 @@ function lerp(a, b, t) {
  * Animates Filik across all required combat & locomotion poses (no death animation):
  *   'idle' | 'walk' | 'run' | 'attack' | 'dodge' | 'stagger' | 'cheer'
  */
-export function animateFilik(model, anim, t) {
+export function animateFilik(model, anim, t, stridePhase = null) {
   resetFilikPose(model);
   const mode = anim || 'idle';
 
@@ -1377,6 +1382,8 @@ export function animateFilik(model, anim, t) {
     model.spinePivot.rotation.y = -sway * 0.045;
     model.neckPivot.rotation.y = headScan;
     model.neckPivot.rotation.x = -0.04 - breath * 0.018;
+    model.leftPauldron.position.y = 0.855 + breath * 0.008;
+    model.rightPauldron.position.y = 0.855 + breath * 0.008;
 
     // Slight alert ranger stance with flexed knees
     model.leftLegPivot.rotation.set(-0.08, 0, -0.04);
@@ -1399,7 +1406,7 @@ export function animateFilik(model, anim, t) {
   }
 
   if (mode === 'walk') {
-    const phase = t * 6.4;
+    const phase = stridePhase !== null ? stridePhase : t * 6.4;
     const s = Math.sin(phase);
     const c = Math.cos(phase);
     const bob = Math.abs(s) * 0.036;
@@ -1433,17 +1440,28 @@ export function animateFilik(model, anim, t) {
   }
 
   if (mode === 'run') {
-    const phase = t * 11.2;
+    const phase = stridePhase !== null ? stridePhase : t * 11.2;
     const s = Math.sin(phase);
     const c = Math.cos(phase);
-    const bob = Math.abs(s) * 0.072;
 
-    model.hips.position.y = THIGH_LEN + SHIN_LEN - 0.048 + bob;
-    model.hips.rotation.y = s * 0.20;
-    model.hips.rotation.z = c * 0.055;
-    model.spinePivot.rotation.x = 0.26 + Math.abs(c) * 0.04;
-    model.spinePivot.rotation.y = -s * 0.22;
-    model.neckPivot.rotation.x = -0.22;
+    // Match player run body lean, vertical jump, and delayed upper-body bounce
+    model.body.rotation.x = 0.12;
+    model.body.position.y = Math.abs(s) * 0.048;
+    model.upperBody.position.y = Math.abs(Math.sin(phase - 0.38)) * 0.065;
+
+    // Delayed pauldron/shoulder jump & sway on a separate phase from the upper body (matches Player.js)
+    const pPhase = phase - 1.1;
+    const bounce = Math.abs(Math.sin(pPhase)) * 0.060;
+    const sway = Math.sin(pPhase) * 0.022;
+    model.leftPauldron.position.y = 0.855 + bounce + sway;
+    model.rightPauldron.position.y = 0.855 + bounce - sway;
+
+    model.hips.position.y = THIGH_LEN + SHIN_LEN - 0.025;
+    model.hips.rotation.y = s * 0.18;
+    model.hips.rotation.z = c * 0.05;
+    model.spinePivot.rotation.x = 0.16 + Math.abs(s) * 0.04;
+    model.spinePivot.rotation.y = -s * 0.20;
+    model.neckPivot.rotation.x = -0.18;
     model.neckPivot.rotation.y = s * 0.08;
 
     // Athletic running stride with deeper knee drive

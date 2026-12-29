@@ -218,6 +218,7 @@ export const FILIK = {
   followStopDist: 0.35,
   followRunDist: 3.1,
   paceRunThreshold: 3.4, // player speed threshold to switch from walk to run
+  paceWalkThreshold: 2.8, // lower hysteresis threshold to switch back to walk
   walkSpeed: 3.1,
   runSpeed: 5.4,
   returnWalkSpeed: 2.35, // slowly walks back behind the player after cheering
