@@ -23,76 +23,264 @@ function createDisposer(root) {
   };
 }
 
-function buildArticulatedLimb({ upperLen, foreLen, upperRot, elbowRot, upperMat, lowerMat, endGeo, endMat }) {
-  const joint = new THREE.Group();
+function buildSmoothHand(skinMat, cuffMat) {
+  const hand = new THREE.Group();
 
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 6), upperMat);
-  ball.castShadow = true;
-  joint.add(ball);
+  const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.039, 12, 10), cuffMat);
+  wrist.scale.set(1.0, 0.85, 0.96);
+  wrist.position.set(0, 0.008, 0);
+  wrist.castShadow = true;
+  hand.add(wrist);
+
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 10), skinMat);
+  palm.scale.set(0.94, 1.04, 0.72);
+  palm.position.set(0, -0.024, 0.006);
+  palm.castShadow = true;
+  hand.add(palm);
+
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.024, 6, 10), skinMat);
+  thumb.position.set(0.032, -0.02, 0.016);
+  thumb.rotation.set(0.28, 0, -0.58);
+  hand.add(thumb);
+
+  const fingers = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.022, 6, 12), skinMat);
+  fingers.scale.set(1.14, 0.88, 0.65);
+  fingers.position.set(0, -0.052, 0.014);
+  fingers.rotation.x = 0.25;
+  fingers.castShadow = true;
+  hand.add(fingers);
+
+  return hand;
+}
+
+function buildSmoothBoot(darkLeatherMat, leatherMat) {
+  const boot = new THREE.Group();
+
+  const ankle = new THREE.Mesh(
+    createLoftedMeshGeometry(
+      [
+        { y: -0.01, rx: 0.054, rz: 0.058 },
+        { y: 0.04, rx: 0.058, rz: 0.062 },
+        { y: 0.085, rx: 0.062, rz: 0.064 },
+      ],
+      16
+    ),
+    leatherMat
+  );
+  ankle.castShadow = true;
+  boot.add(ankle);
+
+  const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.062, 0.032, 16), darkLeatherMat);
+  sole.scale.set(0.92, 1.0, 1.56);
+  sole.position.set(0, -0.024, 0.042);
+  sole.castShadow = true;
+  sole.receiveShadow = true;
+  boot.add(sole);
+
+  const toeCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.059, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    darkLeatherMat
+  );
+  toeCap.scale.set(0.92, 0.88, 1.42);
+  toeCap.position.set(0, -0.012, 0.056);
+  toeCap.castShadow = true;
+  boot.add(toeCap);
+
+  const heel = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), darkLeatherMat);
+  heel.scale.set(0.92, 0.66, 1.0);
+  heel.position.set(0, -0.008, -0.018);
+  boot.add(heel);
+
+  return boot;
+}
+
+function buildArticulatedArm({ upperLen, foreLen, upperRot, elbowRot, upperMat, lowerMat, skinMat }) {
+  const shoulderGroup = new THREE.Group();
+
+  const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 12), upperMat);
+  shoulderBall.castShadow = true;
+  shoulderGroup.add(shoulderBall);
 
   const upperPivot = new THREE.Group();
   upperPivot.rotation.set(upperRot[0], upperRot[1], upperRot[2]);
-  joint.add(upperPivot);
+  shoulderGroup.add(upperPivot);
 
   const upperMesh = new THREE.Mesh(
     createLoftedMeshGeometry(
       [
-        { y: -upperLen, rx: 0.048, rz: 0.05 },
-        { y: -upperLen * 0.5, rx: 0.062, rz: 0.064 },
+        { y: -upperLen - 0.008, rx: 0.048, rz: 0.05 },
+        { y: -upperLen * 0.55, rx: 0.06, rz: 0.062 },
+        { y: -upperLen * 0.2, rx: 0.064, rz: 0.066 },
         { y: 0.02, rx: 0.058, rz: 0.06 },
       ],
-      9
+      16
     ),
     upperMat
   );
   upperMesh.castShadow = true;
   upperPivot.add(upperMesh);
 
-  const midPivot = new THREE.Group();
-  midPivot.position.set(0, -upperLen, 0);
-  midPivot.rotation.set(elbowRot[0], elbowRot[1], elbowRot[2]);
-  upperPivot.add(midPivot);
+  const elbowPivot = new THREE.Group();
+  elbowPivot.position.set(0, -upperLen, 0);
+  elbowPivot.rotation.set(elbowRot[0], elbowRot[1], elbowRot[2]);
+  upperPivot.add(elbowPivot);
 
-  const midCap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), lowerMat);
-  midCap.castShadow = true;
-  midPivot.add(midCap);
+  const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.051, 16, 12), lowerMat);
+  elbowCap.scale.set(0.98, 1.0, 1.06);
+  elbowCap.castShadow = true;
+  elbowPivot.add(elbowCap);
 
-  const lowerMesh = new THREE.Mesh(
+  const foreMesh = new THREE.Mesh(
     createLoftedMeshGeometry(
       [
-        { y: -foreLen, rx: 0.04, rz: 0.042 },
-        { y: -foreLen * 0.55, rx: 0.052, rz: 0.054 },
-        { y: 0.02, rx: 0.048, rz: 0.048 },
+        { y: -foreLen, rx: 0.039, rz: 0.041 },
+        { y: -foreLen * 0.55, rx: 0.05, rz: 0.052 },
+        { y: -foreLen * 0.2, rx: 0.053, rz: 0.055 },
+        { y: 0.018, rx: 0.048, rz: 0.049 },
       ],
-      9
+      16
     ),
     lowerMat
   );
-  lowerMesh.castShadow = true;
-  midPivot.add(lowerMesh);
+  foreMesh.castShadow = true;
+  elbowPivot.add(foreMesh);
 
-  if (endGeo && endMat) {
-    const end = new THREE.Mesh(endGeo, endMat);
-    end.position.set(0, -foreLen - 0.018, 0.016);
-    end.castShadow = true;
-    midPivot.add(end);
+  const hand = buildSmoothHand(skinMat, lowerMat);
+  hand.position.set(0, -foreLen, 0);
+  elbowPivot.add(hand);
+
+  return { shoulderGroup, upperPivot, elbowPivot };
+}
+
+function buildArticulatedLeg({
+  thighLen,
+  shinLen,
+  hipRot,
+  kneeRot,
+  ankleRot,
+  thighMat,
+  shinMat,
+  kneeMat,
+  bootDarkMat,
+  bootMidMat,
+}) {
+  const hipGroup = new THREE.Group();
+
+  const hipBall = new THREE.Mesh(new THREE.SphereGeometry(0.074, 16, 12), thighMat);
+  hipBall.castShadow = true;
+  hipGroup.add(hipBall);
+
+  const thighPivot = new THREE.Group();
+  thighPivot.rotation.set(hipRot[0], hipRot[1], hipRot[2]);
+  hipGroup.add(thighPivot);
+
+  const thighMesh = new THREE.Mesh(
+    createLoftedMeshGeometry(
+      [
+        { y: -thighLen - 0.008, rx: 0.06, rz: 0.062 },
+        { y: -thighLen * 0.55, rx: 0.074, rz: 0.076 },
+        { y: -thighLen * 0.2, rx: 0.082, rz: 0.084 },
+        { y: 0.02, rx: 0.078, rz: 0.08 },
+      ],
+      16
+    ),
+    thighMat
+  );
+  thighMesh.castShadow = true;
+  thighPivot.add(thighMesh);
+
+  const kneePivot = new THREE.Group();
+  kneePivot.position.set(0, -thighLen, 0);
+  kneePivot.rotation.set(kneeRot[0], kneeRot[1], kneeRot[2]);
+  thighPivot.add(kneePivot);
+
+  const kneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), thighMat);
+  kneeBall.castShadow = true;
+  kneePivot.add(kneeBall);
+
+  const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), kneeMat);
+  kneePad.scale.set(1.0, 0.95, 0.72);
+  kneePad.position.set(0, 0, 0.028);
+  kneePad.castShadow = true;
+  kneePivot.add(kneePad);
+
+  const shinMesh = new THREE.Mesh(
+    createLoftedMeshGeometry(
+      [
+        { y: -shinLen, rx: 0.048, rz: 0.05 },
+        { y: -shinLen * 0.55, rx: 0.06, rz: 0.062 },
+        { y: -shinLen * 0.18, rx: 0.064, rz: 0.066 },
+        { y: 0.015, rx: 0.058, rz: 0.06 },
+      ],
+      16
+    ),
+    shinMat
+  );
+  shinMesh.castShadow = true;
+  kneePivot.add(shinMesh);
+
+  const anklePivot = new THREE.Group();
+  anklePivot.position.set(0, -shinLen, 0);
+  anklePivot.rotation.set(ankleRot[0], ankleRot[1], ankleRot[2]);
+  kneePivot.add(anklePivot);
+
+  const boot = buildSmoothBoot(bootDarkMat, bootMidMat);
+  anklePivot.add(boot);
+
+  return { hipGroup, thighPivot, kneePivot, anklePivot };
+}
+
+function buildDrapedCloakGeometry(rows, cols, widthTop, widthBot, topY, botY, zOffset, curveFn) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows;
+    const y = topY + (botY - topY) * v;
+    const halfW = (widthTop + (widthBot - widthTop) * Math.pow(v, 0.85)) * 0.5;
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const x = (u - 0.5) * 2 * halfW;
+      const z = zOffset + curveFn(u, v);
+      const tatter = r === rows ? Math.sin(u * Math.PI * 3.0) * 0.024 - (1 - Math.abs(u - 0.5) * 2) * 0.036 : 0;
+      positions.push(x, y + tatter, z);
+      uvs.push(u, 1 - v);
+    }
   }
 
-  return joint;
+  const stride = cols + 1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * stride + c;
+      const b = a + 1;
+      const d = (r + 1) * stride + c;
+      const e = d + 1;
+      indices.push(a, d, e, a, e, b);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function buildHoodedHead(skinMat, hoodMat, hoodTrimMat) {
   const head = new THREE.Group();
 
-  // Shadowed inner face
+  // Smooth shadowed inner face
   const face = new THREE.Mesh(
     createLoftedMeshGeometry(
       [
         { y: -0.09, rx: 0.075, rz: 0.082 },
         { y: 0.0, rx: 0.1, rz: 0.108 },
         { y: 0.08, rx: 0.102, rz: 0.11 },
+        { y: 0.12, rx: 0.068, rz: 0.076 },
       ],
-      9
+      18
     ),
     skinMat
   );
@@ -100,7 +288,7 @@ function buildHoodedHead(skinMat, hoodMat, hoodTrimMat) {
   face.position.set(0, 0, 0.018);
   head.add(face);
 
-  // Deep pointed leather ranger hood covering brow, cheeks, and back of head
+  // Smooth pointed leather ranger hood covering brow, cheeks, and back of head
   const cowlShell = new THREE.Mesh(
     createLoftedMeshGeometry(
       [
@@ -109,22 +297,22 @@ function buildHoodedHead(skinMat, hoodMat, hoodTrimMat) {
         { y: 0.12, z: -0.03, rx: 0.122, rz: 0.15 },
         { y: 0.18, z: -0.085, rx: 0.055, rz: 0.09 },
       ],
-      10
+      20
     ),
     hoodMat
   );
   cowlShell.castShadow = true;
   head.add(cowlShell);
 
-  // Pointed rear tail of the hood
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.24, 6), hoodMat);
+  // Smooth tapered rear tail of the hood
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.092, 0.24, 16), hoodMat);
   tail.rotation.x = -Math.PI * 0.62;
   tail.position.set(0, 0.08, -0.145);
   tail.castShadow = true;
   head.add(tail);
 
-  // Dark inner opening rim around the face
-  const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.02, 6, 10), hoodTrimMat);
+  // Dark rounded inner opening rim around the face
+  const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(0.116, 0.02, 12, 24), hoodTrimMat);
   hoodRim.position.set(0, 0.015, 0.082);
   hoodRim.rotation.x = 0.2;
   head.add(hoodRim);
@@ -132,117 +320,140 @@ function buildHoodedHead(skinMat, hoodMat, hoodTrimMat) {
   return head;
 }
 
-function buildScoutTorso(leatherMat, darkLeatherMat, cloakMat, buckleMat) {
-  const torso = new THREE.Group();
+function buildScoutTorsoHierarchy(leatherMat, darkLeatherMat, cloakMat, buckleMat) {
+  const spinePivot = new THREE.Group();
 
-  // Slimmer leather brigandine / jerkin
-  const jerkin = new THREE.Mesh(
+  // Lower abdomen / waist jerkin
+  const waist = new THREE.Mesh(
     createLoftedMeshGeometry(
       [
-        { y: 0.0, rx: 0.155, rz: 0.12 },
-        { y: 0.16, rx: 0.175, rz: 0.138 },
-        { y: 0.34, rx: 0.215, rz: 0.156 },
-        { y: 0.46, rx: 0.195, rz: 0.138 },
-        { y: 0.53, rx: 0.115, rz: 0.105 },
+        { y: -0.02, rx: 0.155, rz: 0.12 },
+        { y: 0.08, rx: 0.168, rz: 0.132 },
+        { y: 0.18, rx: 0.18, rz: 0.142 },
       ],
-      10
+      20
     ),
     leatherMat
   );
-  jerkin.castShadow = true;
-  jerkin.receiveShadow = true;
-  torso.add(jerkin);
+  waist.castShadow = true;
+  waist.receiveShadow = true;
+  spinePivot.add(waist);
 
-  // Crossed leather baldric strap across chest
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.5, 0.34), darkLeatherMat);
-  strap.position.set(0, 0.27, 0);
-  strap.rotation.z = 0.44;
-  torso.add(strap);
+  // Leather utility belt with rounded brass buckle & soft leather satchel
+  const belt = new THREE.Mesh(
+    createLoftedMeshGeometry(
+      [
+        { y: 0.04, rx: 0.172, rz: 0.134 },
+        { y: 0.105, rx: 0.18, rz: 0.14 },
+      ],
+      20
+    ),
+    darkLeatherMat
+  );
+  spinePivot.add(belt);
+
+  const buckleFrame = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0085, 10, 16), buckleMat);
+  buckleFrame.scale.set(1.25, 0.9, 0.72);
+  buckleFrame.position.set(0, 0.072, 0.14);
+  spinePivot.add(buckleFrame);
+
+  const bucklePin = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.032, 6, 8), buckleMat);
+  bucklePin.rotation.z = Math.PI / 2;
+  bucklePin.position.set(0, 0.072, 0.146);
+  spinePivot.add(bucklePin);
+
+  const satchel = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 12), darkLeatherMat);
+  satchel.scale.set(0.76, 0.95, 0.92);
+  satchel.position.set(-0.182, 0.05, 0.04);
+  satchel.rotation.z = 0.18;
+  satchel.castShadow = true;
+  spinePivot.add(satchel);
+
+  // Upper chest pivot for natural slumped torso curve
+  const chestPivot = new THREE.Group();
+  chestPivot.position.set(0, 0.16, 0);
+  spinePivot.add(chestPivot);
+
+  const chest = new THREE.Mesh(
+    createLoftedMeshGeometry(
+      [
+        { y: -0.02, rx: 0.176, rz: 0.138 },
+        { y: 0.14, rx: 0.214, rz: 0.156 },
+        { y: 0.28, rx: 0.198, rz: 0.14 },
+        { y: 0.37, rx: 0.116, rz: 0.106 },
+      ],
+      20
+    ),
+    leatherMat
+  );
+  chest.castShadow = true;
+  chest.receiveShadow = true;
+  chestPivot.add(chest);
+
+  // Smooth rounded baldric strap wrapping around chest
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.02, 10, 26), darkLeatherMat);
+  strap.scale.set(1.06, 1.18, 0.84);
+  strap.rotation.set(0.12, Math.PI * 0.5, 0.52);
+  strap.position.set(0, 0.13, 0.005);
+  chestPivot.add(strap);
 
   // Hood mantle / cowl collar over shoulders
   const mantle = new THREE.Mesh(
     createLoftedMeshGeometry(
       [
-        { y: 0.38, rx: 0.25, rz: 0.18 },
-        { y: 0.49, rx: 0.185, rz: 0.145 },
-        { y: 0.54, rx: 0.135, rz: 0.125 },
+        { y: 0.22, rx: 0.252, rz: 0.182 },
+        { y: 0.33, rx: 0.186, rz: 0.146 },
+        { y: 0.38, rx: 0.136, rz: 0.125 },
       ],
-      10
+      20
     ),
     cloakMat
   );
   mantle.castShadow = true;
-  torso.add(mantle);
+  chestPivot.add(mantle);
 
-  // Leather utility belt with brass buckle & side pouch
-  const belt = new THREE.Mesh(
-    createLoftedMeshGeometry(
-      [
-        { y: 0.04, rx: 0.17, rz: 0.132 },
-        { y: 0.1, rx: 0.178, rz: 0.138 },
-      ],
-      10
-    ),
-    darkLeatherMat
+  // Short curved scout cloak draped down back
+  const cloakGeo = buildDrapedCloakGeometry(
+    5,
+    4,
+    0.42,
+    0.56,
+    0.3,
+    -0.34,
+    -0.145,
+    (u, v) => -v * 0.06 - Math.sin(u * Math.PI) * (0.04 + v * 0.02)
   );
-  torso.add(belt);
-
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.052, 0.024), buckleMat);
-  buckle.position.set(0, 0.072, 0.138);
-  torso.add(buckle);
-
-  const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.065), darkLeatherMat);
-  satchel.position.set(-0.185, 0.05, 0.04);
-  satchel.rotation.z = 0.18;
-  torso.add(satchel);
-
-  // Short scout cloak draped down back
-  const cloakVerts = new Float32Array([
-    -0.21, 0.46, -0.13,
-     0.0,  0.47, -0.15,
-     0.21, 0.46, -0.13,
-    -0.26, 0.12, -0.16,
-     0.0,  0.08, -0.18,
-     0.26, 0.12, -0.16,
-    -0.27, -0.18, -0.18,
-     0.0,  -0.22, -0.2,
-     0.27, -0.18, -0.18,
-  ]);
-  const cloakGeo = new THREE.BufferGeometry();
-  cloakGeo.setAttribute('position', new THREE.BufferAttribute(cloakVerts, 3));
-  cloakGeo.setIndex([
-    0, 3, 4, 0, 4, 1,
-    1, 4, 5, 1, 5, 2,
-    3, 6, 7, 3, 7, 4,
-    4, 7, 8, 4, 8, 5,
-  ]);
-  cloakGeo.computeVertexNormals();
   const cloak = new THREE.Mesh(cloakGeo, cloakMat);
   cloak.castShadow = true;
-  torso.add(cloak);
+  chestPivot.add(cloak);
 
   // Quiver strapped diagonally on back
   const quiver = new THREE.Group();
-  quiver.position.set(0.06, 0.3, -0.16);
+  quiver.position.set(0.06, 0.14, -0.16);
   quiver.rotation.z = -0.5;
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.36, 6), darkLeatherMat);
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.36, 16), darkLeatherMat);
   tube.castShadow = true;
   quiver.add(tube);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.01, 5, 6), buckleMat);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.01, 10, 18), buckleMat);
   rim.rotation.x = Math.PI / 2;
   rim.position.y = 0.17;
   quiver.add(rim);
-  torso.add(quiver);
+  chestPivot.add(quiver);
 
-  return torso;
+  return { spinePivot, chestPivot };
 }
 
 function buildDagger(steelMat, leatherMat) {
   const g = new THREE.Group();
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.14, 6), leatherMat);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.14, 14), leatherMat);
   g.add(grip);
 
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.026), steelMat);
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), steelMat);
+  pommel.position.y = -0.075;
+  g.add(pommel);
+
+  const guard = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.092, 6, 12), steelMat);
+  guard.rotation.z = Math.PI / 2;
   guard.position.y = 0.075;
   g.add(guard);
 
@@ -257,7 +468,7 @@ function buildDagger(steelMat, leatherMat) {
 }
 
 /**
- * Low-poly fallen royal scout model in weathered leather armor with a pointed hood.
+ * Smooth fallen royal scout model in weathered leather armor with a pointed hood.
  * Supports 2 distinct pose variants:
  * - 0: Collapsed on side (curled low on the mud, hood drawn over face)
  * - 1: Slumped seated (head bowed heavily under the hood, limp hands, dropped dagger)
@@ -269,62 +480,54 @@ export function createDeadScoutModel(textures, poseVariant = 0) {
   const leatherMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.woodIron, 1.4, 1.4),
     color: new THREE.Color('#6b4d34'),
-    roughness: 0.88,
+    roughness: 0.86,
     metalness: 0.08,
-    flatShading: true,
   });
 
   const darkLeatherMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.woodIron, 1.2, 1.2),
     color: new THREE.Color('#3b2a1e'),
-    roughness: 0.92,
+    roughness: 0.9,
     metalness: 0.06,
-    flatShading: true,
   });
 
   const hoodCloakMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.treeBark, 1.1, 1.1),
     color: new THREE.Color('#3b4a3b'),
-    roughness: 0.94,
+    roughness: 0.92,
     metalness: 0.03,
-    flatShading: true,
     side: THREE.DoubleSide,
   });
 
   const hoodTrimMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#222620'),
-    roughness: 0.95,
+    roughness: 0.94,
     metalness: 0.02,
-    flatShading: true,
   });
 
   const buckleMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#9c7b45'),
-    roughness: 0.52,
-    metalness: 0.62,
-    flatShading: true,
+    roughness: 0.48,
+    metalness: 0.64,
   });
 
   const steelMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.rustedBlade, 1.1, 1.1),
     color: new THREE.Color('#8e8982'),
-    roughness: 0.56,
-    metalness: 0.54,
-    flatShading: true,
+    roughness: 0.52,
+    metalness: 0.56,
   });
 
   const skinMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#8e7564'),
-    roughness: 0.9,
+    roughness: 0.88,
     metalness: 0.02,
-    flatShading: true,
   });
 
   const bloodMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#4f1111'),
-    roughness: 0.48,
+    roughness: 0.44,
     metalness: 0.08,
-    flatShading: true,
     transparent: true,
     opacity: 0.86,
   });
@@ -336,91 +539,117 @@ export function createDeadScoutModel(textures, poseVariant = 0) {
     depthWrite: false,
   });
 
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), shadowMat);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.44, 24), shadowMat);
   shadow.rotation.x = -Math.PI / 2;
   shadow.scale.set(variant === 0 ? 0.92 : 0.82, variant === 0 ? 0.98 : 0.9, 1.0);
   shadow.position.set(0, 0.012, 0.06);
   root.add(shadow);
 
-  const bloodPool = new THREE.Mesh(new THREE.CircleGeometry(0.32, 11), bloodMat);
+  const bloodPool = new THREE.Mesh(new THREE.CircleGeometry(0.32, 22), bloodMat);
   bloodPool.rotation.x = -Math.PI / 2;
   bloodPool.scale.set(1.2, 0.88, 1.0);
   bloodPool.position.set(variant === 0 ? -0.14 : 0.16, 0.018, variant === 0 ? 0.08 : 0.12);
   root.add(bloodPool);
 
-  const handGeo = new THREE.DodecahedronGeometry(0.044, 0);
-  const bootGeo = new THREE.BoxGeometry(0.086, 0.12, 0.175);
+  // Clean character rig hierarchy: pelvisGroup -> spinePivot -> chestPivot -> neckPivot -> head
+  const pelvisGroup = new THREE.Group();
+  root.add(pelvisGroup);
 
-  const bodyRig = new THREE.Group();
-  root.add(bodyRig);
+  const pelvisMesh = new THREE.Mesh(
+    createLoftedMeshGeometry(
+      [
+        { y: -0.02, rx: 0.168, rz: 0.142 },
+        { y: 0.08, rx: 0.184, rz: 0.15 },
+        { y: 0.14, rx: 0.162, rz: 0.132 },
+      ],
+      20
+    ),
+    darkLeatherMat
+  );
+  pelvisMesh.castShadow = true;
+  pelvisGroup.add(pelvisMesh);
 
-  const torso = buildScoutTorso(leatherMat, darkLeatherMat, hoodCloakMat, buckleMat);
-  bodyRig.add(torso);
+  const { spinePivot, chestPivot } = buildScoutTorsoHierarchy(leatherMat, darkLeatherMat, hoodCloakMat, buckleMat);
+  spinePivot.position.set(0, 0.1, 0);
+  pelvisGroup.add(spinePivot);
+
+  const neckPivot = new THREE.Group();
+  neckPivot.position.set(0, 0.36, 0.01);
+  chestPivot.add(neckPivot);
+
+  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.075, 14), skinMat);
+  neckMesh.position.y = 0.025;
+  neckPivot.add(neckMesh);
 
   const head = buildHoodedHead(skinMat, hoodCloakMat, hoodTrimMat);
-  head.position.set(0, 0.59, 0.015);
-  torso.add(head);
+  head.position.set(0, 0.07, 0.01);
+  neckPivot.add(head);
 
   if (variant === 0) {
     // --- Pose 0: Collapsed curled on side ---
-    bodyRig.position.set(-0.04, 0.15, 0.16);
-    bodyRig.rotation.set(-Math.PI / 2 + 0.12, 0.92, -0.22);
-    head.rotation.set(0.28, -0.35, -0.24);
+    pelvisGroup.position.set(-0.04, 0.15, 0.16);
+    pelvisGroup.rotation.set(-Math.PI / 2 + 0.12, 0.92, -0.22);
+    spinePivot.rotation.set(0.12, 0.0, 0.06);
+    chestPivot.rotation.set(0.16, 0.08, 0.08);
+    neckPivot.rotation.set(0.16, -0.18, -0.1);
+    head.rotation.set(0.18, -0.2, -0.14);
 
     // Lower arm bent underneath chest
-    const leftArm = buildArticulatedLimb({
+    const leftArm = buildArticulatedArm({
       upperLen: 0.23,
       foreLen: 0.22,
       upperRot: [0.35, 0.0, -0.58],
       elbowRot: [-0.85, 0.0, 0.42],
       upperMat: leatherMat,
       lowerMat: darkLeatherMat,
-      endGeo: handGeo,
-      endMat: skinMat,
+      skinMat,
     });
-    leftArm.position.set(-0.2, 0.42, 0.02);
-    torso.add(leftArm);
+    leftArm.shoulderGroup.position.set(-0.2, 0.26, 0.02);
+    chestPivot.add(leftArm.shoulderGroup);
 
     // Upper arm reaching slightly toward the ground in front
-    const rightArm = buildArticulatedLimb({
+    const rightArm = buildArticulatedArm({
       upperLen: 0.23,
       foreLen: 0.22,
       upperRot: [-0.25, 0.0, 0.72],
       elbowRot: [0.65, 0.0, -0.45],
       upperMat: leatherMat,
       lowerMat: darkLeatherMat,
-      endGeo: handGeo,
-      endMat: skinMat,
+      skinMat,
     });
-    rightArm.position.set(0.2, 0.42, 0.02);
-    torso.add(rightArm);
+    rightArm.shoulderGroup.position.set(0.2, 0.26, 0.02);
+    chestPivot.add(rightArm.shoulderGroup);
 
     // Knees drawn slightly forward in a fetal/collapsed slump
-    const leftLeg = buildArticulatedLimb({
-      upperLen: 0.28,
-      foreLen: 0.27,
-      upperRot: [0.42, 0.0, -0.18],
-      elbowRot: [-0.92, 0.0, 0.12],
-      upperMat: darkLeatherMat,
-      lowerMat: leatherMat,
-      endGeo: bootGeo,
-      endMat: darkLeatherMat,
+    const leftLeg = buildArticulatedLeg({
+      thighLen: 0.28,
+      shinLen: 0.27,
+      hipRot: [0.42, 0.0, -0.18],
+      kneeRot: [-0.92, 0.0, 0.12],
+      ankleRot: [0.22, 0.0, 0.0],
+      thighMat: darkLeatherMat,
+      shinMat: leatherMat,
+      kneeMat: darkLeatherMat,
+      bootDarkMat: darkLeatherMat,
+      bootMidMat: leatherMat,
     });
-    leftLeg.position.set(-0.105, 0.0, 0.0);
-    torso.add(leftLeg);
+    leftLeg.hipGroup.position.set(-0.105, 0.02, 0.0);
+    pelvisGroup.add(leftLeg.hipGroup);
 
-    const rightLeg = buildArticulatedLimb({
-      upperLen: 0.28,
-      foreLen: 0.27,
-      upperRot: [0.22, 0.0, 0.14],
-      elbowRot: [-0.55, 0.0, 0.06],
-      upperMat: darkLeatherMat,
-      lowerMat: leatherMat,
-      endGeo: bootGeo,
-      endMat: darkLeatherMat,
+    const rightLeg = buildArticulatedLeg({
+      thighLen: 0.28,
+      shinLen: 0.27,
+      hipRot: [0.22, 0.0, 0.14],
+      kneeRot: [-0.55, 0.0, 0.06],
+      ankleRot: [0.16, 0.0, 0.0],
+      thighMat: darkLeatherMat,
+      shinMat: leatherMat,
+      kneeMat: darkLeatherMat,
+      bootDarkMat: darkLeatherMat,
+      bootMidMat: leatherMat,
     });
-    rightLeg.position.set(0.105, 0.0, 0.0);
-    torso.add(rightLeg);
+    rightLeg.hipGroup.position.set(0.105, 0.02, 0.0);
+    pelvisGroup.add(rightLeg.hipGroup);
 
     // Dropped dagger near front hand
     const dagger = buildDagger(steelMat, darkLeatherMat);
@@ -429,99 +658,67 @@ export function createDeadScoutModel(textures, poseVariant = 0) {
     root.add(dagger);
   } else {
     // --- Pose 1: Seated slump, head bowed heavily under hood ---
-    const pelvis = new THREE.Mesh(
-      createLoftedMeshGeometry(
-        [
-          { y: 0.0, rx: 0.17, rz: 0.145 },
-          { y: 0.12, rx: 0.185, rz: 0.15 },
-        ],
-        10
-      ),
-      darkLeatherMat
-    );
-    pelvis.position.set(0, 0.015, -0.06);
-    pelvis.castShadow = true;
-    root.add(pelvis);
-
-    bodyRig.position.set(0, 0.12, -0.06);
-    bodyRig.rotation.set(0.56, 0.08, -0.08);
-    head.rotation.set(0.58, -0.14, 0.18);
+    pelvisGroup.position.set(0, 0.03, -0.06);
+    spinePivot.rotation.set(0.28, 0.04, -0.04);
+    chestPivot.rotation.set(0.32, 0.04, -0.04);
+    neckPivot.rotation.set(0.34, -0.08, 0.1);
+    head.rotation.set(0.26, -0.06, 0.08);
 
     // Arms hanging limp beside slumped knees
-    const leftArm = buildArticulatedLimb({
+    const leftArm = buildArticulatedArm({
       upperLen: 0.22,
       foreLen: 0.21,
       upperRot: [-0.42, 0.0, -0.34],
       elbowRot: [-0.36, 0.0, 0.22],
       upperMat: leatherMat,
       lowerMat: darkLeatherMat,
-      endGeo: handGeo,
-      endMat: skinMat,
+      skinMat,
     });
-    leftArm.position.set(-0.2, 0.42, 0.02);
-    torso.add(leftArm);
+    leftArm.shoulderGroup.position.set(-0.2, 0.26, 0.02);
+    chestPivot.add(leftArm.shoulderGroup);
 
-    const rightArm = buildArticulatedLimb({
+    const rightArm = buildArticulatedArm({
       upperLen: 0.22,
       foreLen: 0.21,
       upperRot: [-0.48, 0.0, 0.42],
       elbowRot: [-0.48, 0.0, -0.3],
       upperMat: leatherMat,
       lowerMat: darkLeatherMat,
-      endGeo: handGeo,
-      endMat: skinMat,
+      skinMat,
     });
-    rightArm.position.set(0.2, 0.42, 0.02);
-    torso.add(rightArm);
+    rightArm.shoulderGroup.position.set(0.2, 0.26, 0.02);
+    chestPivot.add(rightArm.shoulderGroup);
 
-    // Seated legs resting unevenly forward
-    const thighGeo = createLoftedMeshGeometry(
-      [
-        { y: -0.17, rx: 0.062, rz: 0.064 },
-        { y: 0.17, rx: 0.082, rz: 0.084 },
-      ],
-      9
-    );
-    const shinGeo = createLoftedMeshGeometry(
-      [
-        { y: -0.17, rx: 0.048, rz: 0.05 },
-        { y: 0.17, rx: 0.062, rz: 0.064 },
-      ],
-      9
-    );
+    // Connected seated legs attached directly to pelvis with knee pivots & zero gaps
+    const leftLeg = buildArticulatedLeg({
+      thighLen: 0.29,
+      shinLen: 0.28,
+      hipRot: [-1.18, 0.22, -0.14],
+      kneeRot: [1.34, 0.0, 0.0],
+      ankleRot: [-0.18, 0.0, 0.06],
+      thighMat: darkLeatherMat,
+      shinMat: leatherMat,
+      kneeMat: darkLeatherMat,
+      bootDarkMat: darkLeatherMat,
+      bootMidMat: leatherMat,
+    });
+    leftLeg.hipGroup.position.set(-0.115, 0.075, 0.06);
+    pelvisGroup.add(leftLeg.hipGroup);
 
-    const lThigh = new THREE.Mesh(thighGeo, darkLeatherMat);
-    lThigh.position.set(-0.14, 0.14, 0.12);
-    lThigh.rotation.set(Math.PI * 0.36, 0.0, 0.18);
-    lThigh.castShadow = true;
-    root.add(lThigh);
-
-    const lShin = new THREE.Mesh(shinGeo, leatherMat);
-    lShin.position.set(-0.19, 0.1, 0.32);
-    lShin.rotation.set(-0.16, 0.0, 0.1);
-    lShin.castShadow = true;
-    root.add(lShin);
-
-    const lBoot = new THREE.Mesh(bootGeo, darkLeatherMat);
-    lBoot.position.set(-0.2, 0.06, 0.39);
-    root.add(lBoot);
-
-    const rThigh = new THREE.Mesh(thighGeo, darkLeatherMat);
-    rThigh.position.set(0.14, 0.095, 0.14);
-    rThigh.rotation.set(Math.PI * 0.46, 0.0, -0.16);
-    rThigh.castShadow = true;
-    root.add(rThigh);
-
-    const rShin = new THREE.Mesh(shinGeo, leatherMat);
-    rShin.position.set(0.19, 0.075, 0.44);
-    rShin.rotation.set(Math.PI * 0.44, 0.0, -0.12);
-    rShin.castShadow = true;
-    root.add(rShin);
-
-    const rBoot = new THREE.Mesh(bootGeo, darkLeatherMat);
-    rBoot.position.set(0.24, 0.06, 0.6);
-    rBoot.rotation.y = -0.22;
-    root.add(rBoot);
+    const rightLeg = buildArticulatedLeg({
+      thighLen: 0.3,
+      shinLen: 0.29,
+      hipRot: [-1.46, -0.2, 0.1],
+      kneeRot: [0.3, 0.0, 0.0],
+      ankleRot: [-0.38, -0.08, -0.04],
+      thighMat: darkLeatherMat,
+      shinMat: leatherMat,
+      kneeMat: darkLeatherMat,
+      bootDarkMat: darkLeatherMat,
+      bootMidMat: leatherMat,
+    });
+    rightLeg.hipGroup.position.set(0.115, 0.065, 0.06);
+    pelvisGroup.add(rightLeg.hipGroup);
 
     // Dropped dagger beside right knee
     const dagger = buildDagger(steelMat, darkLeatherMat);

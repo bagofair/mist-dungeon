@@ -52,15 +52,17 @@ export async function preloadUiImages(onAssetLoaded) {
   );
 }
 
-function configureTexture(tex, repeatX = 1, repeatY = 1, maxAniso = 4) {
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+function configureTexture(tex, repeatX = 1, repeatY = 1, maxAniso = 4, options = {}) {
+  const { clamp = false, crisp = false } = options;
+  tex.wrapS = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAniso);
+  tex.anisotropy = crisp ? 1 : Math.min(4, maxAniso);
   // Slightly gritty retro sampling while avoiding harsh shimmering on top-down stone
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.minFilter = crisp ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  if (crisp) tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
 }

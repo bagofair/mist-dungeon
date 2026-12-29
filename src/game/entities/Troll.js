@@ -3,9 +3,16 @@ import { Entity, lerpAngle } from './Entity.js';
 import { createTrollModel } from '../models/trollModel.js';
 import { hasLineOfSight } from '../systems/Collision.js';
 
-const DEFAULT_LEFT_ELBOW = { x: -0.22, y: 0, z: -0.52 };
-const DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
+const DEFAULT_LEFT_ELBOW = { x: -0.26, y: 0, z: -0.52 };
+const DEFAULT_RIGHT_ELBOW = { x: -0.38, y: 0, z: 0.52 };
 const DEFAULT_CLUB_ROT = { x: Math.PI * 0.42, y: 0, z: 0.14 };
+const PELVIS_BASE_Y = 0.60;
+const SPINE_BASE_Y = 0.16;
+const CHEST_BASE_Y = 0.28;
+const DEFAULT_LEFT_KNEE = 0.18;
+const DEFAULT_RIGHT_KNEE = 0.18;
+const DEFAULT_LEFT_HIP = -0.09;
+const DEFAULT_RIGHT_HIP = -0.09;
 
 export const TrollState = {
   IDLE: 'idle',
@@ -94,11 +101,18 @@ export class Troll extends Entity {
 
     this.model.body.position.set(0, 0.02, 0);
     this.model.body.rotation.set(0, 0, 0);
-    this.model.upperBody.position.set(0, 0.66, 0);
-    this.model.upperBody.rotation.set(0, 0, 0);
+    this.model.pelvisPivot.position.set(0, PELVIS_BASE_Y, 0);
+    this.model.pelvisPivot.rotation.set(0, 0, 0);
+    this.model.spinePivot.position.set(0, SPINE_BASE_Y, 0);
+    this.model.spinePivot.rotation.set(0.05, 0, 0);
+    this.model.chestPivot.position.set(0, CHEST_BASE_Y, 0);
+    this.model.chestPivot.rotation.set(0.04, 0, 0);
+    this.model.neckPivot.rotation.set(0, 0, 0);
     this.model.head.rotation.set(0, 0, 0);
-    this.model.leftLegPivot.rotation.set(0, 0, 0);
-    this.model.rightLegPivot.rotation.set(0, 0, 0);
+    this.model.leftLegPivot.rotation.set(DEFAULT_LEFT_HIP, 0, 0);
+    this.model.rightLegPivot.rotation.set(DEFAULT_RIGHT_HIP, 0, 0);
+    this.model.leftKneePivot.rotation.set(DEFAULT_LEFT_KNEE, 0, 0);
+    this.model.rightKneePivot.rotation.set(DEFAULT_RIGHT_KNEE, 0, 0);
     this.model.leftArmPivot.rotation.set(-0.26, 0, 0.16);
     this.model.weaponPivot.rotation.set(-0.34, 0, -0.14);
     this.model.leftElbowPivot.rotation.set(
@@ -347,18 +361,31 @@ export class Troll extends Entity {
           this.facing = lerpAngle(this.facing, angleToPlayer, 6.5 * dt);
         }
 
+        // Deep coiled crouch: drop pelvis, bend hips forward & knees backward, hunch spine/chest
         this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(0.34 * ease, 0, 0);
-        this.model.head.rotation.set(-0.2 * ease, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.16 * ease;
-        this.model.rightLegPivot.rotation.x = -0.16 * ease;
-        // Flare both arms outward-forward while coiling so neither claws nor club dip into the ground
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.11 * ease;
+        this.model.pelvisPivot.rotation.set(0.14 * ease, 0, 0);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(0.05 + 0.22 * ease, 0, 0);
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(0.04 + 0.14 * ease, 0, 0);
+        this.model.neckPivot.rotation.set(-0.18 * ease, 0, 0);
+        this.model.head.rotation.set(-0.16 * ease, 0, 0);
+        this.model.leftLegPivot.rotation.x = DEFAULT_LEFT_HIP - 0.48 * ease;
+        this.model.rightLegPivot.rotation.x = DEFAULT_RIGHT_HIP - 0.48 * ease;
+        this.model.leftKneePivot.rotation.x = DEFAULT_LEFT_KNEE + 0.72 * ease;
+        this.model.rightKneePivot.rotation.x = DEFAULT_RIGHT_KNEE + 0.72 * ease;
+        // Flare both arms outward-forward with bent elbows while coiling
         this.model.leftArmPivot.rotation.set(-0.26 - 0.34 * ease, 0, 0.16 + 0.52 * ease);
         this.model.weaponPivot.rotation.set(-0.34 - 0.38 * ease, 0, -0.14 - 0.52 * ease);
+        this.model.leftElbowPivot.rotation.set(
+          DEFAULT_LEFT_ELBOW.x - 0.35 * ease,
+          0,
+          DEFAULT_LEFT_ELBOW.z
+        );
         this.model.rightElbowPivot.rotation.set(
-          DEFAULT_RIGHT_ELBOW.x,
+          DEFAULT_RIGHT_ELBOW.x - 0.32 * ease,
           0,
           DEFAULT_RIGHT_ELBOW.z
         );
@@ -401,20 +428,32 @@ export class Troll extends Entity {
         this.model.eyeMat.color.setHex(0xffffff);
 
         if (progress < 0.45) {
-          // Rising: tuck legs slightly and fling arms out/back for heavy belly-up leap
+          // Rising: explode out of crouch, arch spine back, tuck knees slightly
           const u = progress / 0.45;
           const lift = 1 - Math.pow(1 - u, 2);
           this.model.body.position.z = 0.18 * lift;
           this.model.body.rotation.x = -0.35 * lift;
-          this.model.upperBody.position.y = 0.66;
-          this.model.upperBody.rotation.set(0.34 * (1 - lift) - 0.16 * lift, 0, 0);
-          this.model.head.rotation.set(-0.2 * (1 - lift) - 0.1 * lift, 0, 0);
-          this.model.leftLegPivot.rotation.x = -0.16 + 0.52 * lift;
-          this.model.rightLegPivot.rotation.x = -0.16 + 0.44 * lift;
+          this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.11 * (1 - lift);
+          this.model.pelvisPivot.rotation.set(0.14 * (1 - lift), 0, 0);
+          this.model.spinePivot.position.y = SPINE_BASE_Y;
+          this.model.spinePivot.rotation.set(0.27 * (1 - lift) - 0.10 * lift, 0, 0);
+          this.model.chestPivot.position.y = CHEST_BASE_Y;
+          this.model.chestPivot.rotation.set(0.18 * (1 - lift) - 0.08 * lift, 0, 0);
+          this.model.neckPivot.rotation.set(-0.18 * (1 - lift), 0, 0);
+          this.model.head.rotation.set(-0.16 * (1 - lift) - 0.1 * lift, 0, 0);
+          this.model.leftLegPivot.rotation.x = -0.57 * (1 - lift) + 0.12 * lift;
+          this.model.rightLegPivot.rotation.x = -0.57 * (1 - lift) + 0.06 * lift;
+          this.model.leftKneePivot.rotation.x = 0.90 * (1 - lift) + 0.48 * lift;
+          this.model.rightKneePivot.rotation.x = 0.90 * (1 - lift) + 0.42 * lift;
           this.model.leftArmPivot.rotation.set(-0.6 * (1 - lift), 0, 0.68 + 0.68 * lift);
           this.model.weaponPivot.rotation.set(-0.72 * (1 - lift), 0, -0.66 - 0.68 * lift);
+          this.model.leftElbowPivot.rotation.set(
+            (DEFAULT_LEFT_ELBOW.x - 0.35) * (1 - lift) - 0.15 * lift,
+            0,
+            DEFAULT_LEFT_ELBOW.z * (1 - lift) - 0.15 * lift
+          );
           this.model.rightElbowPivot.rotation.set(
-            DEFAULT_RIGHT_ELBOW.x * (1 - lift),
+            (DEFAULT_RIGHT_ELBOW.x - 0.32) * (1 - lift) - 0.12 * lift,
             0,
             DEFAULT_RIGHT_ELBOW.z * (1 - lift) + 0.15 * lift
           );
@@ -430,14 +469,22 @@ export class Troll extends Entity {
           const flip = u * u * (3 - 2 * u);
           this.model.body.position.z = 0.18 + 0.67 * flip; // reaches +0.85 (stomach centered)
           this.model.body.rotation.x = -0.35 - 1.17 * flip; // reaches -1.52 (flat on back)
-          this.model.upperBody.position.y = 0.66;
-          this.model.upperBody.rotation.set(-0.16 * (1 - flip), 0, 0);
+          this.model.pelvisPivot.position.y = PELVIS_BASE_Y;
+          this.model.pelvisPivot.rotation.set(0, 0, 0);
+          this.model.spinePivot.position.y = SPINE_BASE_Y;
+          this.model.spinePivot.rotation.set(-0.10 * (1 - flip), 0, 0);
+          this.model.chestPivot.position.y = CHEST_BASE_Y;
+          this.model.chestPivot.rotation.set(-0.08 * (1 - flip), 0, 0);
+          this.model.neckPivot.rotation.set(0, 0, 0);
           this.model.head.rotation.set(-0.1 * (1 - flip), 0, 0);
-          this.model.leftLegPivot.rotation.x = 0.36 * (1 - flip);
-          this.model.rightLegPivot.rotation.x = 0.28 * (1 - flip);
+          this.model.leftLegPivot.rotation.x = 0.12 * (1 - flip) - 0.12 * flip;
+          this.model.rightLegPivot.rotation.x = 0.06 * (1 - flip) - 0.10 * flip;
+          this.model.leftKneePivot.rotation.x = 0.48 * (1 - flip) + 0.24 * flip;
+          this.model.rightKneePivot.rotation.x = 0.42 * (1 - flip) + 0.22 * flip;
           this.model.leftArmPivot.rotation.set(0, 0, 1.36 + 0.08 * flip);
           this.model.weaponPivot.rotation.set(0, 0, -1.36 - 0.08 * flip);
-          this.model.rightElbowPivot.rotation.set(0, 0, 0.15);
+          this.model.leftElbowPivot.rotation.set(-0.15, 0, -0.15);
+          this.model.rightElbowPivot.rotation.set(-0.12, 0, 0.15);
           this.model.club.rotation.set(DEFAULT_CLUB_ROT.x, 0, 0);
           this.model.shadowDisc.position.z = 0;
         }
@@ -477,16 +524,23 @@ export class Troll extends Entity {
 
         this.model.body.position.set(0, 0.46 + Math.max(0, settleBounce), 0.85);
         this.model.body.rotation.x = -1.52;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(0, 0, dizzy * 0.03);
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y;
+        this.model.pelvisPivot.rotation.set(0, 0, dizzy * 0.02);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(0, 0, dizzy * 0.03);
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(0.04 * Math.sin(this.animTime * 3.0), 0, dizzy * 0.02);
+        this.model.neckPivot.rotation.set(0.04, dizzy * 0.10, 0);
         this.model.head.rotation.set(0.08 * Math.sin(this.animTime * 3.1), dizzy * 0.24, 0);
-        this.model.leftLegPivot.rotation.x = 0.06 * Math.sin(this.animTime * 2.8);
-        this.model.rightLegPivot.rotation.x = -0.06 * Math.sin(this.animTime * 2.8);
-        // Both hands splayed flat out to the sides
+        this.model.leftLegPivot.rotation.x = -0.12 + 0.06 * Math.sin(this.animTime * 2.8);
+        this.model.rightLegPivot.rotation.x = -0.10 - 0.06 * Math.sin(this.animTime * 2.8);
+        this.model.leftKneePivot.rotation.x = 0.24 + 0.08 * Math.abs(Math.sin(this.animTime * 2.8));
+        this.model.rightKneePivot.rotation.x = 0.22 + 0.08 * Math.abs(Math.cos(this.animTime * 2.8));
+        // Both hands splayed flat out to the sides with slightly bent elbows
         this.model.leftArmPivot.rotation.set(0, 0, 1.44);
         this.model.weaponPivot.rotation.set(0, 0, -1.44);
-        this.model.leftElbowPivot.rotation.set(0, 0, -0.15);
-        this.model.rightElbowPivot.rotation.set(0, 0, 0.15);
+        this.model.leftElbowPivot.rotation.set(-0.18, 0, -0.15);
+        this.model.rightElbowPivot.rotation.set(-0.16, 0, 0.15);
         this.model.club.rotation.set(DEFAULT_CLUB_ROT.x, 0, 0);
         this.model.shadowDisc.position.z = 0;
         this.model.shadowDisc.scale.setScalar(1.15 + Math.max(0, settleBounce) * 0.4);
@@ -506,11 +560,18 @@ export class Troll extends Entity {
 
         this.model.body.position.set(0, 0.46 * (1 - rise) + 0.02 * rise, 0.85 * (1 - rise));
         this.model.body.rotation.x = -1.52 * (1 - rise);
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(0.06 * rise, 0, 0);
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y;
+        this.model.pelvisPivot.rotation.set(0, 0, 0);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(0.05 * rise, 0, 0);
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(0.04 * rise, 0, 0);
+        this.model.neckPivot.rotation.set(0, 0, 0);
         this.model.head.rotation.set(0, 0, 0);
-        this.model.leftLegPivot.rotation.x = 0;
-        this.model.rightLegPivot.rotation.x = 0;
+        this.model.leftLegPivot.rotation.x = -0.12 * (1 - rise) + DEFAULT_LEFT_HIP * rise;
+        this.model.rightLegPivot.rotation.x = -0.10 * (1 - rise) + DEFAULT_RIGHT_HIP * rise;
+        this.model.leftKneePivot.rotation.x = 0.24 * (1 - rise) + DEFAULT_LEFT_KNEE * rise;
+        this.model.rightKneePivot.rotation.x = 0.22 * (1 - rise) + DEFAULT_RIGHT_KNEE * rise;
         this.model.leftArmPivot.rotation.set(
           -0.26 * rise,
           0,
@@ -522,12 +583,12 @@ export class Troll extends Entity {
           -1.44 * (1 - rise) - 0.14 * rise
         );
         this.model.leftElbowPivot.rotation.set(
-          DEFAULT_LEFT_ELBOW.x * rise,
+          -0.18 * (1 - rise) + DEFAULT_LEFT_ELBOW.x * rise,
           0,
           -0.15 * (1 - rise) + DEFAULT_LEFT_ELBOW.z * rise
         );
         this.model.rightElbowPivot.rotation.set(
-          DEFAULT_RIGHT_ELBOW.x * rise,
+          -0.16 * (1 - rise) + DEFAULT_RIGHT_ELBOW.x * rise,
           0,
           0.15 * (1 - rise) + DEFAULT_RIGHT_ELBOW.z * rise
         );
@@ -559,23 +620,39 @@ export class Troll extends Entity {
           this.facing = lerpAngle(this.facing, angleToPlayer, 6.0 * dt);
         }
 
-        // Rear upper body back while ONLY the weapon arm raises high overhead
+        // Rear pelvis, spine & chest back while weapon arm hoists high overhead with bent elbow
         this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(
-          -0.32 * ease,
-          -0.18 * ease,
-          0.06 * ease + tremble * 0.5
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.03 * ease;
+        this.model.pelvisPivot.rotation.set(-0.08 * ease, -0.06 * ease, 0.02 * ease);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(
+          0.05 - 0.22 * ease,
+          -0.12 * ease,
+          0.04 * ease + tremble * 0.35
         );
-        this.model.head.rotation.set(-0.22 * ease, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.1 * ease;
-        this.model.rightLegPivot.rotation.x = 0.06 * ease;
-        // Off-hand stays down at the side for balance
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(
+          0.04 - 0.18 * ease,
+          -0.12 * ease,
+          0.04 * ease + tremble * 0.35
+        );
+        this.model.neckPivot.rotation.set(-0.12 * ease, 0.10 * ease, 0);
+        this.model.head.rotation.set(-0.12 * ease, 0.08 * ease, 0);
+        this.model.leftLegPivot.rotation.x = DEFAULT_LEFT_HIP - 0.14 * ease;
+        this.model.rightLegPivot.rotation.x = DEFAULT_RIGHT_HIP + 0.06 * ease;
+        this.model.leftKneePivot.rotation.x = DEFAULT_LEFT_KNEE + 0.26 * ease;
+        this.model.rightKneePivot.rotation.x = DEFAULT_RIGHT_KNEE + 0.10 * ease;
+        // Off-hand stays down at the side for balance with bent elbow
         this.model.leftArmPivot.rotation.set(-0.26 + 0.44 * ease, 0, 0.16 + 0.12 * ease);
+        this.model.leftElbowPivot.rotation.set(
+          DEFAULT_LEFT_ELBOW.x - 0.22 * ease,
+          0,
+          DEFAULT_LEFT_ELBOW.z
+        );
         this.model.weaponPivot.rotation.set(-0.34 - 2.31 * ease + tremble, 0, -0.14 + 0.06 * ease);
         this.model.rightElbowPivot.rotation.set(
-          DEFAULT_RIGHT_ELBOW.x + 0.11 * ease,
+          DEFAULT_RIGHT_ELBOW.x - 0.20 * ease,
           0,
           0.52 - 0.04 * ease
         );
@@ -600,21 +677,37 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamHit1Duration);
         const slamEase = 1 - Math.pow(1 - progress, 3);
 
-        // Drive upper body & club down onto the ground cleanly (zero clipping)
+        // Violently drive pelvis, spine, chest & club forward/down into the ground
         this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(
-          -0.32 + 0.64 * slamEase,
-          -0.18 + 0.4 * slamEase,
-          0.06 - 0.12 * slamEase
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.03 - 0.05 * slamEase;
+        this.model.pelvisPivot.rotation.set(-0.08 + 0.18 * slamEase, -0.06 + 0.16 * slamEase, 0.02 - 0.05 * slamEase);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(
+          -0.17 + 0.42 * slamEase,
+          -0.12 + 0.26 * slamEase,
+          0.04 - 0.08 * slamEase
         );
-        this.model.head.rotation.set(-0.22 + 0.42 * slamEase, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.1 + 0.14 * slamEase;
-        this.model.rightLegPivot.rotation.x = 0.06 - 0.18 * slamEase;
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(
+          -0.14 + 0.34 * slamEase,
+          -0.12 + 0.28 * slamEase,
+          0.04 - 0.08 * slamEase
+        );
+        this.model.neckPivot.rotation.set(-0.12 + 0.26 * slamEase, 0.10 - 0.18 * slamEase, 0);
+        this.model.head.rotation.set(-0.12 + 0.24 * slamEase, 0.08 - 0.14 * slamEase, 0);
+        this.model.leftLegPivot.rotation.x = -0.23 + 0.10 * slamEase;
+        this.model.rightLegPivot.rotation.x = -0.03 - 0.24 * slamEase;
+        this.model.leftKneePivot.rotation.x = 0.44 - 0.10 * slamEase;
+        this.model.rightKneePivot.rotation.x = 0.28 + 0.26 * slamEase;
         this.model.leftArmPivot.rotation.set(0.18 + 0.16 * slamEase, 0, 0.28 + 0.04 * slamEase);
+        this.model.leftElbowPivot.rotation.set(
+          DEFAULT_LEFT_ELBOW.x - 0.22 + 0.14 * slamEase,
+          0,
+          DEFAULT_LEFT_ELBOW.z
+        );
         this.model.weaponPivot.rotation.set(-2.65 + 1.55 * slamEase, 0, -0.08);
-        this.model.rightElbowPivot.rotation.set(-0.25 + 0.07 * slamEase, 0, 0.48);
+        this.model.rightElbowPivot.rotation.set(-0.58 + 0.36 * slamEase, 0, 0.48);
         this.model.club.rotation.set(2.85 - 0.03 * slamEase, 0, DEFAULT_CLUB_ROT.z);
         this.model.eyeMat.color.setHex(0xffffff);
 
@@ -648,25 +741,41 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamMidRaiseDuration);
         const raiseEase = 1 - Math.pow(1 - progress, 2);
 
-        // Slight tracking between slams while hoisting ONLY the weapon arm + upper body back up
+        // Slight tracking between slams while hoisting weapon arm, spine & chest back up
         if (progress < 0.72) {
           this.facing = lerpAngle(this.facing, angleToPlayer, 3.2 * dt);
         }
 
         this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(
-          0.32 - 0.68 * raiseEase,
-          0.22 - 0.42 * raiseEase,
-          -0.06 + 0.14 * raiseEase
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.08 + 0.05 * raiseEase;
+        this.model.pelvisPivot.rotation.set(0.10 - 0.18 * raiseEase, 0.10 - 0.16 * raiseEase, -0.03 + 0.05 * raiseEase);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(
+          0.25 - 0.44 * raiseEase,
+          0.14 - 0.28 * raiseEase,
+          -0.04 + 0.09 * raiseEase
         );
-        this.model.head.rotation.set(0.2 - 0.46 * raiseEase, 0, 0);
-        this.model.leftLegPivot.rotation.x = 0.04 - 0.14 * raiseEase;
-        this.model.rightLegPivot.rotation.x = -0.12 + 0.18 * raiseEase;
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(
+          0.20 - 0.36 * raiseEase,
+          0.16 - 0.30 * raiseEase,
+          -0.04 + 0.09 * raiseEase
+        );
+        this.model.neckPivot.rotation.set(0.14 - 0.28 * raiseEase, -0.08 + 0.18 * raiseEase, 0);
+        this.model.head.rotation.set(0.12 - 0.26 * raiseEase, -0.06 + 0.14 * raiseEase, 0);
+        this.model.leftLegPivot.rotation.x = -0.13 - 0.10 * raiseEase;
+        this.model.rightLegPivot.rotation.x = -0.27 + 0.24 * raiseEase;
+        this.model.leftKneePivot.rotation.x = 0.34 + 0.12 * raiseEase;
+        this.model.rightKneePivot.rotation.x = 0.54 - 0.26 * raiseEase;
         this.model.leftArmPivot.rotation.set(0.34 - 0.16 * raiseEase, 0, 0.32 - 0.04 * raiseEase);
+        this.model.leftElbowPivot.rotation.set(
+          DEFAULT_LEFT_ELBOW.x - 0.08 - 0.14 * raiseEase,
+          0,
+          DEFAULT_LEFT_ELBOW.z
+        );
         this.model.weaponPivot.rotation.set(-1.1 - 1.6 * raiseEase, 0, -0.08);
-        this.model.rightElbowPivot.rotation.set(-0.18 - 0.07 * raiseEase, 0, 0.48);
+        this.model.rightElbowPivot.rotation.set(-0.22 - 0.36 * raiseEase, 0, 0.48);
         this.model.club.rotation.set(2.82 + 0.04 * raiseEase, 0, DEFAULT_CLUB_ROT.z);
         this.model.eyeMat.color.setHex(progress > 0.55 ? 0xfff2a6 : 0x7fd8ff);
 
@@ -684,21 +793,37 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.doubleSlamHit2Duration);
         const slamEase = 1 - Math.pow(1 - progress, 3);
 
-        // Second heavy downward slam of upper body & club (zero ground clipping)
+        // Second heavy downward slam of pelvis, spine, chest & club
         this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(
-          -0.36 + 0.7 * slamEase,
-          -0.2 + 0.44 * slamEase,
-          0.08 - 0.16 * slamEase
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.03 - 0.06 * slamEase;
+        this.model.pelvisPivot.rotation.set(-0.08 + 0.20 * slamEase, -0.06 + 0.18 * slamEase, 0.02 - 0.06 * slamEase);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(
+          -0.19 + 0.46 * slamEase,
+          -0.14 + 0.30 * slamEase,
+          0.05 - 0.10 * slamEase
         );
-        this.model.head.rotation.set(-0.26 + 0.48 * slamEase, 0, 0);
-        this.model.leftLegPivot.rotation.x = -0.1 + 0.14 * slamEase;
-        this.model.rightLegPivot.rotation.x = 0.06 - 0.18 * slamEase;
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(
+          -0.16 + 0.38 * slamEase,
+          -0.14 + 0.32 * slamEase,
+          0.05 - 0.10 * slamEase
+        );
+        this.model.neckPivot.rotation.set(-0.14 + 0.30 * slamEase, 0.10 - 0.20 * slamEase, 0);
+        this.model.head.rotation.set(-0.14 + 0.28 * slamEase, 0.08 - 0.16 * slamEase, 0);
+        this.model.leftLegPivot.rotation.x = -0.23 + 0.10 * slamEase;
+        this.model.rightLegPivot.rotation.x = -0.03 - 0.26 * slamEase;
+        this.model.leftKneePivot.rotation.x = 0.46 - 0.10 * slamEase;
+        this.model.rightKneePivot.rotation.x = 0.28 + 0.28 * slamEase;
         this.model.leftArmPivot.rotation.set(0.18 + 0.18 * slamEase, 0, 0.28 + 0.06 * slamEase);
+        this.model.leftElbowPivot.rotation.set(
+          DEFAULT_LEFT_ELBOW.x - 0.22 + 0.14 * slamEase,
+          0,
+          DEFAULT_LEFT_ELBOW.z
+        );
         this.model.weaponPivot.rotation.set(-2.7 + 1.6 * slamEase, 0, -0.08);
-        this.model.rightElbowPivot.rotation.set(-0.25 + 0.07 * slamEase, 0, 0.48);
+        this.model.rightElbowPivot.rotation.set(-0.58 + 0.36 * slamEase, 0, 0.48);
         this.model.club.rotation.set(2.86 - 0.04 * slamEase, 0, DEFAULT_CLUB_ROT.z);
         this.model.eyeMat.color.setHex(0xffffff);
 
@@ -740,22 +865,38 @@ export class Troll extends Entity {
           this.facing = lerpAngle(this.facing, angleToPlayer, 5.5 * dt);
         }
 
-        // Twist upper body to the right (-X) and rotate arm + club horizontally outward
+        // Coil pelvis, spine & chest strongly to the right (-X) with loaded knee bend
         this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(
-          0.12 * ease,
-          -0.78 * ease + tremble,
-          -0.06 * ease
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.05 * ease;
+        this.model.pelvisPivot.rotation.set(0.06 * ease, -0.22 * ease, -0.04 * ease);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(
+          0.05 + 0.08 * ease,
+          -0.36 * ease + tremble * 0.6,
+          -0.04 * ease
         );
-        this.model.head.rotation.set(0.04 * ease, 0.5 * ease, 0);
-        this.model.leftLegPivot.rotation.x = 0.06 * ease;
-        this.model.rightLegPivot.rotation.x = -0.14 * ease;
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(
+          0.04 + 0.06 * ease,
+          -0.42 * ease + tremble * 0.6,
+          -0.04 * ease
+        );
+        this.model.neckPivot.rotation.set(0.02 * ease, 0.28 * ease, 0);
+        this.model.head.rotation.set(0.02 * ease, 0.24 * ease, 0);
+        this.model.leftLegPivot.rotation.x = DEFAULT_LEFT_HIP + 0.06 * ease;
+        this.model.rightLegPivot.rotation.x = DEFAULT_RIGHT_HIP - 0.20 * ease;
+        this.model.leftKneePivot.rotation.x = DEFAULT_LEFT_KNEE + 0.14 * ease;
+        this.model.rightKneePivot.rotation.x = DEFAULT_RIGHT_KNEE + 0.34 * ease;
         this.model.leftArmPivot.rotation.set(
           -0.26 - 0.34 * ease,
           0.35 * ease,
           0.16 + 0.24 * ease
+        );
+        this.model.leftElbowPivot.rotation.set(
+          DEFAULT_LEFT_ELBOW.x - 0.28 * ease,
+          0,
+          DEFAULT_LEFT_ELBOW.z
         );
         this.model.weaponPivot.rotation.set(
           -0.34 * (1 - ease),
@@ -763,7 +904,7 @@ export class Troll extends Entity {
           -0.14 - 1.28 * ease
         );
         this.model.rightElbowPivot.rotation.set(
-          DEFAULT_RIGHT_ELBOW.x + 0.28 * ease,
+          DEFAULT_RIGHT_ELBOW.x + 0.22 * ease,
           0,
           DEFAULT_RIGHT_ELBOW.z - 0.38 * ease
         );
@@ -788,29 +929,45 @@ export class Troll extends Entity {
         const progress = 1 - Math.max(0, this.stateTimer / TROLL.wideSwingDuration);
         const sweep = 1 - Math.pow(1 - Math.min(1, progress * 1.18), 3);
 
-        // Whip upper body and horizontally-extended club across the front from right (-X) to left (+X)
+        // Whip pelvis, spine, chest & horizontally-extended club across from right (-X) to left (+X)
         this.model.body.position.y = 0.02;
         this.model.body.rotation.x = 0;
-        this.model.upperBody.position.y = 0.66;
-        this.model.upperBody.rotation.set(
-          0.12 + 0.1 * Math.sin(progress * Math.PI),
-          -0.78 + 1.66 * sweep,
-          -0.06 + 0.14 * sweep
+        this.model.pelvisPivot.position.y = PELVIS_BASE_Y - 0.05 - 0.03 * Math.sin(progress * Math.PI);
+        this.model.pelvisPivot.rotation.set(0.06, -0.22 + 0.44 * sweep, -0.04 + 0.08 * sweep);
+        this.model.spinePivot.position.y = SPINE_BASE_Y;
+        this.model.spinePivot.rotation.set(
+          0.13 + 0.06 * Math.sin(progress * Math.PI),
+          -0.36 + 0.80 * sweep,
+          -0.04 + 0.08 * sweep
         );
-        this.model.head.rotation.set(0.04, 0.5 - 1.05 * sweep, 0);
-        this.model.leftLegPivot.rotation.x = 0.06 - 0.2 * sweep;
-        this.model.rightLegPivot.rotation.x = -0.14 + 0.2 * sweep;
+        this.model.chestPivot.position.y = CHEST_BASE_Y;
+        this.model.chestPivot.rotation.set(
+          0.10 + 0.06 * Math.sin(progress * Math.PI),
+          -0.42 + 0.92 * sweep,
+          -0.04 + 0.08 * sweep
+        );
+        this.model.neckPivot.rotation.set(0.02, 0.28 - 0.56 * sweep, 0);
+        this.model.head.rotation.set(0.02, 0.24 - 0.52 * sweep, 0);
+        this.model.leftLegPivot.rotation.x = -0.03 - 0.24 * sweep;
+        this.model.rightLegPivot.rotation.x = -0.29 + 0.26 * sweep;
+        this.model.leftKneePivot.rotation.x = 0.32 + 0.20 * sweep;
+        this.model.rightKneePivot.rotation.x = 0.52 - 0.24 * sweep;
         this.model.leftArmPivot.rotation.set(
           -0.6 + 1.12 * sweep,
           0.35 - 0.75 * sweep,
           0.4 + 0.04 * sweep
+        );
+        this.model.leftElbowPivot.rotation.set(
+          DEFAULT_LEFT_ELBOW.x - 0.28 + 0.16 * sweep,
+          0,
+          DEFAULT_LEFT_ELBOW.z
         );
         this.model.weaponPivot.rotation.set(
           0,
           -0.35 + 2.45 * sweep,
           -1.42 - 0.04 * Math.sin(progress * Math.PI)
         );
-        this.model.rightElbowPivot.rotation.set(-0.08, 0, 0.14);
+        this.model.rightElbowPivot.rotation.set(-0.14, 0, 0.14);
         this.model.club.rotation.set(2.96, 0, 0);
         this.model.eyeMat.color.setHex(0xffffff);
 
@@ -857,10 +1014,25 @@ export class Troll extends Entity {
       case TrollState.STAGGER: {
         this.stateTimer -= dt;
         const k = Math.min(1, 14 * dt);
-        this.model.upperBody.rotation.x += (-0.24 - this.model.upperBody.rotation.x) * k;
-        this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
-        this.model.upperBody.rotation.z *= Math.exp(-10 * dt);
         this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
+        this.model.pelvisPivot.position.y += (PELVIS_BASE_Y - 0.04 - this.model.pelvisPivot.position.y) * k;
+        this.model.pelvisPivot.rotation.x += (-0.08 - this.model.pelvisPivot.rotation.x) * k;
+        this.model.pelvisPivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.pelvisPivot.rotation.z *= Math.exp(-10 * dt);
+        this.model.spinePivot.rotation.x += (-0.18 - this.model.spinePivot.rotation.x) * k;
+        this.model.spinePivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.spinePivot.rotation.z *= Math.exp(-10 * dt);
+        this.model.chestPivot.rotation.x += (-0.16 - this.model.chestPivot.rotation.x) * k;
+        this.model.chestPivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.chestPivot.rotation.z *= Math.exp(-10 * dt);
+        this.model.neckPivot.rotation.x += (-0.14 - this.model.neckPivot.rotation.x) * k;
+        this.model.head.rotation.x += (-0.16 - this.model.head.rotation.x) * k;
+        this.model.leftLegPivot.rotation.x += (-0.22 - this.model.leftLegPivot.rotation.x) * k;
+        this.model.rightLegPivot.rotation.x += (-0.18 - this.model.rightLegPivot.rotation.x) * k;
+        this.model.leftKneePivot.rotation.x += (0.38 - this.model.leftKneePivot.rotation.x) * k;
+        this.model.rightKneePivot.rotation.x += (0.32 - this.model.rightKneePivot.rotation.x) * k;
+        this.model.leftElbowPivot.rotation.x += (-0.52 - this.model.leftElbowPivot.rotation.x) * k;
+        this.model.rightElbowPivot.rotation.x += (-0.56 - this.model.rightElbowPivot.rotation.x) * k;
         if (this.stateTimer <= 0) {
           this.state = TrollState.CHASE;
         }
@@ -870,23 +1042,37 @@ export class Troll extends Entity {
       case TrollState.STUNNED: {
         this.stateTimer -= dt;
         const k = Math.min(1, 10 * dt);
+        const sway = Math.sin(this.animTime * 2.4);
         this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
         this.model.body.rotation.x *= Math.exp(-10 * dt);
-        this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-        this.model.upperBody.rotation.x += (0.42 - this.model.upperBody.rotation.x) * k;
-        this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
-        this.model.upperBody.rotation.z *= Math.exp(-10 * dt);
-        this.model.head.rotation.x += (0.28 - this.model.head.rotation.x) * k;
-        this.model.head.rotation.y *= Math.exp(-10 * dt);
-        this.model.leftLegPivot.rotation.x *= Math.exp(-10 * dt);
-        this.model.rightLegPivot.rotation.x *= Math.exp(-10 * dt);
+        this.model.pelvisPivot.position.y += (PELVIS_BASE_Y - 0.05 - this.model.pelvisPivot.position.y) * k;
+        this.model.pelvisPivot.rotation.x += (0.06 - this.model.pelvisPivot.rotation.x) * k;
+        this.model.pelvisPivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.pelvisPivot.rotation.z += (sway * 0.04 - this.model.pelvisPivot.rotation.z) * k;
+        this.model.spinePivot.position.y += (SPINE_BASE_Y - this.model.spinePivot.position.y) * k;
+        this.model.spinePivot.rotation.x += (0.24 - this.model.spinePivot.rotation.x) * k;
+        this.model.spinePivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.spinePivot.rotation.z += (sway * 0.05 - this.model.spinePivot.rotation.z) * k;
+        this.model.chestPivot.position.y += (CHEST_BASE_Y - this.model.chestPivot.position.y) * k;
+        this.model.chestPivot.rotation.x += (0.20 - this.model.chestPivot.rotation.x) * k;
+        this.model.chestPivot.rotation.y *= Math.exp(-10 * dt);
+        this.model.chestPivot.rotation.z *= Math.exp(-10 * dt);
+        this.model.neckPivot.rotation.x += (0.18 - this.model.neckPivot.rotation.x) * k;
+        this.model.head.rotation.x += (0.24 - this.model.head.rotation.x) * k;
+        this.model.head.rotation.y += (sway * 0.14 - this.model.head.rotation.y) * k;
+        this.model.leftLegPivot.rotation.x += (-0.22 - this.model.leftLegPivot.rotation.x) * k;
+        this.model.rightLegPivot.rotation.x += (-0.22 - this.model.rightLegPivot.rotation.x) * k;
+        this.model.leftKneePivot.rotation.x += (0.40 - this.model.leftKneePivot.rotation.x) * k;
+        this.model.rightKneePivot.rotation.x += (0.40 - this.model.rightKneePivot.rotation.x) * k;
         this.model.leftArmPivot.rotation.x += (-0.22 - this.model.leftArmPivot.rotation.x) * k;
         this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
         this.model.leftArmPivot.rotation.z += (0.24 - this.model.leftArmPivot.rotation.z) * k;
+        this.model.leftElbowPivot.rotation.x += (-0.42 - this.model.leftElbowPivot.rotation.x) * k;
+        this.model.leftElbowPivot.rotation.z += (DEFAULT_LEFT_ELBOW.z - this.model.leftElbowPivot.rotation.z) * k;
         this.model.weaponPivot.rotation.x += (-0.34 - this.model.weaponPivot.rotation.x) * k;
         this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
         this.model.weaponPivot.rotation.z += (-0.18 - this.model.weaponPivot.rotation.z) * k;
-        this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
+        this.model.rightElbowPivot.rotation.x += (-0.46 - this.model.rightElbowPivot.rotation.x) * k;
         this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
         this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
         this.model.club.rotation.z += (DEFAULT_CLUB_ROT.z - this.model.club.rotation.z) * k;
@@ -915,17 +1101,31 @@ export class Troll extends Entity {
     this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
     this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
     this.model.body.rotation.z += (0 - this.model.body.rotation.z) * k;
-    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-    this.model.upperBody.rotation.x += (0.06 - this.model.upperBody.rotation.x) * k;
-    this.model.upperBody.rotation.y += (0 - this.model.upperBody.rotation.y) * k;
-    this.model.upperBody.rotation.z += (0 - this.model.upperBody.rotation.z) * k;
+    this.model.pelvisPivot.position.y += (PELVIS_BASE_Y - this.model.pelvisPivot.position.y) * k;
+    this.model.pelvisPivot.rotation.x += (0 - this.model.pelvisPivot.rotation.x) * k;
+    this.model.pelvisPivot.rotation.y += (0 - this.model.pelvisPivot.rotation.y) * k;
+    this.model.pelvisPivot.rotation.z += (0 - this.model.pelvisPivot.rotation.z) * k;
+    this.model.spinePivot.position.y += (SPINE_BASE_Y - this.model.spinePivot.position.y) * k;
+    this.model.spinePivot.rotation.x += (0.05 - this.model.spinePivot.rotation.x) * k;
+    this.model.spinePivot.rotation.y += (0 - this.model.spinePivot.rotation.y) * k;
+    this.model.spinePivot.rotation.z += (0 - this.model.spinePivot.rotation.z) * k;
+    this.model.chestPivot.position.y += (CHEST_BASE_Y - this.model.chestPivot.position.y) * k;
+    this.model.chestPivot.rotation.x += (0.04 - this.model.chestPivot.rotation.x) * k;
+    this.model.chestPivot.rotation.y += (0 - this.model.chestPivot.rotation.y) * k;
+    this.model.chestPivot.rotation.z += (0 - this.model.chestPivot.rotation.z) * k;
+    this.model.neckPivot.rotation.x += (0 - this.model.neckPivot.rotation.x) * k;
+    this.model.neckPivot.rotation.y += (0 - this.model.neckPivot.rotation.y) * k;
     this.model.head.rotation.x += (0 - this.model.head.rotation.x) * k;
     this.model.head.rotation.y += (0 - this.model.head.rotation.y) * k;
-    this.model.leftLegPivot.rotation.x += (0 - this.model.leftLegPivot.rotation.x) * k;
-    this.model.rightLegPivot.rotation.x += (0 - this.model.rightLegPivot.rotation.x) * k;
+    this.model.leftLegPivot.rotation.x += (DEFAULT_LEFT_HIP - this.model.leftLegPivot.rotation.x) * k;
+    this.model.rightLegPivot.rotation.x += (DEFAULT_RIGHT_HIP - this.model.rightLegPivot.rotation.x) * k;
+    this.model.leftKneePivot.rotation.x += (DEFAULT_LEFT_KNEE - this.model.leftKneePivot.rotation.x) * k;
+    this.model.rightKneePivot.rotation.x += (DEFAULT_RIGHT_KNEE - this.model.rightKneePivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.x += (-0.26 - this.model.leftArmPivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.y += (0 - this.model.leftArmPivot.rotation.y) * k;
     this.model.leftArmPivot.rotation.z += (0.16 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftElbowPivot.rotation.x += (DEFAULT_LEFT_ELBOW.x - this.model.leftElbowPivot.rotation.x) * k;
+    this.model.leftElbowPivot.rotation.z += (DEFAULT_LEFT_ELBOW.z - this.model.leftElbowPivot.rotation.z) * k;
     this.model.weaponPivot.rotation.x += (-0.34 - this.model.weaponPivot.rotation.x) * k;
     this.model.weaponPivot.rotation.y += (0 - this.model.weaponPivot.rotation.y) * k;
     this.model.weaponPivot.rotation.z += (-0.14 - this.model.weaponPivot.rotation.z) * k;
@@ -940,23 +1140,43 @@ export class Troll extends Entity {
   _animateIdle(dt) {
     const k = Math.min(1, 8 * dt);
     const breath = Math.sin(this.animTime * 1.9);
-    this.model.body.position.y += (0.02 + breath * 0.02 - this.model.body.position.y) * k;
+    const breathDeep = Math.sin(this.animTime * 1.9 - 0.5);
+    const sway = Math.sin(this.animTime * 0.95);
+
+    // Heavy breathing: pelvis settles gently, spine & chest heave out of phase, slightly bent knees/elbows
+    this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
     this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
-    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-    this.model.upperBody.rotation.x += (0.06 + breath * 0.025 - this.model.upperBody.rotation.x) * k;
-    this.model.upperBody.rotation.y += (0 - this.model.upperBody.rotation.y) * k;
-    this.model.upperBody.rotation.z += (Math.sin(this.animTime * 0.95) * 0.02 - this.model.upperBody.rotation.z) * k;
-    this.model.head.rotation.x += (breath * 0.04 - this.model.head.rotation.x) * k;
+    this.model.pelvisPivot.position.y += (PELVIS_BASE_Y + breath * 0.014 - this.model.pelvisPivot.position.y) * k;
+    this.model.pelvisPivot.rotation.x += (breath * 0.015 - this.model.pelvisPivot.rotation.x) * k;
+    this.model.pelvisPivot.rotation.y += (sway * 0.02 - this.model.pelvisPivot.rotation.y) * k;
+    this.model.pelvisPivot.rotation.z += (sway * 0.025 - this.model.pelvisPivot.rotation.z) * k;
+    this.model.spinePivot.position.y += (SPINE_BASE_Y - this.model.spinePivot.position.y) * k;
+    this.model.spinePivot.rotation.x += (0.05 + breath * 0.032 - this.model.spinePivot.rotation.x) * k;
+    this.model.spinePivot.rotation.y += (-sway * 0.025 - this.model.spinePivot.rotation.y) * k;
+    this.model.spinePivot.rotation.z += (sway * 0.02 - this.model.spinePivot.rotation.z) * k;
+    this.model.chestPivot.position.y += (CHEST_BASE_Y + breathDeep * 0.016 - this.model.chestPivot.position.y) * k;
+    this.model.chestPivot.rotation.x += (0.04 + breathDeep * 0.042 - this.model.chestPivot.rotation.x) * k;
+    this.model.chestPivot.rotation.y += (-sway * 0.02 - this.model.chestPivot.rotation.y) * k;
+    this.model.chestPivot.rotation.z += (-sway * 0.015 - this.model.chestPivot.rotation.z) * k;
+    this.model.neckPivot.rotation.x += (-breathDeep * 0.035 - this.model.neckPivot.rotation.x) * k;
+    this.model.neckPivot.rotation.y += (Math.sin(this.animTime * 1.1) * 0.05 - this.model.neckPivot.rotation.y) * k;
+    this.model.head.rotation.x += (breath * 0.03 - this.model.head.rotation.x) * k;
     this.model.head.rotation.y += (Math.sin(this.animTime * 1.1) * 0.07 - this.model.head.rotation.y) * k;
-    this.model.leftLegPivot.rotation.x *= Math.exp(-10 * dt);
-    this.model.rightLegPivot.rotation.x *= Math.exp(-10 * dt);
+    // Slight grounded knee bend during idle
+    this.model.leftLegPivot.rotation.x += (DEFAULT_LEFT_HIP - breath * 0.025 - this.model.leftLegPivot.rotation.x) * k;
+    this.model.rightLegPivot.rotation.x += (DEFAULT_RIGHT_HIP - breath * 0.025 - this.model.rightLegPivot.rotation.x) * k;
+    this.model.leftKneePivot.rotation.x += (DEFAULT_LEFT_KNEE + breath * 0.045 - this.model.leftKneePivot.rotation.x) * k;
+    this.model.rightKneePivot.rotation.x += (DEFAULT_RIGHT_KNEE + breath * 0.045 - this.model.rightKneePivot.rotation.x) * k;
+    // Heavy arms hanging forward with subtle elbow breathing flex
     this.model.leftArmPivot.rotation.x += (-0.26 + Math.sin(this.animTime * 1.8) * 0.05 - this.model.leftArmPivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.leftArmPivot.rotation.z += (0.16 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftArmPivot.rotation.z += (0.16 + breathDeep * 0.025 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftElbowPivot.rotation.x += (DEFAULT_LEFT_ELBOW.x - breathDeep * 0.06 - this.model.leftElbowPivot.rotation.x) * k;
+    this.model.leftElbowPivot.rotation.z += (DEFAULT_LEFT_ELBOW.z - this.model.leftElbowPivot.rotation.z) * k;
     this.model.weaponPivot.rotation.x += (-0.34 - Math.sin(this.animTime * 1.8) * 0.05 - this.model.weaponPivot.rotation.x) * k;
     this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.weaponPivot.rotation.z += (-0.14 - this.model.weaponPivot.rotation.z) * k;
-    this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
+    this.model.weaponPivot.rotation.z += (-0.14 - breathDeep * 0.025 - this.model.weaponPivot.rotation.z) * k;
+    this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - breathDeep * 0.06 - this.model.rightElbowPivot.rotation.x) * k;
     this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
     this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
     this.model.club.rotation.z += (DEFAULT_CLUB_ROT.z - this.model.club.rotation.z) * k;
@@ -967,28 +1187,58 @@ export class Troll extends Entity {
     const k = Math.min(1, 10 * dt);
     const stride = this.animTime * 4.6;
     const stepSin = Math.sin(stride);
+    const stepCos = Math.cos(stride);
     const stepBob = Math.abs(stepSin);
 
-    // Contralateral bipedal gait: leftLegPivot (-X, anatomical right leg) pairs with leftArmPivot (+X, anatomical left arm),
-    // and rightLegPivot (+X, anatomical left leg) pairs with weaponPivot (-X, anatomical right arm).
-    this.model.body.position.y += (0.04 + stepBob * 0.07 - this.model.body.position.y) * k;
+    // Lumbering heavy bipedal gait with deep knee bend, pelvis weight shift, and counter-twisting spine/chest
+    const leftLift = Math.max(0, -stepSin);
+    const rightLift = Math.max(0, stepSin);
+
+    this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
     this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
-    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-    this.model.upperBody.rotation.x += (0.14 + stepBob * 0.05 - this.model.upperBody.rotation.x) * k;
-    this.model.upperBody.rotation.y += (stepSin * 0.09 - this.model.upperBody.rotation.y) * k;
-    this.model.upperBody.rotation.z += (stepSin * 0.08 - this.model.upperBody.rotation.z) * k;
-    this.model.head.rotation.x += (-0.04 - this.model.head.rotation.x) * k;
-    this.model.head.rotation.y += (-stepSin * 0.06 - this.model.head.rotation.y) * k;
-    this.model.leftLegPivot.rotation.x = stepSin * 0.42;
-    this.model.rightLegPivot.rotation.x = -stepSin * 0.42;
-    this.model.leftArmPivot.rotation.x += (-0.28 + stepSin * 0.34 - this.model.leftArmPivot.rotation.x) * k;
+
+    // Pelvis drops into each heavy foot plant and tilts/rolls laterally with weight shift
+    this.model.pelvisPivot.position.y += (PELVIS_BASE_Y - 0.03 + stepBob * 0.065 - this.model.pelvisPivot.position.y) * k;
+    this.model.pelvisPivot.rotation.x += (0.04 + stepBob * 0.03 - this.model.pelvisPivot.rotation.x) * k;
+    this.model.pelvisPivot.rotation.y += (-stepSin * 0.14 - this.model.pelvisPivot.rotation.y) * k;
+    this.model.pelvisPivot.rotation.z += (stepSin * 0.095 - this.model.pelvisPivot.rotation.z) * k;
+
+    // Spine & chest counter-twist against pelvis and lean forward into the lumbering stride
+    this.model.spinePivot.position.y += (SPINE_BASE_Y - this.model.spinePivot.position.y) * k;
+    this.model.spinePivot.rotation.x += (0.10 + stepBob * 0.04 - this.model.spinePivot.rotation.x) * k;
+    this.model.spinePivot.rotation.y += (stepSin * 0.12 - this.model.spinePivot.rotation.y) * k;
+    this.model.spinePivot.rotation.z += (-stepSin * 0.06 - this.model.spinePivot.rotation.z) * k;
+
+    this.model.chestPivot.position.y += (CHEST_BASE_Y - this.model.chestPivot.position.y) * k;
+    this.model.chestPivot.rotation.x += (0.06 + stepBob * 0.035 - this.model.chestPivot.rotation.x) * k;
+    this.model.chestPivot.rotation.y += (stepSin * 0.14 - this.model.chestPivot.rotation.y) * k;
+    this.model.chestPivot.rotation.z += (-stepSin * 0.05 - this.model.chestPivot.rotation.z) * k;
+
+    // Head/neck stabilize forward gaze against torso twist
+    this.model.neckPivot.rotation.x += (-0.06 - this.model.neckPivot.rotation.x) * k;
+    this.model.neckPivot.rotation.y += (-stepSin * 0.10 - this.model.neckPivot.rotation.y) * k;
+    this.model.head.rotation.x += (-0.05 - this.model.head.rotation.x) * k;
+    this.model.head.rotation.y += (-stepSin * 0.10 - this.model.head.rotation.y) * k;
+
+    // Hips & deep knee bends (positive knee X bends shin backward)
+    this.model.leftLegPivot.rotation.x = DEFAULT_LEFT_HIP + stepSin * 0.44 - leftLift * 0.14;
+    this.model.rightLegPivot.rotation.x = DEFAULT_RIGHT_HIP - stepSin * 0.44 - rightLift * 0.14;
+    this.model.leftKneePivot.rotation.x = DEFAULT_LEFT_KNEE + leftLift * 0.62 + Math.max(0, stepCos) * 0.16;
+    this.model.rightKneePivot.rotation.x = DEFAULT_RIGHT_KNEE + rightLift * 0.62 + Math.max(0, -stepCos) * 0.16;
+
+    // Contralateral heavy arm swings with dynamic elbow bend
+    this.model.leftArmPivot.rotation.x += (-0.28 + stepSin * 0.36 - this.model.leftArmPivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.leftArmPivot.rotation.z += (0.16 - this.model.leftArmPivot.rotation.z) * k;
-    this.model.weaponPivot.rotation.x += (-0.36 - stepSin * 0.28 - this.model.weaponPivot.rotation.x) * k;
+    this.model.leftArmPivot.rotation.z += (0.16 + stepBob * 0.03 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftElbowPivot.rotation.x += (DEFAULT_LEFT_ELBOW.x - Math.max(0, -stepSin) * 0.34 - 0.08 - this.model.leftElbowPivot.rotation.x) * k;
+    this.model.leftElbowPivot.rotation.z += (DEFAULT_LEFT_ELBOW.z - this.model.leftElbowPivot.rotation.z) * k;
+
+    this.model.weaponPivot.rotation.x += (-0.36 - stepSin * 0.30 - this.model.weaponPivot.rotation.x) * k;
     this.model.weaponPivot.rotation.y *= Math.exp(-10 * dt);
-    this.model.weaponPivot.rotation.z += (-0.14 - this.model.weaponPivot.rotation.z) * k;
-    this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - this.model.rightElbowPivot.rotation.x) * k;
+    this.model.weaponPivot.rotation.z += (-0.14 - stepBob * 0.03 - this.model.weaponPivot.rotation.z) * k;
+    this.model.rightElbowPivot.rotation.x += (DEFAULT_RIGHT_ELBOW.x - Math.max(0, stepSin) * 0.32 - 0.08 - this.model.rightElbowPivot.rotation.x) * k;
     this.model.rightElbowPivot.rotation.z += (DEFAULT_RIGHT_ELBOW.z - this.model.rightElbowPivot.rotation.z) * k;
+
     this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
     this.model.club.rotation.z += (DEFAULT_CLUB_ROT.z - this.model.club.rotation.z) * k;
     this.model.shadowDisc.scale.set(1, 1, 1);
@@ -998,26 +1248,41 @@ export class Troll extends Entity {
     const k = Math.min(1, 5.5 * dt);
     const damp = Math.exp(-7 * dt);
 
+    // Collapse backward with spine/head recoil and knees & elbows folding naturally
     this.model.body.rotation.z *= damp;
     this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * k;
     this.model.body.position.y += (0.34 - this.model.body.position.y) * k;
-    this.model.upperBody.position.y += (0.66 - this.model.upperBody.position.y) * k;
-    this.model.upperBody.rotation.x *= damp;
-    this.model.upperBody.rotation.y *= damp;
-    this.model.upperBody.rotation.z *= damp;
-    this.model.head.rotation.x *= damp;
-    this.model.head.rotation.y *= damp;
+    this.model.pelvisPivot.position.y += (PELVIS_BASE_Y - this.model.pelvisPivot.position.y) * k;
+    this.model.pelvisPivot.rotation.x *= damp;
+    this.model.pelvisPivot.rotation.y *= damp;
+    this.model.pelvisPivot.rotation.z *= damp;
+    this.model.spinePivot.position.y += (SPINE_BASE_Y - this.model.spinePivot.position.y) * k;
+    this.model.spinePivot.rotation.x += (-0.08 - this.model.spinePivot.rotation.x) * k;
+    this.model.spinePivot.rotation.y *= damp;
+    this.model.spinePivot.rotation.z *= damp;
+    this.model.chestPivot.position.y += (CHEST_BASE_Y - this.model.chestPivot.position.y) * k;
+    this.model.chestPivot.rotation.x += (-0.06 - this.model.chestPivot.rotation.x) * k;
+    this.model.chestPivot.rotation.y *= damp;
+    this.model.chestPivot.rotation.z *= damp;
+    this.model.neckPivot.rotation.x += (-0.12 - this.model.neckPivot.rotation.x) * k;
+    this.model.neckPivot.rotation.y *= damp;
+    this.model.head.rotation.x += (-0.10 - this.model.head.rotation.x) * k;
+    this.model.head.rotation.y += (0.18 - this.model.head.rotation.y) * k;
 
-    this.model.leftLegPivot.rotation.x *= damp;
-    this.model.rightLegPivot.rotation.x *= damp;
+    this.model.leftLegPivot.rotation.x += (-0.18 - this.model.leftLegPivot.rotation.x) * k;
+    this.model.rightLegPivot.rotation.x += (-0.14 - this.model.rightLegPivot.rotation.x) * k;
+    this.model.leftKneePivot.rotation.x += (0.42 - this.model.leftKneePivot.rotation.x) * k;
+    this.model.rightKneePivot.rotation.x += (0.34 - this.model.rightKneePivot.rotation.x) * k;
 
     this.model.leftArmPivot.rotation.x *= damp;
     this.model.leftArmPivot.rotation.y *= damp;
-    this.model.leftArmPivot.rotation.z += (0.32 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftArmPivot.rotation.z += (0.42 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftElbowPivot.rotation.x += (-0.38 - this.model.leftElbowPivot.rotation.x) * k;
 
     this.model.weaponPivot.rotation.x *= damp;
     this.model.weaponPivot.rotation.y += (1.15 - this.model.weaponPivot.rotation.y) * k;
     this.model.weaponPivot.rotation.z *= damp;
+    this.model.rightElbowPivot.rotation.x += (-0.34 - this.model.rightElbowPivot.rotation.x) * k;
     this.model.club.rotation.x += (DEFAULT_CLUB_ROT.x - this.model.club.rotation.x) * k;
 
     this.model.shadowDisc.position.z += (-0.85 - this.model.shadowDisc.position.z) * k;

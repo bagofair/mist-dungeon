@@ -4,7 +4,7 @@ import { cloneTiledTexture } from '../textures.js';
 import { createLoftedMeshGeometry } from './lowPolyMesh.js';
 
 function addRivetRing(parent, radius, y, count, mat, rivetR = 0.014) {
-  const geo = new THREE.OctahedronGeometry(rivetR, 0);
+  const geo = new THREE.SphereGeometry(rivetR, 10, 8);
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
     const r = new THREE.Mesh(geo, mat);
@@ -13,60 +13,210 @@ function addRivetRing(parent, radius, y, count, mat, rivetR = 0.014) {
   }
 }
 
-function buildGoblinArmToTarget(shoulderOffset, handPos, skinMat, wrapMat, clawMat = null) {
-  const group = new THREE.Group();
-  group.position.copy(shoulderOffset);
+function createRoundedBeltBuckleGeometry(width, height, depth) {
+  const hw = width * 0.5;
+  const hh = height * 0.5;
+  const r = Math.min(hw, hh) * 0.35;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hh);
+  shape.lineTo(hw - r, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  shape.lineTo(hw, hh - r);
+  shape.quadraticCurveTo(hw, hh, hw - r, hh);
+  shape.lineTo(-hw + r, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  shape.lineTo(-hw, -hh + r);
+  shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
 
-  const len = handPos.length();
-  const dir = handPos.clone().normalize();
-  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-  group.quaternion.copy(quat);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: depth * 0.32,
+    bevelSize: r * 0.35,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  return geo;
+}
 
-  // Higher-detail chunky muscular goblin arm connected solidly inside shoulder socket
-  const armGeo = createLoftedMeshGeometry(
+/**
+ * Builds an articulated goblin arm:
+ *   shoulderPivot -> shoulderCap + upperArm -> elbowPivot -> elbowCap + forearm + wrap -> handPivot -> fist (+ claws)
+ */
+function buildArticulatedGoblinArm(side, skinMat, wrapMat, clawMat = null) {
+  const upperLen = 0.20;
+  const foreLen = 0.20;
+
+  const shoulderPivot = new THREE.Group();
+  shoulderPivot.position.set(side * 0.26, 0.30, 0.02);
+
+  // Smooth shoulder joint cap to eliminate gaps at any shoulder angle
+  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.080, 16, 12), skinMat);
+  shoulderCap.castShadow = true;
+  shoulderPivot.add(shoulderCap);
+
+  // Muscular upper arm
+  const upperArmGeo = createLoftedMeshGeometry(
     [
-      { y: -len - 0.03, rx: 0.068, rz: 0.072 }, // Chunky clawed hand
-      { y: -len * 0.90, rx: 0.056, rz: 0.056 }, // Wrist
-      { y: -len * 0.72, rx: 0.068, rz: 0.068 }, // Forearm
-      { y: -len * 0.45, rx: 0.064, rz: 0.066 }, // Elbow
-      { y: -len * 0.16, rx: 0.082, rz: 0.082 }, // Bicep / deltoid
-      { y: 0.04,        rx: 0.072, rz: 0.072 }, // Shoulder socket ball
+      { y: -upperLen - 0.01, rx: 0.064, rz: 0.064 }, // Elbow end
+      { y: -upperLen * 0.55, rx: 0.074, rz: 0.076 }, // Bicep bulge
+      { y: -upperLen * 0.20, rx: 0.080, rz: 0.080 }, // Deltoid
+      { y: 0.03,             rx: 0.072, rz: 0.072 }, // Inside shoulder socket
     ],
-    10
+    18
   );
-  const armMesh = new THREE.Mesh(armGeo, skinMat);
-  armMesh.castShadow = true;
-  group.add(armMesh);
+  const upperArmMesh = new THREE.Mesh(upperArmGeo, skinMat);
+  upperArmMesh.castShadow = true;
+  shoulderPivot.add(upperArmMesh);
 
-  // Leather wrist wrap
+  // Articulated elbow pivot
+  const elbowPivot = new THREE.Group();
+  elbowPivot.position.set(0, -upperLen, 0);
+  shoulderPivot.add(elbowPivot);
+
+  // Smooth elbow joint cap to eliminate gaps when bending deeply
+  const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 12), skinMat);
+  elbowCap.castShadow = true;
+  elbowPivot.add(elbowCap);
+
+  // Muscular forearm
+  const forearmGeo = createLoftedMeshGeometry(
+    [
+      { y: -foreLen,        rx: 0.056, rz: 0.056 }, // Wrist
+      { y: -foreLen * 0.62, rx: 0.070, rz: 0.068 }, // Forearm muscle
+      { y: -foreLen * 0.22, rx: 0.066, rz: 0.066 }, // Below elbow
+      { y: 0.02,            rx: 0.062, rz: 0.062 }, // Overlap into elbow cap
+    ],
+    18
+  );
+  const forearmMesh = new THREE.Mesh(forearmGeo, skinMat);
+  forearmMesh.castShadow = true;
+  elbowPivot.add(forearmMesh);
+
+  // Smooth leather wrist wrap
   const wrapGeo = createLoftedMeshGeometry(
     [
-      { y: -len * 0.92, rx: 0.063, rz: 0.063 },
-      { y: -len * 0.68, rx: 0.074, rz: 0.074 },
+      { y: -foreLen * 0.96, rx: 0.062, rz: 0.062 },
+      { y: -foreLen * 0.72, rx: 0.070, rz: 0.070 },
+      { y: -foreLen * 0.48, rx: 0.073, rz: 0.072 },
     ],
-    10
+    18
   );
-  group.add(new THREE.Mesh(wrapGeo, wrapMat));
+  const wrapMesh = new THREE.Mesh(wrapGeo, wrapMat);
+  wrapMesh.castShadow = true;
+  elbowPivot.add(wrapMesh);
 
-  // Chunky fist knuckle mass
-  const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.072, 1), skinMat);
-  fist.scale.set(1.05, 0.9, 1.05);
-  fist.position.y = -len;
-  group.add(fist);
+  // Hand / wrist pivot
+  const handPivot = new THREE.Group();
+  handPivot.position.set(0, -foreLen - 0.01, 0);
+  elbowPivot.add(handPivot);
+
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(0.070, 16, 12), skinMat);
+  fist.scale.set(1.05, 0.92, 1.05);
+  fist.castShadow = true;
+  handPivot.add(fist);
 
   if (clawMat) {
     for (let i = -1; i <= 1; i++) {
-      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.085, 4), clawMat);
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.085, 10), clawMat);
       claw.rotation.x = Math.PI;
-      claw.position.set(i * 0.028, -len - 0.065, 0.025);
-      group.add(claw);
+      claw.position.set(i * 0.028, -0.062, 0.026);
+      handPivot.add(claw);
     }
   }
 
-  return group;
+  return { shoulderPivot, elbowPivot, handPivot };
 }
 
-// Chunky chibi-proportioned Gothic 1 low-poly goblin facing +Z so mesh.rotation.y = Math.atan2(dx, dz)
+/**
+ * Builds an articulated goblin leg:
+ *   hipPivot -> hipCap + thigh -> kneePivot -> kneeCap + shin + foot + toes (+ armored greaves)
+ */
+function buildArticulatedGoblinLeg(side, skinMat, toothMat, armorMat, armored) {
+  const thighLen = 0.17;
+  const shinLen = 0.19;
+
+  const hipPivot = new THREE.Group();
+  hipPivot.position.set(side * 0.145, 0.0, -0.01);
+
+  // Smooth hip joint cap
+  const hipCap = new THREE.Mesh(new THREE.SphereGeometry(0.094, 16, 12), skinMat);
+  hipCap.castShadow = true;
+  hipPivot.add(hipCap);
+
+  // Muscular thigh
+  const thighGeo = createLoftedMeshGeometry(
+    [
+      { y: -thighLen - 0.01, z: 0.02, rx: 0.080, rz: 0.082 }, // Knee end
+      { y: -thighLen * 0.50, z: 0.02, rx: 0.094, rz: 0.098 }, // Mid thigh
+      { y: -thighLen * 0.15, z: 0.01, rx: 0.098, rz: 0.098 }, // Upper thigh
+      { y: 0.03,             z: 0.0,  rx: 0.090, rz: 0.090 }, // Inside hip socket
+    ],
+    18
+  );
+  const thighMesh = new THREE.Mesh(thighGeo, skinMat);
+  thighMesh.castShadow = true;
+  hipPivot.add(thighMesh);
+
+  // Articulated knee pivot
+  const kneePivot = new THREE.Group();
+  kneePivot.position.set(0, -thighLen, 0.02);
+  hipPivot.add(kneePivot);
+
+  // Smooth knee joint cap so deep bends stay watertight
+  const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 12), skinMat);
+  kneeCap.castShadow = true;
+  kneePivot.add(kneeCap);
+
+  // Calf / shin & wide sturdy foot
+  const shinFootGeo = createLoftedMeshGeometry(
+    [
+      { y: -shinLen,        z: 0.068, rx: 0.092, rz: 0.145 }, // Wide sturdy clawed foot
+      { y: -shinLen + 0.055, z: 0.035, rx: 0.070, rz: 0.092 }, // Ankle
+      { y: -shinLen * 0.42, z: 0.005, rx: 0.080, rz: 0.084 }, // Calf bulge
+      { y: 0.015,           z: 0.0,   rx: 0.078, rz: 0.080 }, // Overlap into knee cap
+    ],
+    18
+  );
+  const shinMesh = new THREE.Mesh(shinFootGeo, skinMat);
+  shinMesh.castShadow = true;
+  kneePivot.add(shinMesh);
+
+  // Three smooth clawed toes
+  for (let t = -1; t <= 1; t++) {
+    const toe = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.08, 10), toothMat);
+    toe.rotation.x = Math.PI / 2;
+    toe.position.set(t * 0.042, -shinLen + 0.02, 0.195);
+    kneePivot.add(toe);
+  }
+
+  // Steel greave shells (visible only on Armored Goblin; mounted on kneePivot so they bend with the shin)
+  const greaveGroup = new THREE.Group();
+  const bootCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.093, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    armorMat
+  );
+  bootCap.scale.set(1.0, 0.85, 1.38);
+  bootCap.position.set(0, -shinLen + 0.02, 0.065);
+  greaveGroup.add(bootCap);
+
+  const shinPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.076, 0.145, 20), armorMat);
+  shinPlate.position.set(0, -shinLen * 0.52, 0.006);
+  greaveGroup.add(shinPlate);
+
+  const kneePlate = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 12), armorMat);
+  kneePlate.scale.set(1.02, 0.92, 0.72);
+  kneePlate.position.set(0, 0.008, 0.068);
+  greaveGroup.add(kneePlate);
+
+  greaveGroup.visible = armored;
+  kneePivot.add(greaveGroup);
+
+  return { hipPivot, kneePivot, greaveGroup };
+}
+
+// Smooth articulated chibi-proportioned gothic goblin facing +Z so mesh.rotation.y = Math.atan2(dx, dz)
 export function createGoblinModel(textures, options = {}) {
   const { armored = false, archer = false } = options;
   const root = new THREE.Group();
@@ -76,7 +226,6 @@ export function createGoblinModel(textures, options = {}) {
     roughness: 0.78,
     metalness: 0.04,
     color: new THREE.Color(armored ? '#b8362a' : '#8fa858'),
-    flatShading: true,
   });
 
   const ragMat = new THREE.MeshStandardMaterial({
@@ -84,14 +233,12 @@ export function createGoblinModel(textures, options = {}) {
     roughness: 0.94,
     metalness: 0.04,
     color: new THREE.Color('#664833'),
-    flatShading: true,
   });
 
   const toothMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#cfc4a0'),
     roughness: 0.65,
     metalness: 0.02,
-    flatShading: true,
   });
 
   const cleaverMat = new THREE.MeshStandardMaterial({
@@ -104,21 +251,19 @@ export function createGoblinModel(textures, options = {}) {
 
   const guardMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.rustedBlade, 1, 1),
-    roughness: 0.52,
-    metalness: 0.62,
+    roughness: 0.50,
+    metalness: 0.64,
     color: new THREE.Color('#7a6e64'),
-    flatShading: true,
   });
 
   // Lighter brushed steel armor for Armored Goblin readability
   const armorMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.rustedBlade, 1.4, 1.4),
-    roughness: 0.42,
-    metalness: 0.30,
+    roughness: 0.40,
+    metalness: 0.34,
     color: new THREE.Color('#e8e4dc'),
     emissive: new THREE.Color('#2c2926'),
     emissiveIntensity: 0.32,
-    flatShading: true,
   });
 
   const shieldWoodMat = new THREE.MeshStandardMaterial({
@@ -126,141 +271,192 @@ export function createGoblinModel(textures, options = {}) {
     roughness: 0.84,
     metalness: 0.08,
     color: new THREE.Color('#8e6040'),
-    flatShading: true,
   });
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: armored ? 0xff4524 : 0xffb830 });
 
   // Ground contact shadow
   const shadowDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(GOBLIN.radius * 1.22, 18),
+    new THREE.CircleGeometry(GOBLIN.radius * 1.22, 24),
     new THREE.MeshBasicMaterial({ color: 0x050404, transparent: true, opacity: 0.45 })
   );
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.02;
   root.add(shadowDisc);
 
+  // Body container preserves root-level pitch/height compatibility (jumps, death fall, sandbox)
   const body = new THREE.Group();
   root.add(body);
 
-  // --- Sturdy chibi-gothic goblin legs with chunky clawed feet ---
-  const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.145, 0.36, -0.01);
-  const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.145, 0.36, -0.01);
+  // === Pelvis / Hips hierarchy ===
+  const pelvis = new THREE.Group();
+  pelvis.position.set(0, 0.36, 0);
+  body.add(pelvis);
 
-  const legGeo = createLoftedMeshGeometry(
+  // Pelvis / lower-hip base mass
+  const pelvisGeo = createLoftedMeshGeometry(
     [
-      { y: -0.36, z: 0.085, rx: 0.092, rz: 0.145 }, // Wide sturdy clawed foot
-      { y: -0.30, z: 0.05,  rx: 0.072, rz: 0.095 }, // Ankle
-      { y: -0.20, z: 0.02,  rx: 0.078, rz: 0.082 }, // Calf/shin
-      { y: -0.13, z: 0.045, rx: 0.084, rz: 0.088 }, // Bent knee
-      { y: -0.05, z: 0.02,  rx: 0.098, rz: 0.098 }, // Muscular thigh
-      { y: 0.04,  z: 0.0,   rx: 0.092, rz: 0.092 }, // Hip socket
+      { y: -0.06, z: 0.0, rx: 0.185, rz: 0.15 },
+      { y: 0.05,  z: 0.0, rx: 0.232, rz: 0.182 },
+      { y: 0.13,  z: 0.005, rx: 0.215, rz: 0.17 },
     ],
-    10
+    20
   );
+  const pelvisMesh = new THREE.Mesh(pelvisGeo, skinMat);
+  pelvisMesh.castShadow = true;
+  pelvisMesh.receiveShadow = true;
+  pelvis.add(pelvisMesh);
 
-  // Steel greave shells (visible only on Armored Goblin)
-  const greaveMeshes = [];
-  for (const pivot of [leftLegPivot, rightLegPivot]) {
-    const legMesh = new THREE.Mesh(legGeo, skinMat);
-    legMesh.castShadow = true;
-    pivot.add(legMesh);
+  // Leather belt with smooth rounded steel buckle & tattered loincloth skirt
+  const beltGeo = createLoftedMeshGeometry(
+    [
+      { y: 0.02, z: 0.0, rx: 0.246, rz: 0.196 },
+      { y: 0.11, z: 0.0, rx: 0.240, rz: 0.190 },
+    ],
+    22
+  );
+  pelvis.add(new THREE.Mesh(beltGeo, ragMat));
 
-    // Three clawed toes
-    for (let t = -1; t <= 1; t++) {
-      const toe = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.08, 4), toothMat);
-      toe.rotation.x = Math.PI / 2;
-      toe.position.set(t * 0.042, -0.34, 0.21);
-      pivot.add(toe);
-    }
+  const buckle = new THREE.Mesh(createRoundedBeltBuckleGeometry(0.11, 0.088, 0.032), guardMat);
+  buckle.position.set(0, 0.065, 0.195);
+  pelvis.add(buckle);
 
-    const greaveGroup = new THREE.Group();
-    const bootCap = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), armorMat);
-    bootCap.scale.set(1.0, 0.85, 1.35);
-    bootCap.position.set(0, -0.34, 0.08);
-    greaveGroup.add(bootCap);
+  const loinSkirtGeo = createLoftedMeshGeometry(
+    [
+      { y: -0.10, z: 0.0, rx: 0.265, rz: 0.210 },
+      { y: 0.03,  z: 0.0, rx: 0.246, rz: 0.196 },
+    ],
+    20
+  );
+  const skirtMesh = new THREE.Mesh(loinSkirtGeo, ragMat);
+  skirtMesh.castShadow = true;
+  pelvis.add(skirtMesh);
 
-    const shinPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.078, 0.16, 10), armorMat);
-    shinPlate.position.set(0, -0.22, 0.02);
-    greaveGroup.add(shinPlate);
-
-    const kneePlate = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 1), armorMat);
-    kneePlate.scale.set(1.0, 0.9, 0.75);
-    kneePlate.position.set(0, -0.13, 0.095);
-    greaveGroup.add(kneePlate);
-
-    greaveGroup.visible = armored;
-    pivot.add(greaveGroup);
-    greaveMeshes.push(greaveGroup);
+  for (const dir of [-1, 1]) {
+    const flap = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.24, 14), ragMat);
+    flap.rotation.x = dir === 1 ? Math.PI + 0.12 : Math.PI - 0.12;
+    flap.rotation.y = Math.PI / 4;
+    flap.scale.set(1.1, 1, 0.26);
+    flap.position.set(0, -0.10, dir * 0.145);
+    pelvis.add(flap);
   }
-  body.add(leftLegPivot, rightLegPivot);
 
-  // --- Compact muscular hunched torso (matching model sheets) ---
+  // --- Articulated legs mounted on pelvis ---
+  const leftLeg = buildArticulatedGoblinLeg(-1, skinMat, toothMat, armorMat, armored);
+  const rightLeg = buildArticulatedGoblinLeg(1, skinMat, toothMat, armorMat, armored);
+  const leftLegPivot = leftLeg.hipPivot;
+  const rightLegPivot = rightLeg.hipPivot;
+  const leftKneePivot = leftLeg.kneePivot;
+  const rightKneePivot = rightLeg.kneePivot;
+  const greaveMeshes = [leftLeg.greaveGroup, rightLeg.greaveGroup];
+  pelvis.add(leftLegPivot, rightLegPivot);
+
+  // === Spine / Chest hierarchy (child of pelvis) ===
+  const spine = new THREE.Group();
+  spine.position.set(0, 0.06, 0.0);
+  pelvis.add(spine);
+
+  // Compact muscular hunched torso (y relative to spine at world y=0.42)
   const torsoGeo = createLoftedMeshGeometry(
     [
-      { y: 0.30, z: 0.0,  rx: 0.18, rz: 0.145 }, // Pelvis base
-      { y: 0.41, z: 0.0,  rx: 0.23, rz: 0.18 },  // Hips
-      { y: 0.50, z: 0.01, rx: 0.21, rz: 0.165 }, // Waist
-      { y: 0.64, z: 0.03, rx: 0.26, rz: 0.20 },  // Compact muscular chest
-      { y: 0.76, z: 0.03, rx: 0.275, rz: 0.20 }, // Broad hunched shoulders
-      { y: 0.84, z: 0.06, rx: 0.14, rz: 0.13 },  // Thick neck
+      { y: -0.04, z: 0.0,  rx: 0.205, rz: 0.162 }, // Overlap smoothly inside pelvis
+      { y: 0.08,  z: 0.01, rx: 0.214, rz: 0.168 }, // Waist
+      { y: 0.22,  z: 0.03, rx: 0.262, rz: 0.202 }, // Compact muscular chest
+      { y: 0.34,  z: 0.03, rx: 0.276, rz: 0.202 }, // Broad hunched shoulders
+      { y: 0.43,  z: 0.06, rx: 0.142, rz: 0.132 }, // Thick neck
     ],
-    12
+    22
   );
   const torso = new THREE.Mesh(torsoGeo, skinMat);
   torso.castShadow = true;
   torso.receiveShadow = true;
-  body.add(torso);
+  spine.add(torso);
 
-  // Leather belt with steel buckle & tattered loincloth skirt
-  const beltGeo = createLoftedMeshGeometry(
-    [
-      { y: 0.38, z: 0.0, rx: 0.245, rz: 0.195 },
-      { y: 0.47, z: 0.0, rx: 0.24,  rz: 0.19 },
-    ],
-    12
-  );
-  body.add(new THREE.Mesh(beltGeo, ragMat));
-
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.088, 0.038), guardMat);
-  buckle.position.set(0, 0.425, 0.195);
-  body.add(buckle);
-
-  const loinSkirt = createLoftedMeshGeometry(
-    [
-      { y: 0.26, z: 0.0, rx: 0.265, rz: 0.21 },
-      { y: 0.39, z: 0.0, rx: 0.245, rz: 0.195 },
-    ],
-    10
-  );
-  const skirtMesh = new THREE.Mesh(loinSkirt, ragMat);
-  skirtMesh.castShadow = true;
-  body.add(skirtMesh);
-
-  for (const dir of [-1, 1]) {
-    const flap = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.24, 5), ragMat);
-    flap.rotation.x = dir === 1 ? Math.PI + 0.12 : Math.PI - 0.12;
-    flap.rotation.y = Math.PI / 4;
-    flap.scale.set(1.1, 1, 0.26);
-    flap.position.set(0, 0.26, dir * 0.145);
-    body.add(flap);
-  }
-
-  // Diagonal leather shoulder strap (shown on unarmored Goblin & Red Goblin)
+  // Smooth diagonal leather shoulder strap wrapping cleanly outside the torso over the left shoulder
   const strapGroup = new THREE.Group();
-  const strapMesh = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.46, 0.42), ragMat);
-  strapMesh.position.set(0, 0.62, 0.02);
-  strapMesh.rotation.z = -0.68;
+  const torsoSections = [
+    { y: -0.04, z: 0.0,  rx: 0.205, rz: 0.162 },
+    { y: 0.08,  z: 0.01, rx: 0.214, rz: 0.168 },
+    { y: 0.22,  z: 0.03, rx: 0.262, rz: 0.202 },
+    { y: 0.34,  z: 0.03, rx: 0.276, rz: 0.202 },
+    { y: 0.43,  z: 0.06, rx: 0.142, rz: 0.132 },
+  ];
+  function sampleTorsoAt(y) {
+    if (y <= torsoSections[0].y) return torsoSections[0];
+    const last = torsoSections[torsoSections.length - 1];
+    if (y >= last.y) return last;
+    for (let i = 0; i < torsoSections.length - 1; i++) {
+      const a = torsoSections[i];
+      const b = torsoSections[i + 1];
+      if (y >= a.y && y <= b.y) {
+        const t = (y - a.y) / (b.y - a.y);
+        return {
+          y,
+          z: a.z + (b.z - a.z) * t,
+          rx: a.rx + (b.rx - a.rx) * t,
+          rz: a.rz + (b.rz - a.rz) * t,
+        };
+      }
+    }
+    return last;
+  }
+  const strapPad = 0.022;
+  const strapPoints = [];
+  // Front diagonal: right hip (angle = +PI/2) -> across chest (0) -> left shoulder top (-PI/2)
+  const frontSamples = 7;
+  for (let i = 0; i <= frontSamples; i++) {
+    const f = i / frontSamples;
+    const y = 0.06 + f * 0.29;
+    const theta = (Math.PI * 0.48) - f * (Math.PI * 0.86);
+    const sec = sampleTorsoAt(y);
+    strapPoints.push(
+      new THREE.Vector3(
+        Math.sin(theta) * (sec.rx + strapPad),
+        y,
+        sec.z + Math.cos(theta) * (sec.rz + strapPad)
+      )
+    );
+  }
+  // Over the top of the left shoulder
+  strapPoints.push(new THREE.Vector3(-0.19, 0.395, 0.03));
+  // Back diagonal: left shoulder back -> across back -> right hip
+  const backSamples = 7;
+  for (let i = 0; i <= backSamples; i++) {
+    const f = i / backSamples;
+    const y = 0.35 - f * 0.29;
+    const theta = -Math.PI * 0.62 - f * (Math.PI * 0.86);
+    const sec = sampleTorsoAt(y);
+    strapPoints.push(
+      new THREE.Vector3(
+        Math.sin(theta) * (sec.rx + strapPad),
+        y,
+        sec.z + Math.cos(theta) * (sec.rz + strapPad)
+      )
+    );
+  }
+  const strapCurve = new THREE.CatmullRomCurve3(strapPoints, true, 'catmullrom', 0.45);
+  const strapGeo = new THREE.TubeGeometry(strapCurve, 48, 0.022, 10, true);
+  const strapMesh = new THREE.Mesh(strapGeo, ragMat);
+  strapMesh.castShadow = true;
   strapGroup.add(strapMesh);
   strapGroup.visible = !armored;
-  body.add(strapGroup);
+  spine.add(strapGroup);
 
-  // --- Gnarled goblin head (half-scale, seated snugly on neck) ---
+  // === Neck / Head hierarchy (child of spine, half-scale) ===
   const head = new THREE.Group();
-  head.position.set(0, 0.94, 0.07);
+  head.position.set(0, 0.51, 0.07);
   head.scale.setScalar(0.5);
+
+  // Neck sleeve to prevent any gap when head tilts/turns
+  const neckGeo = createLoftedMeshGeometry(
+    [
+      { y: -0.32, z: -0.02, rx: 0.22, rz: 0.21 },
+      { y: -0.15, z: 0.02,  rx: 0.18, rz: 0.19 },
+    ],
+    18
+  );
+  const neckMesh = new THREE.Mesh(neckGeo, skinMat);
+  head.add(neckMesh);
 
   const skullGeo = createLoftedMeshGeometry(
     [
@@ -271,41 +467,43 @@ export function createGoblinModel(textures, options = {}) {
       { y: 0.30,  z: -0.02, rx: 0.20, rz: 0.21 }, // Upper skull
       { y: 0.35,  z: -0.02, rx: 0.08, rz: 0.09 }, // Apex
     ],
-    12
+    22
   );
   const skull = new THREE.Mesh(skullGeo, skinMat);
   skull.castShadow = true;
   skull.receiveShadow = true;
   head.add(skull);
 
-  // Prominent furrowed brow ridge
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.075, 0.12), skinMat);
-  brow.position.set(0, 0.065, 0.265);
-  brow.rotation.x = 0.25;
+  // Smooth furrowed brow ridge (rounded capsule instead of blocky box)
+  const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.28, 8, 14), skinMat);
+  brow.rotation.z = Math.PI / 2;
+  brow.scale.set(0.95, 1.0, 1.15);
+  brow.position.set(0, 0.068, 0.268);
   head.add(brow);
 
-  // Hooked pointed goblin nose
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.30, 6), skinMat);
+  // Smooth hooked pointed goblin nose
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.30, 14), skinMat);
   nose.rotation.x = Math.PI / 2 + 0.38;
   nose.position.set(0, -0.04, 0.34);
   head.add(nose);
 
-  // Wide toothy grin mouth recess + sharp teeth
+  // Smooth toothy grin mouth recess + sharp teeth
   const mouthMat = new THREE.MeshBasicMaterial({ color: 0x1a0f0e });
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.072, 0.06), mouthMat);
-  mouth.position.set(0, -0.145, 0.24);
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.18, 6, 12), mouthMat);
+  mouth.rotation.z = Math.PI / 2;
+  mouth.position.set(0, -0.145, 0.242);
   head.add(mouth);
 
   for (let i = -2; i <= 2; i++) {
-    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 4), toothMat);
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 10), toothMat);
     tooth.rotation.x = i % 2 === 0 ? Math.PI : 0;
-    tooth.position.set(i * 0.042, i % 2 === 0 ? -0.125 : -0.165, 0.268);
+    tooth.position.set(i * 0.042, i % 2 === 0 ? -0.125 : -0.165, 0.270);
     head.add(tooth);
   }
 
-  // Wide bat-like pointed ears & glowing slanted eyes
+  // Smooth wide bat-like pointed ears & glowing slanted eyes
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.44, 5), skinMat);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.44, 14), skinMat);
     ear.scale.set(0.95, 1, 0.38);
     ear.position.set(side * 0.41, 0.07, -0.02);
     ear.rotation.z = side * -1.24;
@@ -313,101 +511,97 @@ export function createGoblinModel(textures, options = {}) {
     ear.castShadow = true;
     head.add(ear);
 
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), eyeMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 12), eyeMat);
     eye.scale.set(1.2, 0.72, 0.55);
     eye.rotation.z = side * -0.26;
     eye.position.set(side * 0.125, 0.02, 0.28);
     head.add(eye);
   }
-  body.add(head);
+  spine.add(head);
 
-  // --- Connected muscular arms anchored directly at shoulder sockets ---
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.26, 0.72, 0.02);
-  const leftArmMesh = buildGoblinArmToTarget(
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(-0.04, -0.34, 0.16),
-    skinMat,
-    ragMat,
-    toothMat
-  );
-  leftArmPivot.add(leftArmMesh);
-  body.add(leftArmPivot);
+  // === Articulated arms mounted on spine/chest ===
+  const leftArm = buildArticulatedGoblinArm(-1, skinMat, ragMat, toothMat);
+  const leftArmPivot = leftArm.shoulderPivot;
+  const leftElbowPivot = leftArm.elbowPivot;
+  const leftHandPivot = leftArm.handPivot;
+  // Natural slight bend at rest
+  leftElbowPivot.rotation.x = -0.58;
+  spine.add(leftArmPivot);
 
-  const weaponPivot = new THREE.Group();
-  weaponPivot.position.set(0.26, 0.72, 0.02);
+  const rightArm = buildArticulatedGoblinArm(1, skinMat, ragMat, null);
+  const weaponPivot = rightArm.shoulderPivot;
+  const rightElbowPivot = rightArm.elbowPivot;
+  const rightHandPivot = rightArm.handPivot;
+  // Natural combat elbow bend forward at rest
+  rightElbowPivot.rotation.x = -0.95;
+  spine.add(weaponPivot);
 
-  const rightHandPos = new THREE.Vector3(0.05, -0.12, 0.32);
-  const rightArmMesh = buildGoblinArmToTarget(
-    new THREE.Vector3(0, 0, 0),
-    rightHandPos,
-    skinMat,
-    ragMat
-  );
-  weaponPivot.add(rightArmMesh);
-
-  // Slim straight gothic shortsword (sharp edge & quillons aligned forward +Z!)
+  // Slim straight gothic shortsword (attached to rightHandPivot, upright & edge forward +Z)
   const sword = new THREE.Group();
-  sword.position.copy(rightHandPos);
-  sword.rotation.set(0.12, Math.PI / 2, 0);
+  sword.rotation.order = 'XYZ';
+  sword.rotation.set(1.52, 0, 0);
+  sword.position.set(0, -0.01, 0.02);
 
-  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.24, 8), ragMat);
-  sword.add(hilt);
+  // Align hilt/crossguard/blade so the sharp edge faces forward (+Z) without affecting X pitch
+  const swordAlign = new THREE.Group();
+  swordAlign.rotation.y = Math.PI / 2;
+  sword.add(swordAlign);
 
-  const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 1), guardMat);
+  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.24, 16), ragMat);
+  swordAlign.add(hilt);
+
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.050, 14, 10), guardMat);
   pommel.scale.set(1, 1.15, 0.75);
   pommel.position.y = -0.14;
-  sword.add(pommel);
+  swordAlign.add(pommel);
 
-  const crossCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), guardMat);
+  const crossCore = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), guardMat);
   crossCore.scale.set(1.15, 0.75, 0.75);
   crossCore.position.y = 0.13;
-  sword.add(crossCore);
+  swordAlign.add(crossCore);
 
   for (const side of [-1, 1]) {
-    const quillon = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.15, 4), guardMat);
+    const quillon = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.15, 10), guardMat);
     quillon.rotation.z = side * -(Math.PI / 2 + 0.15);
     quillon.position.set(side * 0.09, 0.142, 0);
-    sword.add(quillon);
+    swordAlign.add(quillon);
   }
 
-  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.058, 0.65, 4), cleaverMat);
-  blade.rotation.y = Math.PI / 4;
+  const bladeGeo = new THREE.CylinderGeometry(0.036, 0.058, 0.65, 4);
+  bladeGeo.rotateY(Math.PI / 4);
+  const blade = new THREE.Mesh(bladeGeo, cleaverMat);
   blade.scale.set(1.0, 1, 0.32);
   blade.position.y = 0.465;
   blade.castShadow = true;
-  sword.add(blade);
+  swordAlign.add(blade);
 
-  const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.17, 4), cleaverMat);
-  bladeTip.rotation.y = Math.PI / 4;
+  const bladeTipGeo = new THREE.ConeGeometry(0.036, 0.17, 4);
+  bladeTipGeo.rotateY(Math.PI / 4);
+  const bladeTip = new THREE.Mesh(bladeTipGeo, cleaverMat);
   bladeTip.scale.set(1.0, 1, 0.32);
   bladeTip.position.y = 0.875;
-  sword.add(bladeTip);
+  swordAlign.add(bladeTip);
 
   sword.visible = !archer;
-  weaponPivot.add(sword);
-  body.add(weaponPivot);
+  rightHandPivot.add(sword);
 
   // --- Archer Goblin gear (curved wooden gothic bow, taut string, nocked arrow & back quiver) ---
   const bowGroup = new THREE.Group();
-  bowGroup.position.set(0.0, 0.0, 0.0);
+  bowGroup.rotation.order = 'XYZ';
+  bowGroup.rotation.set(Math.PI / 2, 0, 0);
+  bowGroup.position.set(0.04, 0.0, 0.02);
 
-  // Wooden recurve bow held upright in the extended right hand (+Z forward)
-  const bowHandPos = new THREE.Vector3(0.02, -0.06, 0.36);
   const bow = new THREE.Group();
-  bow.position.copy(bowHandPos);
-
   const bowWoodMat = new THREE.MeshStandardMaterial({
     map: cloneTiledTexture(textures.woodIron, 1, 1.5),
     roughness: 0.86,
     metalness: 0.06,
     color: new THREE.Color('#8f623c'),
-    flatShading: true,
   });
 
   const stringMat = new THREE.MeshBasicMaterial({ color: 0xcfc4a8 });
 
-  // Curved bow stave built with CatmullRomCurve3 + TubeGeometry
+  // Curved bow stave built with CatmullRomCurve3 + smooth TubeGeometry
   const bowCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, -0.52, -0.22), // Lower limb tip
     new THREE.Vector3(0, -0.34, -0.06), // Lower recurve belly
@@ -417,18 +611,18 @@ export function createGoblinModel(textures, options = {}) {
     new THREE.Vector3(0,  0.34, -0.06), // Upper recurve belly
     new THREE.Vector3(0,  0.52, -0.22), // Upper limb tip
   ]);
-  const bowGeo = new THREE.TubeGeometry(bowCurve, 14, 0.026, 6, false);
+  const bowGeo = new THREE.TubeGeometry(bowCurve, 28, 0.026, 12, false);
   const bowStave = new THREE.Mesh(bowGeo, bowWoodMat);
   bowStave.castShadow = true;
   bow.add(bowStave);
 
-  // Leather grip wrap at center of bow
-  const bowGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.16, 8), ragMat);
+  // Smooth leather grip wrap at center of bow
+  const bowGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.16, 16), ragMat);
   bowGrip.position.set(0, 0, 0.05);
   bow.add(bowGrip);
 
   // Taut bowstring spanning top tip to bottom tip
-  const stringGeo = new THREE.CylinderGeometry(0.006, 0.006, 1.04, 4);
+  const stringGeo = new THREE.CylinderGeometry(0.006, 0.006, 1.04, 8);
   const bowString = new THREE.Mesh(stringGeo, stringMat);
   bowString.position.set(0, 0, -0.22);
   bow.add(bowString);
@@ -437,11 +631,11 @@ export function createGoblinModel(textures, options = {}) {
   const arrow = new THREE.Group();
   arrow.position.set(0.01, 0.02, 0.06);
 
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.62, 5), bowWoodMat);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.62, 10), bowWoodMat);
   shaft.rotation.x = Math.PI / 2;
   arrow.add(shaft);
 
-  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.10, 4), cleaverMat);
+  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.10, 8), cleaverMat);
   arrowHead.rotation.x = Math.PI / 2;
   arrowHead.position.z = 0.34;
   arrow.add(arrowHead);
@@ -458,69 +652,72 @@ export function createGoblinModel(textures, options = {}) {
 
   bowGroup.add(bow);
   bowGroup.visible = archer;
-  weaponPivot.add(bowGroup);
+  rightHandPivot.add(bowGroup);
 
-  // Quiver strapped diagonally on the goblin's back (-Z)
+  // Quiver strapped diagonally on the goblin's back (-Z), mounted on spine
   const quiverGroup = new THREE.Group();
-  quiverGroup.position.set(-0.08, 0.64, -0.22);
+  quiverGroup.position.set(-0.08, 0.22, -0.22);
   quiverGroup.rotation.z = -0.45;
   quiverGroup.rotation.x = 0.18;
 
-  const quiverTube = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.40, 8), ragMat);
+  const quiverTube = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.40, 18), ragMat);
   quiverTube.castShadow = true;
   quiverGroup.add(quiverTube);
 
-  const quiverRim = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.014, 5, 8), guardMat);
+  const quiverRim = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.014, 10, 20), guardMat);
   quiverRim.rotation.x = Math.PI / 2;
   quiverRim.position.y = 0.20;
   quiverGroup.add(quiverRim);
 
   // 3 arrows peeking out of the quiver
   for (let i = -1; i <= 1; i++) {
-    const qShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 4), bowWoodMat);
-    qShaft.position.set(i * 0.028, 0.25, (i === 0 ? 0.02 : -0.015));
+    const qShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 8), bowWoodMat);
+    qShaft.position.set(i * 0.028, 0.25, i === 0 ? 0.02 : -0.015);
     qShaft.rotation.z = i * 0.08;
     quiverGroup.add(qShaft);
 
-    const qFletch = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.06, 3), fletchMat);
-    qFletch.position.set(i * 0.036, 0.35, (i === 0 ? 0.02 : -0.015));
+    const qFletch = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.06, 8), fletchMat);
+    qFletch.position.set(i * 0.036, 0.35, i === 0 ? 0.02 : -0.015);
     qFletch.rotation.z = Math.PI + i * 0.08;
     quiverGroup.add(qFletch);
   }
   quiverGroup.visible = archer;
-  body.add(quiverGroup);
+  spine.add(quiverGroup);
 
   // --- Armored Goblin gear (light brushed-steel cuirass, spiked kettle helm, pauldrons & shield) ---
   const chestArmorGroup = new THREE.Group();
   const cuirassGeo = createLoftedMeshGeometry(
     [
-      { y: 0.48, z: 0.01, rx: 0.23, rz: 0.185 },
-      { y: 0.64, z: 0.03, rx: 0.285, rz: 0.222 },
-      { y: 0.77, z: 0.03, rx: 0.295, rz: 0.22 },
+      { y: 0.06, z: 0.01, rx: 0.232, rz: 0.186 },
+      { y: 0.22, z: 0.03, rx: 0.286, rz: 0.224 },
+      { y: 0.35, z: 0.03, rx: 0.296, rz: 0.222 },
     ],
-    12
+    22
   );
   const cuirass = new THREE.Mesh(cuirassGeo, armorMat);
   cuirass.castShadow = true;
   chestArmorGroup.add(cuirass);
 
-  // Central breastplate ridge
-  const chestRidge = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 4), armorMat);
+  // Smooth central breastplate ridge
+  const chestRidge = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 12), armorMat);
   chestRidge.rotation.x = Math.PI;
-  chestRidge.scale.set(1.0, 1, 0.45);
-  chestRidge.position.set(0, 0.64, 0.225);
+  chestRidge.scale.set(1.0, 1, 0.42);
+  chestRidge.position.set(0, 0.22, 0.224);
   chestArmorGroup.add(chestRidge);
 
   for (const side of [-1, 1]) {
     const pauldronGroup = new THREE.Group();
-    pauldronGroup.position.set(side * 0.28, 0.74, 0.02);
+    pauldronGroup.position.set(side * 0.28, 0.32, 0.02);
     pauldronGroup.rotation.z = side * -0.34;
 
-    const pDome = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.58), armorMat);
+    const pDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.155, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      armorMat
+    );
     pDome.scale.set(1.05, 0.85, 1.0);
     pDome.castShadow = true;
 
-    const pRim = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.018, 6, 10), guardMat);
+    const pRim = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.018, 12, 24), guardMat);
     pRim.rotation.x = Math.PI / 2;
     pRim.position.y = -0.02;
 
@@ -528,51 +725,53 @@ export function createGoblinModel(textures, options = {}) {
     chestArmorGroup.add(pauldronGroup);
   }
   chestArmorGroup.visible = armored;
-  body.add(chestArmorGroup);
+  spine.add(chestArmorGroup);
 
   // Spiked riveted kettle/pot helmet (hugging the oversized skull, ears sticking out!)
   const helmetGroup = new THREE.Group();
   const helmGeo = createLoftedMeshGeometry(
     [
-      { y: 0.04, z: 0.0,  rx: 0.325, rz: 0.32 },
+      { y: 0.04, z: 0.0,   rx: 0.325, rz: 0.32 },
       { y: 0.19, z: -0.01, rx: 0.295, rz: 0.295 },
       { y: 0.32, z: -0.02, rx: 0.21,  rz: 0.21 },
       { y: 0.39, z: -0.02, rx: 0.08,  rz: 0.08 },
     ],
-    14
+    24
   );
   const helmMesh = new THREE.Mesh(helmGeo, armorMat);
   helmMesh.castShadow = true;
   helmetGroup.add(helmMesh);
 
   // Riveted helmet brow band
-  const hBrow = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.072, 14), armorMat);
+  const hBrow = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.072, 28), armorMat);
   hBrow.position.set(0, 0.095, 0.0);
   helmetGroup.add(hBrow);
   addRivetRing(helmetGroup, 0.338, 0.095, 12, guardMat, 0.016);
 
-  // Vertical helmet ridge & nasal guard
-  const hArch = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.032, 6, 14, Math.PI), armorMat);
+  // Smooth vertical helmet ridge & rounded nasal guard
+  const hArch = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.032, 12, 28, Math.PI), armorMat);
   hArch.rotation.y = Math.PI / 2;
   hArch.position.set(0, 0.09, -0.01);
   helmetGroup.add(hArch);
 
-  const helmSpike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 6), armorMat);
+  const helmSpike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 16), armorMat);
   helmSpike.position.set(0, 0.48, -0.02);
   helmetGroup.add(helmSpike);
 
-  const nasalGuard = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.18, 0.04), armorMat);
+  const nasalGuard = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.12, 6, 12), armorMat);
+  nasalGuard.scale.set(1.05, 1.0, 0.65);
   nasalGuard.position.set(0, 0.02, 0.32);
   helmetGroup.add(nasalGuard);
 
   helmetGroup.visible = armored;
   head.add(helmetGroup);
 
-  // Battered wooden heater shield reinforced with light steel rim, crossband & spike boss
+  // Battered wooden heater shield mounted on left forearm (leftElbowPivot) so it bends cleanly with the arm
   const shieldGroup = new THREE.Group();
-  shieldGroup.position.set(-0.08, -0.22, 0.14);
+  shieldGroup.position.set(-0.085, -0.11, 0.09);
+  shieldGroup.rotation.order = 'YXZ';
   shieldGroup.rotation.y = -0.82;
-  shieldGroup.rotation.x = -0.22;
+  shieldGroup.rotation.x = 0.25;
 
   const shieldShape = new THREE.Shape();
   shieldShape.moveTo(0, 0.30);
@@ -588,28 +787,31 @@ export function createGoblinModel(textures, options = {}) {
     bevelEnabled: true,
     bevelThickness: 0.012,
     bevelSize: 0.014,
-    bevelSegments: 1,
+    bevelSegments: 3,
   });
   shieldGeo.translate(0, 0, -0.016);
   const shieldBody = new THREE.Mesh(shieldGeo, shieldWoodMat);
   shieldBody.castShadow = true;
   shieldGroup.add(shieldBody);
 
-  const shieldBoss = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.10, 8), armorMat);
+  const shieldBoss = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.10, 18), armorMat);
   shieldBoss.rotation.x = Math.PI / 2;
   shieldBoss.position.set(0, 0.02, 0.05);
   shieldGroup.add(shieldBoss);
 
-  const shieldBandH = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.052, 0.048), armorMat);
+  const shieldBandH = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.38, 6, 12), armorMat);
+  shieldBandH.rotation.z = Math.PI / 2;
+  shieldBandH.scale.set(1.0, 1.0, 0.72);
   shieldBandH.position.set(0, 0.02, 0.022);
   shieldGroup.add(shieldBandH);
 
-  const shieldBandV = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.56, 0.044), armorMat);
+  const shieldBandV = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.50, 6, 12), armorMat);
+  shieldBandV.scale.set(1.0, 1.0, 0.72);
   shieldBandV.position.set(0, -0.01, 0.020);
   shieldGroup.add(shieldBandV);
 
   shieldGroup.visible = armored;
-  leftArmPivot.add(shieldGroup);
+  leftElbowPivot.add(shieldGroup);
 
   // World-space mini HP bar above goblin head
   const hpBarGroup = new THREE.Group();
@@ -663,10 +865,25 @@ export function createGoblinModel(textures, options = {}) {
     root,
     shadowDisc,
     body,
+    // Articulated spine/limb hierarchy
+    pelvis,
+    spine,
+    head,
     leftLegPivot,
     rightLegPivot,
+    leftHipPivot: leftLegPivot,
+    rightHipPivot: rightLegPivot,
+    leftKneePivot,
+    rightKneePivot,
     leftArmPivot,
     weaponPivot,
+    leftShoulderPivot: leftArmPivot,
+    rightShoulderPivot: weaponPivot,
+    leftElbowPivot,
+    rightElbowPivot,
+    leftHandPivot,
+    rightHandPivot,
+    // Materials & UI
     eyeMat,
     hpBarGroup,
     hpFill,

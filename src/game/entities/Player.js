@@ -102,10 +102,17 @@ export class Player extends Entity {
     this.model.arcMat.opacity = 0;
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
+    this.model.hips.rotation.set(0, 0, 0);
+    this.model.spinePivot.rotation.set(0, 0, 0);
     this.model.upperBody.position.set(0, 0, 0);
     this.model.upperBody.rotation.set(0, 0, 0);
+    this.model.neckPivot.rotation.set(0, 0, 0);
     this.model.leftLegPivot.rotation.set(0, 0, 0);
     this.model.rightLegPivot.rotation.set(0, 0, 0);
+    this.model.leftKneePivot.rotation.set(0, 0, 0);
+    this.model.rightKneePivot.rotation.set(0, 0, 0);
+    this.model.leftElbowPivot.rotation.set(0, 0, 0);
+    this.model.rightElbowPivot.rotation.set(0, 0, 0);
     this.model.leftPauldron.position.y = 0.855;
     this.model.rightPauldron.position.y = 0.855;
     this.model.leftPauldron.rotation.set(0, 0, 0.34);
@@ -439,24 +446,36 @@ export class Player extends Entity {
       eased = -0.1 + 1.1 * (1 - Math.pow(1 - t, 3));
     }
 
-    // Pivot upper body slightly with the swing & bow forward slightly into the cleave
     const swingNorm = (eased + 0.1) / 1.1; // 0 (coil) -> 1 (follow-through)
-    const upperTwist = (-0.28 + 0.62 * swingNorm) * this.swingDirection;
-    this.model.upperBody.rotation.y = upperTwist;
-    this.model.upperBody.rotation.x = 0.06 + Math.sin(progress * Math.PI) * 0.18;
+    const dir = this.swingDirection;
+    const strikeCurve = Math.sin(progress * Math.PI);
 
-    // Rotate shoulder pads with the swing drive
-    const arcLift = Math.sin(progress * Math.PI) * 0.14;
-    this.model.leftPauldron.rotation.x = -upperTwist * 0.65;
-    this.model.rightPauldron.rotation.x = upperTwist * 0.65;
-    this.model.leftPauldron.rotation.z = 0.34 + arcLift * (this.swingDirection > 0 ? 1 : 0.45);
-    this.model.rightPauldron.rotation.z = -0.34 - arcLift * (this.swingDirection < 0 ? 1 : 0.45);
+    // Adjacent spine kinematics: coil hips back slightly, whip spine through with pitch & tilt
+    const hipTwist = (-0.14 + 0.28 * swingNorm) * dir;
+    const spineTwist = (-0.30 + 0.66 * swingNorm) * dir;
+    const spinePitch = 0.05 + strikeCurve * 0.20;
+    const spineTilt = (-0.08 + 0.16 * swingNorm) * dir;
 
-    const startYaw = -1.28 * this.swingDirection;
-    const endYaw = 1.24 * this.swingDirection;
+    this.model.hips.rotation.y = hipTwist;
+    this.model.spinePivot.rotation.set(spinePitch, spineTwist, spineTilt);
+    // Counter-rotate neck so gaze stays locked on the enemy through the cleave
+    this.model.neckPivot.rotation.set(-spinePitch * 0.55, -(spineTwist + hipTwist) * 0.58, -spineTilt * 0.5);
+
+    // Keep upperBody zeroed so spinePivot cleanly drives the twist around the waist
+    this.model.upperBody.rotation.set(0, 0, 0);
+
+    // Shoulder protraction/elevation follows the driving arm
+    const arcLift = strikeCurve * 0.15;
+    this.model.leftPauldron.rotation.x = -spineTwist * 0.65;
+    this.model.rightPauldron.rotation.x = spineTwist * 0.65;
+    this.model.leftPauldron.rotation.z = 0.34 + arcLift * (dir > 0 ? 1 : 0.45);
+    this.model.rightPauldron.rotation.z = -0.34 - arcLift * (dir < 0 ? 1 : 0.45);
+
+    const startYaw = -1.28 * dir;
+    const endYaw = 1.24 * dir;
     this.model.swordSwingPivot.rotation.y = startYaw + (endYaw - startYaw) * eased;
-    this.model.swordSwingPivot.rotation.x = -0.08 + Math.sin(progress * Math.PI) * 0.18;
-    this.model.swordSwingPivot.rotation.z = -0.12 * this.swingDirection * (1 - progress * 0.5);
+    this.model.swordSwingPivot.rotation.x = -0.08 + strikeCurve * 0.18;
+    this.model.swordSwingPivot.rotation.z = -0.12 * dir * (1 - progress * 0.5);
 
     // Drop blade horizontal (π/2) for the cleave sweep
     this.model.sword.rotation.x = Math.PI / 2;
@@ -471,50 +490,63 @@ export class Player extends Entity {
           : Math.max(0, (1 - (progress - 0.32) / 0.68) * 0.82);
     this.model.arcMat.opacity = arcAlpha;
     this.model.slashPivot.scale.set(
-      this.swingDirection,
+      dir,
       1,
       0.94 + Math.max(0, eased) * 0.12
     );
-    this.model.slashPivot.rotation.z = 0.15 * this.swingDirection;
-    this.model.slashPivot.rotation.y = (eased - 0.62) * 0.52 * this.swingDirection;
+    this.model.slashPivot.rotation.z = 0.15 * dir;
+    this.model.slashPivot.rotation.y = (eased - 0.62) * 0.52 * dir;
   }
 
   _animateClashRecoil(dt) {
     const t = this.recoilTimer / CLASH.recoilDuration;
+    const dir = this.swingDirection;
     // Kick greatsword upward and back on steel-on-steel rebound
-    const recoilYaw = -0.85 * this.swingDirection * t + (0.24 * -this.swingDirection) * (1 - t);
+    const recoilYaw = -0.85 * dir * t + (0.24 * -dir) * (1 - t);
     const lerp = Math.min(1, 18 * dt);
-    this.model.upperBody.rotation.y += (-0.18 * this.swingDirection * t - this.model.upperBody.rotation.y) * lerp;
-    this.model.upperBody.rotation.x *= Math.exp(-10 * dt);
-    this.model.leftPauldron.rotation.x *= Math.exp(-10 * dt);
-    this.model.rightPauldron.rotation.x *= Math.exp(-10 * dt);
+    const damp = Math.exp(-10 * dt);
+
+    this.model.hips.rotation.y += (-0.08 * dir * t - this.model.hips.rotation.y) * lerp;
+    this.model.spinePivot.rotation.y += (-0.22 * dir * t - this.model.spinePivot.rotation.y) * lerp;
+    this.model.spinePivot.rotation.x += (-0.26 * t - this.model.spinePivot.rotation.x) * lerp;
+    this.model.spinePivot.rotation.z += (0.08 * dir * t - this.model.spinePivot.rotation.z) * lerp;
+    this.model.neckPivot.rotation.x += (0.16 * t - this.model.neckPivot.rotation.x) * lerp;
+    this.model.neckPivot.rotation.y += (0.14 * dir * t - this.model.neckPivot.rotation.y) * lerp;
+    this.model.neckPivot.rotation.z *= damp;
+
+    this.model.upperBody.rotation.y *= damp;
+    this.model.upperBody.rotation.x *= damp;
+    this.model.leftPauldron.rotation.x *= damp;
+    this.model.rightPauldron.rotation.x *= damp;
     this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * lerp;
     this.model.rightPauldron.rotation.z += (-0.34 - this.model.rightPauldron.rotation.z) * lerp;
     this.model.swordSwingPivot.rotation.y += (recoilYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 20 * dt);
     this.model.swordSwingPivot.rotation.x += (-0.36 * t - this.model.swordSwingPivot.rotation.x) * Math.min(1, 20 * dt);
-    this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
+    this.model.swordSwingPivot.rotation.z *= damp;
     this.model.sword.rotation.x += (0.45 - this.model.sword.rotation.x) * lerp;
-    this.model.sword.rotation.z *= Math.exp(-10 * dt);
+    this.model.sword.rotation.z *= damp;
     this.model.arcMat.opacity = Math.max(0, this.model.arcMat.opacity - dt * 10);
   }
 
   _animateSwordIdle(dt) {
-    // Hold two-handed greatsword pointing upright in front of the knight's chest
-    const restYaw = 0.24 * this.restSide + Math.sin(this.animTime * 2.1) * 0.04;
+    // Hold two-handed greatsword pointing upright in front of the knight's chest with subtle breathing sway
+    const breath = Math.sin(this.animTime * 2.1);
+    const restYaw = 0.24 * this.restSide + breath * 0.04;
     const restPitch = Math.sin(this.animTime * 1.9) * 0.025;
     const targetBladePitch = 0.24 + Math.sin(this.animTime * 1.9) * 0.02;
     const targetBladeRoll = -0.1 * this.restSide;
 
     const pLerp = Math.min(1, 10 * dt);
-    this.model.upperBody.rotation.y *= Math.exp(-10 * dt);
-    this.model.upperBody.rotation.x *= Math.exp(-10 * dt);
-    this.model.leftPauldron.rotation.x *= Math.exp(-10 * dt);
-    this.model.rightPauldron.rotation.x *= Math.exp(-10 * dt);
+    const damp = Math.exp(-10 * dt);
+    this.model.upperBody.rotation.y *= damp;
+    this.model.upperBody.rotation.x *= damp;
+    this.model.leftPauldron.rotation.x *= damp;
+    this.model.rightPauldron.rotation.x *= damp;
     this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * pLerp;
     this.model.rightPauldron.rotation.z += (-0.34 - this.model.rightPauldron.rotation.z) * pLerp;
     this.model.swordSwingPivot.rotation.y += (restYaw - this.model.swordSwingPivot.rotation.y) * Math.min(1, 9 * dt);
     this.model.swordSwingPivot.rotation.x += (restPitch - this.model.swordSwingPivot.rotation.x) * Math.min(1, 9 * dt);
-    this.model.swordSwingPivot.rotation.z *= Math.exp(-10 * dt);
+    this.model.swordSwingPivot.rotation.z *= damp;
     this.model.sword.rotation.x += (targetBladePitch - this.model.sword.rotation.x) * pLerp;
     this.model.sword.rotation.z += (targetBladeRoll - this.model.sword.rotation.z) * pLerp;
     this.model.arcMat.opacity = Math.max(0, this.model.arcMat.opacity - dt * 6);
@@ -522,46 +554,107 @@ export class Player extends Entity {
 
   _animateBody(moveMag, dt) {
     const moving = moveMag > 0.08 && this.dashTimer <= 0;
+    const swinging = this.swingTimer > 0 && this.recoilTimer <= 0;
     const stride = this.animTime * 8.8;
+    const k = Math.min(1, 12 * dt);
+    const damp = Math.exp(-12 * dt);
 
     if (this.recoilTimer > 0) {
-      this.model.body.rotation.x = -0.32 * (this.recoilTimer / CLASH.recoilDuration);
-      this.model.body.position.y = 0.03;
-      this.model.upperBody.position.y = 0;
+      const t = this.recoilTimer / CLASH.recoilDuration;
+      this.model.body.rotation.x += (-0.18 * t - this.model.body.rotation.x) * k;
+      this.model.body.position.y += (0.02 - this.model.body.position.y) * k;
+      this.model.upperBody.position.y *= damp;
+      this.model.leftLegPivot.rotation.x += (-0.28 * t - this.model.leftLegPivot.rotation.x) * k;
+      this.model.rightLegPivot.rotation.x += (0.18 * t - this.model.rightLegPivot.rotation.x) * k;
+      this.model.leftKneePivot.rotation.x += (0.42 * t - this.model.leftKneePivot.rotation.x) * k;
+      this.model.rightKneePivot.rotation.x += (0.28 * t - this.model.rightKneePivot.rotation.x) * k;
       this.model.leftPauldron.position.y = 0.855;
       this.model.rightPauldron.position.y = 0.855;
     } else if (this.dashTimer > 0) {
-      this.model.body.rotation.x = 0.34;
-      this.model.body.position.y = 0.08;
-      this.model.upperBody.position.y = 0;
-      this.model.leftLegPivot.rotation.x = -0.65;
-      this.model.rightLegPivot.rotation.x = 0.55;
+      this.model.body.rotation.x += (0.32 - this.model.body.rotation.x) * k;
+      this.model.body.position.y += (0.06 - this.model.body.position.y) * k;
+      this.model.upperBody.position.y *= damp;
+      this.model.hips.rotation.y *= damp;
+      this.model.spinePivot.rotation.set(0.18, 0, 0);
+      this.model.neckPivot.rotation.set(-0.24, 0, 0);
+      // Dynamic dash stride with bent knees
+      this.model.leftLegPivot.rotation.x = -0.68;
+      this.model.leftKneePivot.rotation.x = 0.56;
+      this.model.rightLegPivot.rotation.x = 0.52;
+      this.model.rightKneePivot.rotation.x = 0.82;
       this.model.cloakPivot.rotation.x = 0.85;
       this.model.leftPauldron.position.y = 0.875;
       this.model.rightPauldron.position.y = 0.875;
     } else if (moving) {
-      this.model.body.rotation.x += (0.14 - this.model.body.rotation.x) * Math.min(1, 12 * dt);
-      this.model.body.position.y = Math.abs(Math.sin(stride)) * 0.055 * moveMag;
-      this.model.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.095 * moveMag;
-      this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.62 * moveMag;
-      this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.62 * moveMag;
+      const sinS = Math.sin(stride);
+      const cosS = Math.cos(stride);
+
+      this.model.body.rotation.x += (0.12 - this.model.body.rotation.x) * k;
+      this.model.body.position.y = Math.abs(sinS) * 0.048 * moveMag;
+      this.model.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.065 * moveMag;
+
+      // Realistic gait: thigh swings (-X forward, +X back), knee bends backward (+X) on swing phase
+      const leftHipAngle = sinS * 0.58 * moveMag;
+      const rightHipAngle = -sinS * 0.58 * moveMag;
+      // Knee bends most while foot lifts/swings forward (cosS > 0 for left, cosS < 0 for right) + light cushion on stance
+      const leftKneeBend = (Math.max(0, cosS) * 0.78 + Math.max(0, -sinS) * 0.18) * moveMag;
+      const rightKneeBend = (Math.max(0, -cosS) * 0.78 + Math.max(0, sinS) * 0.18) * moveMag;
+
+      this.model.leftLegPivot.rotation.x = leftHipAngle;
+      this.model.rightLegPivot.rotation.x = rightHipAngle;
+      this.model.leftKneePivot.rotation.x = leftKneeBend;
+      this.model.rightKneePivot.rotation.x = rightKneeBend;
+
+      // Hip counter-rotation & opposite spine twist when not overridden by active sword swing
+      if (!swinging) {
+        const hipYaw = -sinS * 0.14 * moveMag;
+        const spineYaw = sinS * 0.18 * moveMag;
+        const spineTilt = sinS * 0.055 * moveMag;
+        const spinePitch = 0.06 * moveMag + Math.abs(sinS) * 0.04 * moveMag;
+        this.model.hips.rotation.y += (hipYaw - this.model.hips.rotation.y) * k;
+        this.model.spinePivot.rotation.set(spinePitch, spineYaw, spineTilt);
+        this.model.neckPivot.rotation.set(-spinePitch * 0.55, -(spineYaw + hipYaw) * 0.6, -spineTilt * 0.6);
+      }
+
       this.model.cloakPivot.rotation.x = 0.34 + moveMag * 0.34 + Math.sin(stride * 2) * 0.08;
       // Delayed pauldron jump/bounce on a separate phase from the upper body
       const pPhase = stride - 1.1;
-      const bounce = Math.abs(Math.sin(pPhase)) * 0.068 * moveMag;
+      const bounce = Math.abs(Math.sin(pPhase)) * 0.060 * moveMag;
       const sway = Math.sin(pPhase) * 0.022 * moveMag;
       this.model.leftPauldron.position.y = 0.855 + bounce + sway;
       this.model.rightPauldron.position.y = 0.855 + bounce - sway;
     } else {
-      this.model.body.rotation.x += (0 - this.model.body.rotation.x) * Math.min(1, 12 * dt);
-      this.model.body.position.y = Math.sin(this.animTime * 2.8) * 0.025;
-      this.model.leftLegPivot.rotation.x *= Math.exp(-12 * dt);
-      this.model.rightLegPivot.rotation.x *= Math.exp(-12 * dt);
+      // Idle stance: subtle breathing (chest/spine rise, pitch & gentle tilt, soft knees)
+      const breath = Math.sin(this.animTime * 2.4);
+      this.model.body.rotation.x += (0 - this.model.body.rotation.x) * k;
+      this.model.body.position.y = Math.max(0, breath * 0.012);
+
+      if (swinging) {
+        // Plant knees firmly in athletic stance during stationary sword swing
+        const dir = this.swingDirection;
+        this.model.leftLegPivot.rotation.x += ((-0.26 * dir) - this.model.leftLegPivot.rotation.x) * k;
+        this.model.rightLegPivot.rotation.x += ((0.26 * dir) - this.model.rightLegPivot.rotation.x) * k;
+        this.model.leftKneePivot.rotation.x += (0.28 - this.model.leftKneePivot.rotation.x) * k;
+        this.model.rightKneePivot.rotation.x += (0.28 - this.model.rightKneePivot.rotation.x) * k;
+      } else {
+        this.model.hips.rotation.y *= damp;
+        this.model.spinePivot.rotation.x += (breath * 0.032 - this.model.spinePivot.rotation.x) * k;
+        this.model.spinePivot.rotation.y += (Math.sin(this.animTime * 1.15) * 0.035 - this.model.spinePivot.rotation.y) * k;
+        this.model.spinePivot.rotation.z += (Math.sin(this.animTime * 1.6) * 0.022 - this.model.spinePivot.rotation.z) * k;
+        this.model.neckPivot.rotation.x += (-breath * 0.025 - this.model.neckPivot.rotation.x) * k;
+        this.model.neckPivot.rotation.y += (-Math.sin(this.animTime * 1.15) * 0.025 - this.model.neckPivot.rotation.y) * k;
+        this.model.neckPivot.rotation.z *= damp;
+
+        this.model.leftLegPivot.rotation.x *= damp;
+        this.model.rightLegPivot.rotation.x *= damp;
+        this.model.leftKneePivot.rotation.x += (0.04 + breath * 0.015 - this.model.leftKneePivot.rotation.x) * k;
+        this.model.rightKneePivot.rotation.x += (0.04 + breath * 0.015 - this.model.rightKneePivot.rotation.x) * k;
+      }
+
       this.model.cloakPivot.rotation.x = 0.14 + Math.sin(this.animTime * 2.5) * 0.05;
-      const pSettle = Math.min(1, 12 * dt);
-      this.model.upperBody.position.y += (0 - this.model.upperBody.position.y) * pSettle;
-      this.model.leftPauldron.position.y += (0.855 - this.model.leftPauldron.position.y) * pSettle;
-      this.model.rightPauldron.position.y += (0.855 - this.model.rightPauldron.position.y) * pSettle;
+      this.model.upperBody.position.y += (0 - this.model.upperBody.position.y) * k;
+      this.model.leftPauldron.position.y += (0.855 + breath * 0.010 - this.model.leftPauldron.position.y) * k;
+      this.model.rightPauldron.position.y += (0.855 + breath * 0.010 - this.model.rightPauldron.position.y) * k;
     }
 
     // Subtle range ring cue: glows warm brass-gold when auto-attack target is in vicinity
@@ -600,16 +693,25 @@ export class Player extends Entity {
     const k = Math.min(1, 7 * dt);
     const damp = Math.exp(-8 * dt);
 
-    // Fall flat on back
-    this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * k;
+    // Fall flat on back with helmet, arms, hands, and sword touching the ground
+    this.model.body.rotation.x += (-1.57 - this.model.body.rotation.x) * k;
     this.model.body.position.y += (0.24 - this.model.body.position.y) * k;
+    this.model.hips.rotation.y *= damp;
+    this.model.spinePivot.rotation.x *= damp;
+    this.model.spinePivot.rotation.y *= damp;
+    this.model.spinePivot.rotation.z *= damp;
+    this.model.neckPivot.rotation.x *= damp;
+    this.model.neckPivot.rotation.y += (0.18 - this.model.neckPivot.rotation.y) * k;
+    this.model.neckPivot.rotation.z *= damp;
     this.model.upperBody.position.y *= damp;
     this.model.upperBody.rotation.x *= damp;
     this.model.upperBody.rotation.y *= damp;
 
-    // Straighten both legs flat on the ground
-    this.model.leftLegPivot.rotation.x *= damp;
-    this.model.rightLegPivot.rotation.x *= damp;
+    // Relaxed slightly bent legs flat on the ground
+    this.model.leftLegPivot.rotation.x += (0.04 - this.model.leftLegPivot.rotation.x) * k;
+    this.model.rightLegPivot.rotation.x += (0.08 - this.model.rightLegPivot.rotation.x) * k;
+    this.model.leftKneePivot.rotation.x += (0.10 - this.model.leftKneePivot.rotation.x) * k;
+    this.model.rightKneePivot.rotation.x += (0.16 - this.model.rightKneePivot.rotation.x) * k;
 
     // Settle pauldrons flat
     this.model.leftPauldron.position.y += (0.855 - this.model.leftPauldron.position.y) * k;
@@ -619,16 +721,18 @@ export class Player extends Entity {
     this.model.leftPauldron.rotation.z += (0.34 - this.model.leftPauldron.rotation.z) * k;
     this.model.rightPauldron.rotation.z += (-0.34 - this.model.rightPauldron.rotation.z) * k;
 
-    // T-pose arms stretched straight out to the sides (no longer holding sword together)
-    this.model.leftArmPivot.rotation.x *= damp;
+    // Sprawl arms flat onto the ground (no upward-floating elbows/hands)
+    this.model.leftArmPivot.scale.set(1, 1, 1);
+    this.model.leftArmPivot.rotation.x += (0.62 - this.model.leftArmPivot.rotation.x) * k;
     this.model.leftArmPivot.rotation.y *= damp;
-    this.model.leftArmPivot.rotation.z += (-Math.PI / 2 - this.model.leftArmPivot.rotation.z) * k;
-    this.model.leftArmPivot.scale.y += (0.48 - this.model.leftArmPivot.scale.y) * k;
+    this.model.leftArmPivot.rotation.z += ((-Math.PI / 2 + 0.35) - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftElbowPivot.rotation.x += (-0.02 - this.model.leftElbowPivot.rotation.x) * k;
 
-    this.model.rightArmPivot.rotation.x *= damp;
+    this.model.rightArmPivot.scale.set(1, 1, 1);
+    this.model.rightArmPivot.rotation.x += (0.62 - this.model.rightArmPivot.rotation.x) * k;
     this.model.rightArmPivot.rotation.y *= damp;
-    this.model.rightArmPivot.rotation.z += (Math.PI / 2 - this.model.rightArmPivot.rotation.z) * k;
-    this.model.rightArmPivot.scale.y += (0.48 - this.model.rightArmPivot.scale.y) * k;
+    this.model.rightArmPivot.rotation.z += ((Math.PI / 2 - 0.30) - this.model.rightArmPivot.rotation.z) * k;
+    this.model.rightElbowPivot.rotation.x += (-0.02 - this.model.rightElbowPivot.rotation.x) * k;
 
     // Drop sword flat on the ground cleanly beside the fallen body (no helmet/chest overlap)
     this.model.swordSwingPivot.rotation.x *= damp;

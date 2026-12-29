@@ -142,10 +142,19 @@ export class Goblin extends Entity {
 
     this.model.body.rotation.set(0, 0, 0);
     this.model.body.position.set(0, 0, 0);
+    this.model.pelvis.position.set(0, 0.36, 0);
+    this.model.pelvis.rotation.set(0, 0, 0);
+    this.model.spine.rotation.set(0, 0, 0);
+    this.model.head.rotation.set(0, 0, 0);
     this.model.leftLegPivot.rotation.set(0, 0, 0);
     this.model.rightLegPivot.rotation.set(0, 0, 0);
+    this.model.leftKneePivot.rotation.set(0, 0, 0);
+    this.model.rightKneePivot.rotation.set(0, 0, 0);
     this.model.leftArmPivot.rotation.set(0, 0, 0);
+    this.model.leftElbowPivot.rotation.set(-0.58, 0, 0);
     this.model.weaponPivot.rotation.set(0, 0, 0);
+    this.model.rightElbowPivot.rotation.set(-0.95, 0, 0);
+    this.model.rightHandPivot.rotation.set(0, 0, 0);
     this.model.shadowDisc.position.set(0, 0.02, 0);
     this.model.shadowDisc.scale.set(1, 1, 1);
     this.model.eyeMat.color.setHex(isCrimson ? 0xff4524 : isArcher ? 0xd9ff42 : 0xffa62b);
@@ -567,14 +576,28 @@ export class Goblin extends Entity {
       case GoblinState.EVADE_JUMP: {
         this.stateTimer -= dt;
         const progress = 1 - Math.max(0, this.stateTimer / 0.28);
+        const arc = Math.sin(progress * Math.PI);
         this.vx = this.evadeDirX * 7.4;
         this.vz = this.evadeDirZ * 7.4;
-        this.model.body.position.y = Math.sin(progress * Math.PI) * 0.48;
-        this.model.body.rotation.x = -0.22;
+        this.model.body.position.y = arc * 0.48;
+        this.model.body.rotation.x = -0.18 * arc;
+        this.model.pelvis.position.y = 0.36;
+        this.model.pelvis.rotation.set(-0.12 * arc, 0, 0);
+        this.model.spine.rotation.set(-0.16 * arc, 0, 0);
+        this.model.head.rotation.set(0.22 * arc, 0, 0);
+        // Tuck knees and elbows tight mid-evade
+        this.model.leftLegPivot.rotation.x = -0.45 * arc;
+        this.model.rightLegPivot.rotation.x = -0.35 * arc;
+        this.model.leftKneePivot.rotation.x = 0.85 * arc;
+        this.model.rightKneePivot.rotation.x = 0.72 * arc;
         this.model.weaponPivot.rotation.x = -0.4;
+        this.model.rightElbowPivot.rotation.x = -1.25;
+        this.model.leftArmPivot.rotation.x = -0.35 * arc;
+        this.model.leftElbowPivot.rotation.x = -1.1;
 
         if (this.stateTimer <= 0) {
           this.model.body.position.y = 0;
+          this.model.body.rotation.x = 0;
           this.state = GoblinState.CHASE;
           this.attackDelayTimer = 0.35 + Math.random() * 0.4;
         }
@@ -585,11 +608,24 @@ export class Goblin extends Entity {
         this.stateTimer -= dt;
         const progress = 1 - Math.max(0, this.stateTimer / 0.36);
         const ease = 1 - Math.pow(1 - Math.min(1, progress * 1.4), 2);
-        // Facing stays locked during windup
+        // Facing stays locked during windup; deep crouch & coil spine/shoulder back
         this.model.body.position.y = -0.14 * ease;
-        this.model.body.rotation.x = 0.28 * ease;
-        this.model.weaponPivot.rotation.x = -1.15 * ease;
-        this.model.weaponPivot.rotation.y = -0.3 * this.strikeSide * ease;
+        this.model.body.rotation.x = 0.08 * ease;
+        this.model.pelvis.position.y = 0.36 - 0.04 * ease;
+        this.model.pelvis.rotation.set(0.18 * ease, -0.12 * this.strikeSide * ease, 0);
+        this.model.spine.rotation.set(0.24 * ease, -0.38 * this.strikeSide * ease, -0.08 * this.strikeSide * ease);
+        this.model.head.rotation.set(-0.32 * ease, 0.35 * this.strikeSide * ease, 0);
+        // Deeply bent crouching knees
+        this.model.leftLegPivot.rotation.x = -0.58 * ease;
+        this.model.rightLegPivot.rotation.x = -0.42 * ease;
+        this.model.leftKneePivot.rotation.x = 0.95 * ease;
+        this.model.rightKneePivot.rotation.x = 0.78 * ease;
+        // Cock weapon arm high & back with bent elbow
+        this.model.weaponPivot.rotation.x = -2.15 * ease;
+        this.model.weaponPivot.rotation.y = -0.35 * this.strikeSide * ease;
+        this.model.rightElbowPivot.rotation.x = -0.95 - 0.35 * ease;
+        this.model.leftArmPivot.rotation.x = 0.15 * ease;
+        this.model.leftElbowPivot.rotation.x = -0.85;
         this.model.eyeMat.color.setHex(0xffdf7a);
 
         if (this.stateTimer <= 0) {
@@ -611,11 +647,31 @@ export class Goblin extends Entity {
           this.vz = fZ * 9.2;
         }
 
-        this.model.body.position.y = Math.sin(progress * Math.PI) * 0.72;
+        const arc = Math.sin(progress * Math.PI);
         const chopEase = 1 - Math.pow(1 - progress, 2);
-        this.model.weaponPivot.rotation.x = -1.15 + chopEase * 2.8;
-        this.model.weaponPivot.rotation.y = (-0.3 + chopEase * 1.1) * this.strikeSide;
-        this.model.body.rotation.x = 0.35 * Math.sin(progress * Math.PI);
+        this.model.body.position.y = arc * 0.72;
+        this.model.body.rotation.x = 0.22 * arc;
+        this.model.pelvis.position.y = 0.36;
+        this.model.pelvis.rotation.set(0.1 * arc, 0.16 * this.strikeSide * chopEase, 0);
+        // Whip spine forward and twist through into the slam
+        this.model.spine.rotation.set(
+          0.24 - 0.12 + 0.42 * chopEase,
+          (-0.38 + 0.85 * chopEase) * this.strikeSide,
+          0.1 * this.strikeSide * arc
+        );
+        this.model.head.rotation.set(-0.28 * arc, -0.3 * this.strikeSide * chopEase, 0);
+        // Knees tuck mid-air then extend for landing
+        this.model.leftLegPivot.rotation.x = -0.55 * arc;
+        this.model.rightLegPivot.rotation.x = 0.25 * arc;
+        this.model.leftKneePivot.rotation.x = 0.9 * arc;
+        this.model.rightKneePivot.rotation.x = 0.45 * arc;
+        // Drive right shoulder forward & snap wrist so sword points straight forward (+Z) at final frame
+        this.model.weaponPivot.rotation.x = -2.15 + chopEase * 1.47;
+        this.model.weaponPivot.rotation.y = (-0.25 + chopEase * 0.45) * this.strikeSide;
+        this.model.rightElbowPivot.rotation.x = -1.30 + chopEase * 1.18;
+        this.model.rightHandPivot.rotation.x = chopEase * 0.35;
+        this.model.leftArmPivot.rotation.x = 0.25 * chopEase;
+        this.model.leftElbowPivot.rotation.x = -0.65;
 
         if (!this.strikeHitChecked && !this.strikeClashed && progress >= 0.6) {
           this.onAttackHitFrame?.(this);
@@ -635,15 +691,37 @@ export class Goblin extends Entity {
         this.stateTimer -= dt;
         const progress = 1 - Math.max(0, this.stateTimer / GOBLIN.windupDuration);
         const raiseEase = 1 - Math.pow(1 - Math.min(1, progress * 1.45), 2);
-        const tremble = Math.sin(this.animTime * 42) * 0.045 * progress;
+        const tremble = Math.sin(this.animTime * 42) * 0.04 * progress;
 
         // Facing is locked as soon as windup starts so dashes can evade cleanly
-
-        // Cock upright cleaver back behind shoulder (-1.1 rad on X) with slight back-lean
-        this.model.weaponPivot.rotation.x = -1.1 * raiseEase + tremble;
+        // Coil pelvis, spine & shoulder back with bent elbow
+        this.model.pelvis.position.y = 0.36 - 0.025 * raiseEase;
+        this.model.pelvis.rotation.set(0.06 * raiseEase, -0.14 * this.strikeSide * raiseEase, 0);
+        this.model.body.rotation.x = -0.06 * raiseEase;
+        this.model.body.rotation.z = tremble * 0.4;
+        this.model.spine.rotation.set(
+          -0.28 * raiseEase + tremble * 0.5,
+          -0.44 * this.strikeSide * raiseEase,
+          -0.1 * this.strikeSide * raiseEase
+        );
+        this.model.head.rotation.set(
+          0.22 * raiseEase,
+          0.38 * this.strikeSide * raiseEase,
+          0.06 * this.strikeSide * raiseEase
+        );
+        // Braced slightly crouched stance
+        this.model.leftLegPivot.rotation.x = -0.26 * raiseEase;
+        this.model.rightLegPivot.rotation.x = 0.16 * raiseEase;
+        this.model.leftKneePivot.rotation.x = 0.42 * raiseEase;
+        this.model.rightKneePivot.rotation.x = 0.24 * raiseEase;
+        // Raise blade overhead & back with deep elbow bend
+        this.model.weaponPivot.rotation.x = -2.05 * raiseEase + tremble;
         this.model.weaponPivot.rotation.y = -0.35 * this.strikeSide * raiseEase;
-        this.model.body.rotation.x = -0.22 * raiseEase;
-        this.model.body.rotation.z = tremble * 0.6;
+        this.model.rightElbowPivot.rotation.x = -0.95 - 0.35 * raiseEase;
+        this.model.rightHandPivot.rotation.x = 0;
+        // Counter-balance off-arm
+        this.model.leftArmPivot.rotation.x = -0.28 * raiseEase;
+        this.model.leftElbowPivot.rotation.x = -0.92;
         this.model.eyeMat.color.setHex(progress > 0.7 ? 0xffdf7a : 0xff5a24);
 
         if (this.stateTimer <= 0) {
@@ -659,11 +737,34 @@ export class Goblin extends Entity {
         this.model.eyeMat.color.setHex(0xff3b24);
         const progress = 1 - Math.max(0, this.stateTimer / GOBLIN.strikeDuration);
 
-        // Overhead-to-downward cleaver chop from the cocked -1.1 pose to +1.65
+        // Drive spine & right shoulder forward into a clean downward slash ending straight forward (+Z)
         const chopEase = 1 - Math.pow(1 - progress, 2);
-        this.model.weaponPivot.rotation.x = -1.1 + chopEase * 2.75;
-        this.model.weaponPivot.rotation.y = (-0.35 + chopEase * 1.15) * this.strikeSide;
-        this.model.body.rotation.x = -0.22 + 0.52 * Math.sin(progress * Math.PI);
+        const whipArc = Math.sin(progress * Math.PI);
+        this.model.pelvis.position.y = 0.36 - 0.02 * whipArc;
+        this.model.pelvis.rotation.set(0.08 * whipArc, -0.10 * this.strikeSide * chopEase, 0);
+        this.model.body.rotation.x = -0.04 + 0.16 * whipArc;
+        this.model.spine.rotation.set(
+          -0.28 + 0.62 * chopEase,
+          (-0.44 + 0.22 * chopEase) * this.strikeSide,
+          0.10 * this.strikeSide * whipArc
+        );
+        this.model.head.rotation.set(
+          0.22 - 0.34 * whipArc,
+          0.18 * this.strikeSide * chopEase,
+          0
+        );
+        // Step into the slash with bent front knee
+        this.model.leftLegPivot.rotation.x = -0.34 * chopEase;
+        this.model.rightLegPivot.rotation.x = 0.24 * chopEase;
+        this.model.leftKneePivot.rotation.x = 0.48 * chopEase;
+        this.model.rightKneePivot.rotation.x = 0.2 * chopEase;
+        // Extend shoulder forward & snap wrist so sword points straight forward (+Z) at final frame
+        this.model.weaponPivot.rotation.x = -2.05 + chopEase * 1.53;
+        this.model.weaponPivot.rotation.y = (-0.25 + chopEase * 0.40) * this.strikeSide;
+        this.model.rightElbowPivot.rotation.x = -1.30 + chopEase * 1.18;
+        this.model.rightHandPivot.rotation.x = chopEase * 0.35;
+        this.model.leftArmPivot.rotation.x = 0.22 * chopEase;
+        this.model.leftElbowPivot.rotation.x = -0.68;
 
         // Slight lunge stopped cleanly short of overlapping player
         if (dist > GOBLIN.preferredStandoff * 0.96) {
@@ -688,11 +789,30 @@ export class Goblin extends Entity {
 
       case GoblinState.RECOVER: {
         this.stateTimer -= dt;
+        const damp = Math.exp(-9 * dt);
+        const k = Math.min(1, 9 * dt);
         this.model.eyeMat.color.setHex(0xff8c2b);
-        this.model.weaponPivot.rotation.x *= Math.exp(-9 * dt);
-        this.model.weaponPivot.rotation.y *= Math.exp(-9 * dt);
-        this.model.body.rotation.x *= Math.exp(-9 * dt);
-        this.model.body.position.y *= Math.exp(-9 * dt);
+        this.model.weaponPivot.rotation.x *= damp;
+        this.model.weaponPivot.rotation.y *= damp;
+        this.model.rightElbowPivot.rotation.x += (-0.95 - this.model.rightElbowPivot.rotation.x) * k;
+        this.model.rightHandPivot.rotation.x *= damp;
+        this.model.leftArmPivot.rotation.x *= damp;
+        this.model.leftElbowPivot.rotation.x += (-0.58 - this.model.leftElbowPivot.rotation.x) * k;
+        this.model.body.rotation.x *= damp;
+        this.model.body.position.y *= damp;
+        this.model.pelvis.position.y += (0.36 - this.model.pelvis.position.y) * k;
+        this.model.pelvis.rotation.x *= damp;
+        this.model.pelvis.rotation.y *= damp;
+        this.model.spine.rotation.x += (0.08 - this.model.spine.rotation.x) * k;
+        this.model.spine.rotation.y *= damp;
+        this.model.spine.rotation.z *= damp;
+        this.model.head.rotation.x *= damp;
+        this.model.head.rotation.y *= damp;
+        this.model.head.rotation.z *= damp;
+        this.model.leftLegPivot.rotation.x *= damp;
+        this.model.rightLegPivot.rotation.x *= damp;
+        this.model.leftKneePivot.rotation.x += (0.14 - this.model.leftKneePivot.rotation.x) * k;
+        this.model.rightKneePivot.rotation.x += (0.14 - this.model.rightKneePivot.rotation.x) * k;
 
         if (dist < GOBLIN.retreatDistance) {
           this.vx = -dirX * GOBLIN.moveSpeed * 0.5;
@@ -707,10 +827,22 @@ export class Goblin extends Entity {
 
       case GoblinState.STAGGER: {
         this.stateTimer -= dt;
-        this.model.body.rotation.x = -0.34;
+        // Whip spine and head backward sharply with bent elbows & knees
+        this.model.body.rotation.x = -0.18;
         this.model.body.rotation.z = 0;
         this.model.body.position.y = 0;
-        this.model.weaponPivot.rotation.x = -0.45;
+        this.model.pelvis.position.y = 0.34;
+        this.model.pelvis.rotation.set(-0.08, 0, 0);
+        this.model.spine.rotation.set(-0.28, 0.14 * this.strikeSide, 0.08 * this.strikeSide);
+        this.model.head.rotation.set(-0.24, -0.12 * this.strikeSide, 0);
+        this.model.leftLegPivot.rotation.x = -0.18;
+        this.model.rightLegPivot.rotation.x = 0.12;
+        this.model.leftKneePivot.rotation.x = 0.38;
+        this.model.rightKneePivot.rotation.x = 0.28;
+        this.model.leftArmPivot.rotation.x = -0.52;
+        this.model.leftElbowPivot.rotation.x = -1.1;
+        this.model.weaponPivot.rotation.x = -0.55;
+        this.model.rightElbowPivot.rotation.x = -1.25;
         if (this.stateTimer <= 0) {
           this.state = GoblinState.CHASE;
         }
@@ -718,23 +850,42 @@ export class Goblin extends Entity {
       }
 
       case GoblinState.STUNNED: {
-        // 1-second dazed stun after 2 or 3 blade clashes: bow forward with arms slack
+        // 1-second dazed stun after 2 or 3 blade clashes: grounded dizzy sway while left hand holds temple
         this.stateTimer -= dt;
         const k = Math.min(1, 14 * dt);
-        this.model.body.rotation.x += (0.58 - this.model.body.rotation.x) * k;
-        this.model.body.rotation.z *= Math.exp(-14 * dt);
-        this.model.body.position.y += (-0.14 - this.model.body.position.y) * k;
-        this.model.leftLegPivot.rotation.x *= Math.exp(-14 * dt);
-        this.model.rightLegPivot.rotation.x *= Math.exp(-14 * dt);
-        this.model.leftArmPivot.rotation.x += (0.35 - this.model.leftArmPivot.rotation.x) * k;
-        this.model.leftArmPivot.rotation.y *= Math.exp(-14 * dt);
-        this.model.weaponPivot.rotation.x += (0.55 - this.model.weaponPivot.rotation.x) * k;
-        this.model.weaponPivot.rotation.y += (0.2 - this.model.weaponPivot.rotation.y) * k;
+        const sway = Math.sin(this.animTime * 4.5);
+        const throb = Math.abs(sway) * 0.03;
+        this.model.body.rotation.x += (0.04 - this.model.body.rotation.x) * k;
+        this.model.body.rotation.z += (0 - this.model.body.rotation.z) * k;
+        this.model.body.position.y += (0 - this.model.body.position.y) * k;
+        this.model.pelvis.position.y += (0.35 - this.model.pelvis.position.y) * k;
+        this.model.pelvis.rotation.x += (0.08 - this.model.pelvis.rotation.x) * k;
+        this.model.pelvis.rotation.y += (0 - this.model.pelvis.rotation.y) * k;
+        this.model.spine.rotation.x += (0.42 + throb - this.model.spine.rotation.x) * k;
+        this.model.spine.rotation.y += (sway * 0.12 - this.model.spine.rotation.y) * k;
+        this.model.spine.rotation.z += (sway * 0.08 - this.model.spine.rotation.z) * k;
+        this.model.head.rotation.x += (0.28 + throb - this.model.head.rotation.x) * k;
+        this.model.head.rotation.y += (-sway * 0.18 - this.model.head.rotation.y) * k;
+        this.model.head.rotation.z += (0 - this.model.head.rotation.z) * k;
+        this.model.leftLegPivot.rotation.x += (-0.22 - this.model.leftLegPivot.rotation.x) * k;
+        this.model.rightLegPivot.rotation.x += (-0.20 - this.model.rightLegPivot.rotation.x) * k;
+        this.model.leftKneePivot.rotation.x += (0.42 - this.model.leftKneePivot.rotation.x) * k;
+        this.model.rightKneePivot.rotation.x += (0.40 - this.model.rightKneePivot.rotation.x) * k;
+        // Free left hand reaches up to hold/steady the left temple, tracking head yaw during sway
+        this.model.leftArmPivot.rotation.x += (-1.95 - sway * 0.04 - this.model.leftArmPivot.rotation.x) * k;
+        this.model.leftArmPivot.rotation.y += (0.05 + sway * 0.03 - this.model.leftArmPivot.rotation.y) * k;
+        this.model.leftArmPivot.rotation.z += (0.28 - this.model.leftArmPivot.rotation.z) * k;
+        this.model.leftElbowPivot.rotation.x += (-1.62 - sway * 0.06 - this.model.leftElbowPivot.rotation.x) * k;
+        // Right weapon arm droops naturally downward/forward with a bent elbow
+        this.model.weaponPivot.rotation.x += (0.38 - this.model.weaponPivot.rotation.x) * k;
+        this.model.weaponPivot.rotation.y += (0.16 - this.model.weaponPivot.rotation.y) * k;
+        this.model.rightElbowPivot.rotation.x += (-0.52 - this.model.rightElbowPivot.rotation.x) * k;
         // Softly pulsing dimmed yellow eyes to signal vulnerability
         this.model.eyeMat.color.setHex(Math.sin(this.animTime * 8) > 0 ? 0xf5d66b : 0x5c5338);
 
         if (this.stateTimer <= 0) {
           this.model.body.rotation.z = 0;
+          this.model.leftArmPivot.rotation.z = 0;
           this.state = GoblinState.CHASE;
         }
         break;
@@ -753,17 +904,32 @@ export class Goblin extends Entity {
 
         this.model.setArrowNocked(true, progress);
         this.model.body.position.y = -0.04 * progress;
-        this.model.body.rotation.x = -0.1 * progress;
+        this.model.body.rotation.x = 0;
         this.model.body.rotation.z = 0;
-        this.model.leftLegPivot.rotation.x = 0;
-        this.model.rightLegPivot.rotation.x = 0;
-        this.model.weaponPivot.rotation.x = -0.06;
-        this.model.weaponPivot.rotation.y = 0.08;
-        this.model.leftArmPivot.rotation.x = -1.1;
-        this.model.leftArmPivot.rotation.y = 0.65 + 0.35 * progress;
+        this.model.pelvis.position.y = 0.35 - 0.015 * progress;
+        this.model.pelvis.rotation.set(0.05 * progress, -0.18 * progress, 0);
+        // Twist spine sideways to draw bow with head peering down the arrow
+        this.model.spine.rotation.set(-0.08 * progress, -0.32 * progress, 0);
+        this.model.head.rotation.set(0.06 * progress, 0.44 * progress, 0);
+        // Braced archery crouch
+        this.model.leftLegPivot.rotation.x = -0.18 * progress;
+        this.model.rightLegPivot.rotation.x = 0.14 * progress;
+        this.model.leftKneePivot.rotation.x = 0.32 * progress;
+        this.model.rightKneePivot.rotation.x = 0.24 * progress;
+        // Right bow arm extends straight forward (+Z) upright with YXZ counter-yaw
+        const bowYaw = -(this.model.pelvis.rotation.y + this.model.spine.rotation.y);
+        this.model.weaponPivot.rotation.order = 'YXZ';
+        this.model.weaponPivot.rotation.set(-Math.PI / 2, bowYaw, 0);
+        this.model.rightElbowPivot.rotation.x = -0.04;
+        // Left draw arm reaches across chest to the bowstring and pulls back cleanly
+        this.model.leftArmPivot.rotation.order = 'YXZ';
+        this.model.leftArmPivot.rotation.set(-1.46 + 0.08 * progress, 0.72 + 0.34 * progress, 0);
+        this.model.leftElbowPivot.rotation.x = -0.18 - 0.78 * progress;
         this.model.eyeMat.color.setHex(progress > 0.7 ? 0xffe67a : 0xd9ff42);
 
         if (this.stateTimer <= 0) {
+          this.model.weaponPivot.rotation.order = 'XYZ';
+          this.model.leftArmPivot.rotation.order = 'XYZ';
           this.model.setArrowNocked(false, 0);
           this.onShootArrow?.(this);
           this.state = GoblinState.CHASE;
@@ -796,7 +962,7 @@ export class Goblin extends Entity {
       }
 
       case GoblinState.CHEER: {
-        // Stay in place and do 3 little excited jumps with raised arms before attacking again
+        // Stay in place and do 3 little excited jumps with raised arms & bent elbows/knees
         this.vx = 0;
         this.vz = 0;
         this.stateTimer -= dt;
@@ -807,21 +973,36 @@ export class Goblin extends Entity {
         this.model.body.position.y = hop * GOBLIN.cheerJumpHeight;
         this.model.body.rotation.x = -0.06 * hop;
         this.model.body.rotation.z = 0;
-        this.model.leftLegPivot.rotation.x = 0.22 * hop;
-        this.model.rightLegPivot.rotation.x = 0.22 * hop;
-        this.model.leftArmPivot.rotation.x = -1.05 - 0.35 * hop;
+        this.model.pelvis.position.y = 0.36;
+        this.model.pelvis.rotation.set(0, Math.sin(progress * Math.PI * 6) * 0.14, 0);
+        this.model.spine.rotation.set(-0.12 * hop, Math.sin(progress * Math.PI * 6) * 0.16, 0);
+        this.model.head.rotation.set(-0.18 * hop, 0, 0);
+        this.model.leftLegPivot.rotation.x = -0.25 * hop;
+        this.model.rightLegPivot.rotation.x = -0.25 * hop;
+        this.model.leftKneePivot.rotation.x = 0.65 * hop;
+        this.model.rightKneePivot.rotation.x = 0.65 * hop;
+        this.model.leftArmPivot.rotation.x = -1.15 - 0.35 * hop;
         this.model.leftArmPivot.rotation.y = 0;
-        this.model.weaponPivot.rotation.x = -0.95 - 0.35 * hop;
+        this.model.leftElbowPivot.rotation.x = -0.85 + 0.35 * hop;
+        this.model.weaponPivot.rotation.x = -1.05 - 0.35 * hop;
         this.model.weaponPivot.rotation.y = -0.2;
+        this.model.rightElbowPivot.rotation.x = -0.85 + 0.35 * hop;
         this.model.eyeMat.color.setHex(0xffc94d);
 
         if (this.stateTimer <= 0) {
           this.model.body.position.y = 0;
           this.model.body.rotation.x = 0;
+          this.model.pelvis.rotation.set(0, 0, 0);
+          this.model.spine.rotation.set(0, 0, 0);
+          this.model.head.rotation.set(0, 0, 0);
           this.model.leftLegPivot.rotation.x = 0;
           this.model.rightLegPivot.rotation.x = 0;
+          this.model.leftKneePivot.rotation.x = 0;
+          this.model.rightKneePivot.rotation.x = 0;
           this.model.leftArmPivot.rotation.x = 0;
+          this.model.leftElbowPivot.rotation.x = -0.58;
           this.model.weaponPivot.rotation.x = 0;
+          this.model.rightElbowPivot.rotation.x = -0.95;
           this.state = GoblinState.CHASE;
           this.attackDelayTimer = randomAttackDelay() * 0.6;
         }
@@ -835,11 +1016,17 @@ export class Goblin extends Entity {
       this.state !== GoblinState.CHEER &&
       this.state !== GoblinState.STUNNED
     ) {
-      const targetX = this.shieldBlockTimer > 0 ? -0.95 : -0.26;
-      const targetY = this.shieldBlockTimer > 0 ? 0.55 : 0.22;
-      this.model.leftArmPivot.rotation.x += (targetX - this.model.leftArmPivot.rotation.x) * Math.min(1, 18 * dt);
-      this.model.leftArmPivot.rotation.y += (targetY - this.model.leftArmPivot.rotation.y) * Math.min(1, 18 * dt);
-    } else if (this.state !== GoblinState.ARCHER_WINDUP) {
+      const targetX = this.shieldBlockTimer > 0 ? -0.85 : -0.24;
+      const targetY = this.shieldBlockTimer > 0 ? 0.52 : 0.22;
+      const targetElbowX = this.shieldBlockTimer > 0 ? -1.35 : -0.98;
+      const k = Math.min(1, 18 * dt);
+      this.model.leftArmPivot.rotation.x += (targetX - this.model.leftArmPivot.rotation.x) * k;
+      this.model.leftArmPivot.rotation.y += (targetY - this.model.leftArmPivot.rotation.y) * k;
+      this.model.leftElbowPivot.rotation.x += (targetElbowX - this.model.leftElbowPivot.rotation.x) * k;
+    } else if (
+      this.state !== GoblinState.ARCHER_WINDUP &&
+      this.state !== GoblinState.STUNNED
+    ) {
       this.model.leftArmPivot.rotation.y *= Math.exp(-10 * dt);
     }
 
@@ -854,25 +1041,73 @@ export class Goblin extends Entity {
   }
 
   _animateIdle() {
-    this.model.body.position.y = Math.sin(this.animTime * 3.1) * 0.03;
-    this.model.body.rotation.x = 0.05;
+    const breath = Math.sin(this.animTime * 3.1);
+    const peer = Math.sin(this.animTime * 1.45);
+    const sway = Math.cos(this.animTime * 2.1);
+
+    // Subtle crouched sneaky breathing
+    this.model.body.position.y = breath * 0.022;
+    this.model.body.rotation.x = 0.02;
     this.model.body.rotation.z = 0;
-    this.model.leftLegPivot.rotation.x = 0;
-    this.model.rightLegPivot.rotation.x = 0;
-    this.model.weaponPivot.rotation.x = Math.sin(this.animTime * 2.4) * 0.08;
-    this.model.weaponPivot.rotation.y = -0.35;
+
+    this.model.pelvis.position.y = 0.35 + breath * 0.01;
+    this.model.pelvis.rotation.set(0.06, sway * 0.04, 0);
+
+    // Spine hunches slightly and breathes
+    this.model.spine.rotation.set(0.11 + breath * 0.035, -sway * 0.05, sway * 0.025);
+    // Head counter-levels and peers sneakily side to side
+    this.model.head.rotation.set(-0.08 - breath * 0.02, peer * 0.16, -sway * 0.04);
+
+    // Slightly bent athletic idle knees
+    this.model.leftLegPivot.rotation.x = -0.10;
+    this.model.rightLegPivot.rotation.x = -0.08;
+    this.model.leftKneePivot.rotation.x = 0.22 - breath * 0.03;
+    this.model.rightKneePivot.rotation.x = 0.18 - breath * 0.03;
+
+    // Naturally bent elbows with gentle breathing motion
+    this.model.leftArmPivot.rotation.x = -0.12 + breath * 0.04;
+    this.model.leftElbowPivot.rotation.x = -0.58 - breath * 0.05;
+    this.model.weaponPivot.rotation.x = -0.10 + Math.sin(this.animTime * 2.4) * 0.07;
+    this.model.weaponPivot.rotation.y = -0.32;
+    this.model.rightElbowPivot.rotation.x = -0.95 - breath * 0.06;
   }
 
   _animateRun(speedRatio) {
     const stride = this.animTime * 15.5;
-    this.model.body.position.y = Math.abs(Math.sin(stride)) * 0.1;
-    this.model.body.rotation.x = 0.16;
+    const s = Math.sin(stride);
+    const c = Math.cos(stride);
+
+    // Crouched bounce with hip twist
+    this.model.body.position.y = Math.abs(s) * 0.095;
+    this.model.body.rotation.x = 0.08;
     this.model.body.rotation.z = 0;
-    this.model.leftLegPivot.rotation.x = Math.sin(stride) * 0.72 * speedRatio;
-    this.model.rightLegPivot.rotation.x = -Math.sin(stride) * 0.72 * speedRatio;
-    this.model.leftArmPivot.rotation.x = -Math.sin(stride) * 0.45;
-    this.model.weaponPivot.rotation.x = Math.sin(stride) * 0.22;
+
+    this.model.pelvis.position.y = 0.35 - Math.abs(c) * 0.015;
+    this.model.pelvis.rotation.set(0.08, s * 0.16 * speedRatio, c * 0.05 * speedRatio);
+
+    // Opposite spine/chest twist & sneaky hunched lean
+    this.model.spine.rotation.set(
+      0.20 + Math.abs(s) * 0.05,
+      -s * 0.22 * speedRatio,
+      -c * 0.06 * speedRatio
+    );
+    // Head stays leveled forward looking at target
+    this.model.head.rotation.set(-0.22, s * 0.12 * speedRatio, c * 0.03 * speedRatio);
+
+    // Active knee bend: swing leg bends knee back (+X), stance leg cushions slightly
+    const leftSwing = Math.max(0, -s);
+    const rightSwing = Math.max(0, s);
+    this.model.leftLegPivot.rotation.x = s * 0.68 * speedRatio;
+    this.model.rightLegPivot.rotation.x = -s * 0.68 * speedRatio;
+    this.model.leftKneePivot.rotation.x = (0.18 + leftSwing * 0.85) * speedRatio;
+    this.model.rightKneePivot.rotation.x = (0.18 + rightSwing * 0.85) * speedRatio;
+
+    // Swinging arms with active bent elbows
+    this.model.leftArmPivot.rotation.x = -s * 0.52 * speedRatio;
+    this.model.leftElbowPivot.rotation.x = -0.68 - Math.max(0, s) * 0.42 * speedRatio;
+    this.model.weaponPivot.rotation.x = s * 0.28 * speedRatio;
     this.model.weaponPivot.rotation.y = -0.25;
+    this.model.rightElbowPivot.rotation.x = -0.95 - Math.max(0, -s) * 0.28 * speedRatio;
   }
 
   _animateDeath(dt) {
@@ -882,18 +1117,33 @@ export class Goblin extends Entity {
     this.model.body.rotation.x += (-1.52 - this.model.body.rotation.x) * k;
     this.model.body.position.y += (0.20 - this.model.body.position.y) * k;
 
-    // Straighten both legs flat on the ground so neither stays raised
-    this.model.leftLegPivot.rotation.x *= damp;
-    this.model.rightLegPivot.rotation.x *= damp;
+    // Whip spine & head backward limp onto the ground
+    this.model.pelvis.position.y += (0.36 - this.model.pelvis.position.y) * k;
+    this.model.pelvis.rotation.x *= damp;
+    this.model.pelvis.rotation.y *= damp;
+    this.model.spine.rotation.x += (-0.16 - this.model.spine.rotation.x) * k;
+    this.model.spine.rotation.y *= damp;
+    this.model.spine.rotation.z *= damp;
+    this.model.head.rotation.x += (-0.28 - this.model.head.rotation.x) * k;
+    this.model.head.rotation.y += (0.22 - this.model.head.rotation.y) * k;
+    this.model.head.rotation.z *= damp;
 
-    // Lay left arm flat beside torso
+    // Relax legs flat with natural slight knee bend
+    this.model.leftLegPivot.rotation.x += (-0.08 - this.model.leftLegPivot.rotation.x) * k;
+    this.model.rightLegPivot.rotation.x += (-0.04 - this.model.rightLegPivot.rotation.x) * k;
+    this.model.leftKneePivot.rotation.x += (0.18 - this.model.leftKneePivot.rotation.x) * k;
+    this.model.rightKneePivot.rotation.x += (0.12 - this.model.rightKneePivot.rotation.x) * k;
+
+    // Lay left arm limp beside torso with naturally bent elbow
     this.model.leftArmPivot.rotation.x *= damp;
     this.model.leftArmPivot.rotation.z += (-0.28 - this.model.leftArmPivot.rotation.z) * k;
+    this.model.leftElbowPivot.rotation.x += (-0.32 - this.model.leftElbowPivot.rotation.x) * k;
 
     // Drop right weapon arm outward to the side so sword/bow falls flat onto the ground
     this.model.weaponPivot.rotation.x *= damp;
     this.model.weaponPivot.rotation.y += (1.42 - this.model.weaponPivot.rotation.y) * Math.min(1, 6 * dt);
     this.model.weaponPivot.rotation.z *= damp;
+    this.model.rightElbowPivot.rotation.x += (-0.38 - this.model.rightElbowPivot.rotation.x) * k;
 
     // Slide shadow under the fallen torso/head (which lie toward -Z) without enlarging it
     this.model.shadowDisc.position.z += (-0.56 - this.model.shadowDisc.position.z) * k;

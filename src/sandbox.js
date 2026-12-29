@@ -9,6 +9,7 @@ import {
 } from './game/models/goblinModel.js';
 import { createTrollModel } from './game/models/trollModel.js';
 import { createWoundedManModel } from './game/models/woundedManModel.js';
+import { createFilikModel, animateFilik, FILIK_ANIMATIONS } from './game/models/filikModel.js';
 import { createDeadSoldierModel } from './game/models/deadSoldierModel.js';
 import { createDeadScoutModel } from './game/models/deadScoutModel.js';
 import { Effects } from './game/systems/Effects.js';
@@ -96,6 +97,7 @@ let armoredGoblinModel = null;
 let archerGoblinModel = null;
 let trollModel = null;
 let bolganModel = null;
+let filikModel = null;
 let deadSoldierAModel = null;
 let deadSoldierBModel = null;
 let deadScoutAModel = null;
@@ -119,6 +121,7 @@ function applyModelLayout() {
     !archerGoblinModel ||
     !trollModel ||
     !bolganModel ||
+    !filikModel ||
     !deadSoldierAModel ||
     !deadSoldierBModel ||
     !deadScoutAModel ||
@@ -136,6 +139,7 @@ function applyModelLayout() {
   archerGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'archerGoblin';
   trollModel.root.visible = activeModelMode === 'all' || activeModelMode === 'troll';
   bolganModel.root.visible = activeModelMode === 'all' || activeModelMode === 'bolgan';
+  filikModel.root.visible = activeModelMode === 'all' || activeModelMode === 'filik';
   deadSoldierAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadSoldierA';
   deadSoldierBModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadSoldierB';
   deadScoutAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutA';
@@ -153,13 +157,14 @@ function applyModelLayout() {
   trollModel.hpBarGroup.visible = false;
 
   if (activeModelMode === 'all') {
-    playerModel.root.position.set(-3.4, 0, -0.5);
-    goblinModel.root.position.set(-2.3, 0, -0.5);
-    redGoblinModel.root.position.set(-1.2, 0, -0.5);
-    armoredGoblinModel.root.position.set(-0.05, 0, -0.5);
-    archerGoblinModel.root.position.set(1.1, 0, -0.5);
-    trollModel.root.position.set(2.45, 0, -0.5);
-    bolganModel.root.position.set(3.85, 0, -0.4);
+    playerModel.root.position.set(-3.7, 0, -0.5);
+    filikModel.root.position.set(-2.65, 0, -0.5);
+    goblinModel.root.position.set(-1.6, 0, -0.5);
+    redGoblinModel.root.position.set(-0.55, 0, -0.5);
+    armoredGoblinModel.root.position.set(0.5, 0, -0.5);
+    archerGoblinModel.root.position.set(1.55, 0, -0.5);
+    trollModel.root.position.set(2.75, 0, -0.5);
+    bolganModel.root.position.set(4.0, 0, -0.4);
     deadSoldierAModel.root.position.set(-2.8, 0, 1.6);
     deadSoldierBModel.root.position.set(-1.3, 0, 1.6);
     deadScoutAModel.root.position.set(0.25, 0, 1.6);
@@ -176,6 +181,7 @@ function applyModelLayout() {
     archerGoblinModel.root.position.set(0, 0, 0);
     trollModel.root.position.set(0, 0, 0);
     bolganModel.root.position.set(0, 0, 0);
+    filikModel.root.position.set(0, 0, 0);
     deadSoldierAModel.root.position.set(0, 0, 0);
     deadSoldierBModel.root.position.set(0, 0, 0);
     deadScoutAModel.root.position.set(0, 0, 0);
@@ -209,7 +215,7 @@ function setCameraPreset(preset) {
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
-      ? 1.85
+      ? 1.92
       : activeModelMode === 'troll'
         ? 1.15
         : isChest
@@ -243,6 +249,7 @@ function updateWireframe() {
     archerGoblinModel,
     trollModel,
     bolganModel,
+    filikModel,
     deadSoldierAModel,
     deadSoldierBModel,
     deadScoutAModel,
@@ -268,7 +275,9 @@ function updateWireframe() {
 const ANIM_DEFS = {
   idle: 'Idle',
   walk: 'Walk / Run',
+  run: 'Run',
   attack: 'Attack',
+  dodge: 'Dodge',
   dash: 'Dash',
   recoil: 'Clash Recoil',
   leap: 'Leap Strike',
@@ -290,7 +299,9 @@ const MODEL_ANIMATIONS = {
   all: [
     'idle',
     'walk',
+    'run',
     'attack',
+    'dodge',
     'dash',
     'recoil',
     'leap',
@@ -331,6 +342,7 @@ const MODEL_ANIMATIONS = {
     'death',
   ],
   bolgan: ['idle'],
+  filik: FILIK_ANIMATIONS,
   deadSoldierA: ['idle'],
   deadSoldierB: ['idle'],
   deadScoutA: ['idle'],
@@ -347,18 +359,27 @@ function resetModelPoses() {
   if (playerModel) {
     playerModel.body.position.set(0, 0, 0);
     playerModel.body.rotation.set(0, 0, 0);
+    playerModel.hips?.position.set(0, 0.59, 0);
+    playerModel.hips?.rotation.set(0, 0, 0);
+    playerModel.spinePivot?.rotation.set(0, 0, 0);
     playerModel.upperBody.position.set(0, 0, 0);
     playerModel.upperBody.rotation.set(0, 0, 0);
+    playerModel.neckPivot?.rotation.set(0, 0, 0);
+    playerModel.head?.rotation.set(0, 0, 0);
     playerModel.leftPauldron.position.y = 0.855;
     playerModel.rightPauldron.position.y = 0.855;
     playerModel.leftPauldron.rotation.set(0, 0, 0.34);
     playerModel.rightPauldron.rotation.set(0, 0, -0.34);
     playerModel.leftLegPivot.rotation.set(0, 0, 0);
     playerModel.rightLegPivot.rotation.set(0, 0, 0);
+    playerModel.leftKneePivot?.rotation.set(0, 0, 0);
+    playerModel.rightKneePivot?.rotation.set(0, 0, 0);
     playerModel.leftArmPivot.rotation.set(0, 0, 0);
     playerModel.leftArmPivot.scale.set(1, 1, 1);
     playerModel.rightArmPivot.rotation.set(0, 0, 0);
     playerModel.rightArmPivot.scale.set(1, 1, 1);
+    playerModel.leftElbowPivot?.rotation.set(0, 0, 0);
+    playerModel.rightElbowPivot?.rotation.set(0, 0, 0);
     playerModel.cloakPivot.rotation.set(0.14, 0, 0);
     playerModel.lanternPivot.rotation.set(0, 0, 0);
     playerModel.swordSwingPivot.rotation.set(0, 0.24, 0);
@@ -379,10 +400,17 @@ function resetModelPoses() {
     if (!g) continue;
     g.body.position.set(0, 0, 0);
     g.body.rotation.set(0, 0, 0);
+    g.pelvis?.rotation.set(0, 0, 0);
+    g.spine?.rotation.set(0, 0, 0);
+    g.head?.rotation.set(0, 0, 0);
     g.leftLegPivot.rotation.set(0, 0, 0);
     g.rightLegPivot.rotation.set(0, 0, 0);
+    g.leftKneePivot?.rotation.set(0, 0, 0);
+    g.rightKneePivot?.rotation.set(0, 0, 0);
     g.leftArmPivot.rotation.set(0, 0, 0);
     g.weaponPivot.rotation.set(0, 0, 0);
+    g.leftElbowPivot?.rotation.set(-0.58, 0, 0);
+    g.rightElbowPivot?.rotation.set(-0.95, 0, 0);
     g.shadowDisc.position.set(0, 0.02, 0);
     g.shadowDisc.scale.set(1, 1, 1);
     g.eyeMat.color.setHex(eyeHex);
@@ -392,13 +420,19 @@ function resetModelPoses() {
   if (trollModel) {
     trollModel.body.position.set(0, 0.02, 0);
     trollModel.body.rotation.set(0, 0, 0);
-    trollModel.upperBody.position.set(0, 0.66, 0);
+    trollModel.pelvisPivot?.rotation.set(0, 0, 0);
+    trollModel.upperBody.position.set(0, 0.16, 0);
     trollModel.upperBody.rotation.set(0, 0, 0);
+    trollModel.chestPivot?.rotation.set(0, 0, 0);
+    trollModel.neckPivot?.rotation.set(0, 0, 0);
     trollModel.head.rotation.set(0, 0, 0);
     trollModel.leftLegPivot.rotation.set(0, 0, 0);
     trollModel.rightLegPivot.rotation.set(0, 0, 0);
+    trollModel.leftKneePivot?.rotation.set(0, 0, 0);
+    trollModel.rightKneePivot?.rotation.set(0, 0, 0);
     trollModel.leftArmPivot.rotation.set(-0.26, 0, 0.16);
     trollModel.weaponPivot.rotation.set(-0.34, 0, -0.14);
+    trollModel.leftElbowPivot?.rotation.set(-0.22, 0, -0.52);
     trollModel.rightElbowPivot.rotation.set(
       TROLL_DEFAULT_RIGHT_ELBOW.x,
       TROLL_DEFAULT_RIGHT_ELBOW.y,
@@ -413,6 +447,9 @@ function resetModelPoses() {
     trollModel.shadowDisc.scale.set(1, 1, 1);
     trollModel.eyeMat.color.setHex(0xa8e8ff);
   }
+  if (filikModel) {
+    animateFilik(filikModel, 'idle', 0);
+  }
   lastTrollFxKey = '';
 }
 
@@ -424,20 +461,26 @@ function animatePlayer(t) {
 
   // Restore non-death defaults cleanly before evaluating pose
   playerModel.sword.position.set(0, -0.06, 0.25);
-  playerModel.shadowDisc.position.set(0, 0.02, 0);
+  playerModel.shadowDisc.position.set(0, 0.002, 0);
   playerModel.arcMat.opacity = 0;
 
   if (anim === 'idle') {
-    playerModel.body.position.y = Math.sin(t * 2.8) * 0.025;
+    const breath = Math.sin(t * 2.8);
+    playerModel.body.position.y = Math.max(0, breath * 0.012);
     playerModel.body.rotation.x = 0;
+    playerModel.hips?.rotation.set(0, 0, Math.sin(t * 1.4) * 0.015);
+    playerModel.spinePivot?.rotation.set(breath * 0.022, 0, -Math.sin(t * 1.4) * 0.012);
     playerModel.upperBody.position.y = 0;
     playerModel.upperBody.rotation.set(0, 0, 0);
+    playerModel.neckPivot?.rotation.set(-breath * 0.014, 0, 0);
     playerModel.leftPauldron.position.y = 0.855;
     playerModel.rightPauldron.position.y = 0.855;
     playerModel.leftPauldron.rotation.set(0, 0, 0.34);
     playerModel.rightPauldron.rotation.set(0, 0, -0.34);
     playerModel.leftLegPivot.rotation.x = 0;
     playerModel.rightLegPivot.rotation.x = 0;
+    playerModel.leftKneePivot?.rotation.set(0.06, 0, 0);
+    playerModel.rightKneePivot?.rotation.set(0.06, 0, 0);
     playerModel.cloakPivot.rotation.x = 0.14 + Math.sin(t * 2.5) * 0.05;
     playerModel.lanternPivot.rotation.set(Math.sin(t * 2.2) * 0.03, 0, 0.04);
     playerModel.swordSwingPivot.rotation.set(Math.sin(t * 1.9) * 0.025, 0.24 + Math.sin(t * 2.0) * 0.04, 0);
@@ -447,18 +490,26 @@ function animatePlayer(t) {
     const pPhase = stride - 1.1;
     const bounce = Math.abs(Math.sin(pPhase)) * 0.068;
     const sway = Math.sin(pPhase) * 0.022;
-    playerModel.body.position.y = Math.abs(Math.sin(stride)) * 0.055;
+    const s = Math.sin(stride);
+    const leftSwing = Math.max(0, s);
+    const rightSwing = Math.max(0, -s);
+    playerModel.body.position.y = Math.abs(s) * 0.055;
     playerModel.body.rotation.x = 0.14;
+    playerModel.hips?.rotation.set(0, -s * 0.12, s * 0.04);
+    playerModel.spinePivot?.rotation.set(0.04, s * 0.18, -s * 0.035);
     playerModel.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.095;
     playerModel.upperBody.rotation.set(0, 0, 0);
+    playerModel.neckPivot?.rotation.set(-0.08, -s * 0.08, 0);
     playerModel.leftPauldron.position.y = 0.855 + bounce + sway;
     playerModel.rightPauldron.position.y = 0.855 + bounce - sway;
     playerModel.leftPauldron.rotation.set(0, 0, 0.34);
     playerModel.rightPauldron.rotation.set(0, 0, -0.34);
-    playerModel.leftLegPivot.rotation.x = Math.sin(stride) * 0.62;
-    playerModel.rightLegPivot.rotation.x = -Math.sin(stride) * 0.62;
+    playerModel.leftLegPivot.rotation.x = s * 0.62;
+    playerModel.rightLegPivot.rotation.x = -s * 0.62;
+    playerModel.leftKneePivot?.rotation.set(0.12 + leftSwing * 0.62, 0, 0);
+    playerModel.rightKneePivot?.rotation.set(0.12 + rightSwing * 0.62, 0, 0);
     playerModel.cloakPivot.rotation.x = 0.68 + Math.sin(stride * 2) * 0.08;
-    playerModel.lanternPivot.rotation.set(Math.sin(stride) * 0.18, 0, Math.cos(stride * 0.5) * 0.1);
+    playerModel.lanternPivot.rotation.set(s * 0.18, 0, Math.cos(stride * 0.5) * 0.1);
     playerModel.swordSwingPivot.rotation.set(0.04, 0.22, 0);
     playerModel.sword.rotation.set(0.26, 0, -0.1);
   } else if (anim === 'attack') {
@@ -536,16 +587,23 @@ function animatePlayer(t) {
   } else if (anim === 'death') {
     const k = Math.min(1, t / 0.55);
     const ease = 1 - Math.pow(1 - k, 3);
-    playerModel.body.rotation.x = -1.52 * ease;
+    playerModel.body.rotation.x = -1.57 * ease;
     playerModel.body.position.y = 0.24 * ease;
+    playerModel.hips?.rotation.set(0, 0, 0);
+    playerModel.spinePivot?.rotation.set(0, 0, 0);
     playerModel.upperBody.position.y = 0;
     playerModel.upperBody.rotation.set(0, 0, 0);
-    playerModel.leftLegPivot.rotation.x = 0;
-    playerModel.rightLegPivot.rotation.x = 0;
-    playerModel.leftArmPivot.rotation.set(0, 0, (-Math.PI / 2) * ease);
-    playerModel.leftArmPivot.scale.y = 1 - 0.52 * ease;
-    playerModel.rightArmPivot.rotation.set(0, 0, (Math.PI / 2) * ease);
-    playerModel.rightArmPivot.scale.y = 1 - 0.52 * ease;
+    playerModel.neckPivot?.rotation.set(0, 0.18 * ease, 0);
+    playerModel.leftLegPivot.rotation.x = 0.04 * ease;
+    playerModel.rightLegPivot.rotation.x = 0.08 * ease;
+    playerModel.leftKneePivot?.rotation.set(0.10 * ease, 0, 0);
+    playerModel.rightKneePivot?.rotation.set(0.16 * ease, 0, 0);
+    playerModel.leftArmPivot.rotation.set(0.62 * ease, 0, (-Math.PI / 2 + 0.35) * ease);
+    playerModel.leftArmPivot.scale.set(1, 1, 1);
+    playerModel.rightArmPivot.rotation.set(0.62 * ease, 0, (Math.PI / 2 - 0.30) * ease);
+    playerModel.rightArmPivot.scale.set(1, 1, 1);
+    playerModel.leftElbowPivot?.rotation.set(-0.02 * ease, 0, 0);
+    playerModel.rightElbowPivot?.rotation.set(-0.02 * ease, 0, 0);
     playerModel.swordSwingPivot.rotation.set(0, 0.24 * (1 - ease), 0);
     playerModel.sword.position.set(0.86 * ease, -0.06 - 0.02 * ease, 0.25 - 0.61 * ease);
     playerModel.sword.rotation.set(0.24 * (1 - ease), 0, -0.1 - 0.12 * ease);
@@ -572,141 +630,242 @@ function animateMeleeGoblin(g, variant, t) {
   g.shadowDisc.position.z = 0;
   g.leftArmPivot.rotation.z = 0;
   g.weaponPivot.rotation.z = 0;
+  g.rightHandPivot.rotation.set(0, 0, 0);
   g.eyeMat.color.setHex(baseEye);
 
   if (anim === 'idle') {
-    g.body.position.y = Math.sin(t * 3.1) * 0.03;
-    g.body.rotation.x = 0.05;
-    g.leftLegPivot.rotation.x = 0;
-    g.rightLegPivot.rotation.x = 0;
-    g.leftArmPivot.rotation.set(variant === 'armored' ? -0.26 : Math.sin(t * 2.2) * 0.06, variant === 'armored' ? 0.22 : 0, 0);
-    g.weaponPivot.rotation.set(Math.sin(t * 2.4) * 0.08, -0.35, 0);
+    const breath = Math.sin(t * 3.1);
+    g.body.position.y = breath * 0.022;
+    g.body.rotation.x = 0.02;
+    g.pelvis.position.y = 0.35 + breath * 0.01;
+    g.pelvis.rotation.set(0.06, 0, 0);
+    g.spine.rotation.set(0.11 + breath * 0.035, 0, 0);
+    g.head.rotation.set(-0.08 - breath * 0.02, 0, 0);
+    g.leftLegPivot.rotation.x = -0.10;
+    g.rightLegPivot.rotation.x = -0.08;
+    g.leftKneePivot.rotation.x = 0.22 - breath * 0.03;
+    g.rightKneePivot.rotation.x = 0.18 - breath * 0.03;
+    g.leftArmPivot.rotation.set(variant === 'armored' ? -0.26 : -0.12 + breath * 0.04, variant === 'armored' ? 0.22 : 0, 0);
+    g.leftElbowPivot.rotation.x = variant === 'armored' ? -0.98 : -0.58 - breath * 0.05;
+    g.weaponPivot.rotation.set(-0.10 + Math.sin(t * 2.4) * 0.07, -0.32, 0);
+    g.rightElbowPivot.rotation.x = -0.95 - breath * 0.06;
   } else if (anim === 'walk') {
     const stride = t * 15.5;
-    g.body.position.y = Math.abs(Math.sin(stride)) * 0.1;
-    g.body.rotation.x = 0.16;
-    g.leftLegPivot.rotation.x = Math.sin(stride) * 0.72;
-    g.rightLegPivot.rotation.x = -Math.sin(stride) * 0.72;
-    g.leftArmPivot.rotation.set(variant === 'armored' ? -0.26 : -Math.sin(stride) * 0.45, variant === 'armored' ? 0.22 : 0, 0);
-    g.weaponPivot.rotation.set(Math.sin(stride) * 0.22, -0.25, 0);
+    const s = Math.sin(stride);
+    const c = Math.cos(stride);
+    g.body.position.y = Math.abs(s) * 0.095;
+    g.body.rotation.x = 0.08;
+    g.pelvis.position.y = 0.35 - Math.abs(c) * 0.015;
+    g.pelvis.rotation.set(0.08, s * 0.16, c * 0.05);
+    g.spine.rotation.set(0.20 + Math.abs(s) * 0.05, -s * 0.22, -c * 0.06);
+    g.head.rotation.set(-0.22, s * 0.12, c * 0.03);
+    g.leftLegPivot.rotation.x = s * 0.68;
+    g.rightLegPivot.rotation.x = -s * 0.68;
+    g.leftKneePivot.rotation.x = 0.18 + Math.max(0, -s) * 0.85;
+    g.rightKneePivot.rotation.x = 0.18 + Math.max(0, s) * 0.85;
+    g.leftArmPivot.rotation.set(variant === 'armored' ? -0.26 : -s * 0.52, variant === 'armored' ? 0.22 : 0, 0);
+    g.leftElbowPivot.rotation.x = variant === 'armored' ? -0.98 : -0.68 - Math.max(0, s) * 0.42;
+    g.weaponPivot.rotation.set(s * 0.28, -0.25, 0);
+    g.rightElbowPivot.rotation.x = -0.95 - Math.max(0, -s) * 0.28;
   } else if (anim === 'attack') {
     const cycle = t % 0.9;
     if (cycle < 0.3) {
       const p = cycle / 0.3;
       const ease = 1 - Math.pow(1 - Math.min(1, p * 1.45), 2);
-      const tremble = Math.sin(t * 42) * 0.045 * p;
+      const tremble = Math.sin(t * 42) * 0.04 * p;
       g.body.position.y = 0;
-      g.body.rotation.x = -0.22 * ease;
-      g.body.rotation.z = tremble * 0.6;
-      g.leftLegPivot.rotation.x = -0.15 * ease;
-      g.rightLegPivot.rotation.x = 0.15 * ease;
-      g.leftArmPivot.rotation.set(-0.25, variant === 'armored' ? 0.22 : 0, 0);
-      g.weaponPivot.rotation.set(-1.1 * ease + tremble, -0.35 * ease, 0);
+      g.body.rotation.x = -0.06 * ease;
+      g.body.rotation.z = tremble * 0.4;
+      g.pelvis.position.y = 0.36 - 0.025 * ease;
+      g.pelvis.rotation.set(0.06 * ease, -0.14 * ease, 0);
+      g.spine.rotation.set(-0.28 * ease + tremble * 0.5, -0.44 * ease, -0.1 * ease);
+      g.head.rotation.set(0.22 * ease, 0.38 * ease, 0.06 * ease);
+      g.leftLegPivot.rotation.x = -0.26 * ease;
+      g.rightLegPivot.rotation.x = 0.16 * ease;
+      g.leftKneePivot.rotation.x = 0.42 * ease;
+      g.rightKneePivot.rotation.x = 0.24 * ease;
+      g.leftArmPivot.rotation.set(-0.28 * ease, variant === 'armored' ? 0.22 : 0, 0);
+      g.leftElbowPivot.rotation.x = variant === 'armored' ? -0.98 : -0.92;
+      g.weaponPivot.rotation.set(-2.05 * ease + tremble, -0.35 * ease, 0);
+      g.rightElbowPivot.rotation.x = -0.95 - 0.35 * ease;
       g.eyeMat.color.setHex(p > 0.7 ? 0xffdf7a : 0xff5a24);
     } else if (cycle < 0.56) {
       const p = (cycle - 0.3) / 0.26;
       const chop = 1 - Math.pow(1 - p, 2);
+      const whipArc = Math.sin(p * Math.PI);
       g.body.position.y = 0;
-      g.body.rotation.x = -0.22 + 0.52 * Math.sin(p * Math.PI);
-      g.leftLegPivot.rotation.x = -0.2;
-      g.rightLegPivot.rotation.x = 0.2;
-      g.leftArmPivot.rotation.set(-0.35, variant === 'armored' ? 0.22 : 0, 0);
-      g.weaponPivot.rotation.set(-1.1 + chop * 2.75, -0.35 + chop * 1.15, 0);
+      g.body.rotation.x = -0.04 + 0.16 * whipArc;
+      g.pelvis.position.y = 0.36 - 0.02 * whipArc;
+      g.pelvis.rotation.set(0.08 * whipArc, -0.10 * chop, 0);
+      g.spine.rotation.set(-0.28 + 0.62 * chop, -0.44 + 0.22 * chop, 0.10 * whipArc);
+      g.head.rotation.set(0.22 - 0.34 * whipArc, 0.18 * chop, 0);
+      g.leftLegPivot.rotation.x = -0.34 * chop;
+      g.rightLegPivot.rotation.x = 0.24 * chop;
+      g.leftKneePivot.rotation.x = 0.48 * chop;
+      g.rightKneePivot.rotation.x = 0.2 * chop;
+      g.leftArmPivot.rotation.set(0.22 * chop, variant === 'armored' ? 0.22 : 0, 0);
+      g.leftElbowPivot.rotation.x = variant === 'armored' ? -0.98 : -0.68;
+      g.weaponPivot.rotation.set(-2.05 + chop * 1.53, -0.25 + chop * 0.40, 0);
+      g.rightElbowPivot.rotation.x = -1.30 + chop * 1.18;
+      g.rightHandPivot.rotation.x = chop * 0.35;
       g.eyeMat.color.setHex(0xff3b24);
     } else {
       const u = (cycle - 0.56) / 0.34;
       g.body.position.y = 0;
-      g.body.rotation.x = 0.05 * u;
-      g.leftLegPivot.rotation.x = -0.2 * (1 - u);
-      g.rightLegPivot.rotation.x = 0.2 * (1 - u);
-      g.weaponPivot.rotation.set(1.65 * (1 - u), 0.8 * (1 - u) - 0.35 * u, 0);
+      g.body.rotation.x = 0.02 * u;
+      g.pelvis.position.y = 0.36;
+      g.pelvis.rotation.set(0, -0.10 * (1 - u), 0);
+      g.spine.rotation.set(0.34 * (1 - u) + 0.10 * u, -0.22 * (1 - u), 0);
+      g.head.rotation.set(-0.12 * (1 - u), 0.18 * (1 - u), 0);
+      g.leftLegPivot.rotation.x = -0.34 * (1 - u);
+      g.rightLegPivot.rotation.x = 0.24 * (1 - u);
+      g.leftKneePivot.rotation.x = 0.48 * (1 - u) + 0.18 * u;
+      g.rightKneePivot.rotation.x = 0.20 * (1 - u) + 0.18 * u;
+      g.weaponPivot.rotation.set(-0.52 * (1 - u), 0.15 * (1 - u) - 0.32 * u, 0);
+      g.rightElbowPivot.rotation.x = -0.12 * (1 - u) - 0.95 * u;
+      g.rightHandPivot.rotation.x = 0.35 * (1 - u);
     }
   } else if (anim === 'leap') {
     const cycle = t % 1.05;
     if (cycle < 0.36) {
       const p = cycle / 0.36;
       const ease = 1 - Math.pow(1 - Math.min(1, p * 1.4), 2);
-      g.body.position.y = -0.14 * ease;
-      g.body.rotation.x = 0.28 * ease;
-      g.leftLegPivot.rotation.x = -0.25 * ease;
-      g.rightLegPivot.rotation.x = -0.25 * ease;
-      g.weaponPivot.rotation.set(-1.15 * ease, -0.3 * ease, 0);
+      g.body.position.y = -0.04 * ease;
+      g.body.rotation.x = 0.08 * ease;
+      g.pelvis.position.y = 0.36 - 0.02 * ease;
+      g.spine.rotation.set(0.24 * ease, -0.38 * ease, -0.08 * ease);
+      g.head.rotation.set(-0.32 * ease, 0.35 * ease, 0);
+      g.leftLegPivot.rotation.x = -0.48 * ease;
+      g.rightLegPivot.rotation.x = -0.38 * ease;
+      g.leftKneePivot.rotation.x = 0.85 * ease;
+      g.rightKneePivot.rotation.x = 0.72 * ease;
+      g.weaponPivot.rotation.set(-2.15 * ease, -0.35 * ease, 0);
+      g.rightElbowPivot.rotation.x = -0.95 - 0.35 * ease;
+      g.rightHandPivot.rotation.x = 0;
       g.eyeMat.color.setHex(0xffdf7a);
     } else if (cycle < 0.68) {
       const p = (cycle - 0.36) / 0.32;
       const chop = 1 - Math.pow(1 - p, 2);
-      g.body.position.y = Math.sin(p * Math.PI) * 0.72;
-      g.body.rotation.x = 0.35 * Math.sin(p * Math.PI);
-      g.leftLegPivot.rotation.x = 0.35;
-      g.rightLegPivot.rotation.x = -0.25;
-      g.weaponPivot.rotation.set(-1.15 + chop * 2.8, -0.3 + chop * 1.1, 0);
+      const arc = Math.sin(p * Math.PI);
+      g.body.position.y = arc * 0.72;
+      g.body.rotation.x = 0.22 * arc;
+      g.pelvis.position.y = 0.36;
+      g.spine.rotation.set(0.12 + 0.38 * chop, -0.38 + 0.18 * chop, 0.1 * arc);
+      g.head.rotation.set(-0.28 * arc, 0.18 * chop, 0);
+      g.leftLegPivot.rotation.x = -0.55 * arc;
+      g.rightLegPivot.rotation.x = 0.25 * arc;
+      g.leftKneePivot.rotation.x = 0.9 * arc;
+      g.rightKneePivot.rotation.x = 0.45 * arc;
+      g.weaponPivot.rotation.set(-2.15 + chop * 1.47, -0.25 + chop * 0.45, 0);
+      g.rightElbowPivot.rotation.x = -1.30 + chop * 1.18;
+      g.rightHandPivot.rotation.x = chop * 0.35;
       g.eyeMat.color.setHex(0xff2a1a);
     } else {
       const u = (cycle - 0.68) / 0.37;
       g.body.position.y = 0;
-      g.body.rotation.x = 0.05 * u;
+      g.body.rotation.x = 0.04 * u;
+      g.pelvis.position.y = 0.36;
+      g.spine.rotation.set(0.50 * (1 - u) + 0.10 * u, -0.20 * (1 - u), 0);
+      g.head.rotation.set(0, 0.18 * (1 - u), 0);
       g.leftLegPivot.rotation.x = 0;
       g.rightLegPivot.rotation.x = 0;
-      g.weaponPivot.rotation.set(1.65 * (1 - u), -0.35 * u, 0);
+      g.leftKneePivot.rotation.x = 0.18 * u;
+      g.rightKneePivot.rotation.x = 0.18 * u;
+      g.weaponPivot.rotation.set(-0.68 * (1 - u), 0.20 * (1 - u) - 0.32 * u, 0);
+      g.rightElbowPivot.rotation.x = -0.12 * (1 - u) - 0.95 * u;
+      g.rightHandPivot.rotation.x = 0.35 * (1 - u);
     }
   } else if (anim === 'evade') {
     const cycle = t % 0.7;
     if (cycle < 0.28) {
       const p = cycle / 0.28;
       g.body.position.y = Math.sin(p * Math.PI) * 0.48;
-      g.body.rotation.x = -0.22;
-      g.leftLegPivot.rotation.x = 0.35;
-      g.rightLegPivot.rotation.x = 0.35;
+      g.body.rotation.x = -0.18;
+      g.leftLegPivot.rotation.x = -0.45;
+      g.rightLegPivot.rotation.x = -0.35;
+      g.leftKneePivot.rotation.x = 0.85;
+      g.rightKneePivot.rotation.x = 0.72;
       g.weaponPivot.rotation.set(-0.4, -0.25, 0);
+      g.rightElbowPivot.rotation.x = -1.25;
     } else {
       g.body.position.y = 0;
       g.body.rotation.x = 0.05;
       g.leftLegPivot.rotation.x = 0;
       g.rightLegPivot.rotation.x = 0;
-      g.weaponPivot.rotation.set(0, -0.35, 0);
+      g.leftKneePivot.rotation.x = 0.18;
+      g.rightKneePivot.rotation.x = 0.18;
+      g.weaponPivot.rotation.set(0, -0.32, 0);
+      g.rightElbowPivot.rotation.x = -0.95;
     }
   } else if (anim === 'block') {
     const pulse = (t % 0.85) < 0.4 ? 1 : 0;
-    g.body.position.y = pulse ? -0.05 : Math.sin(t * 3.1) * 0.02;
-    g.body.rotation.x = pulse ? -0.18 : 0.05;
+    g.body.position.y = pulse ? -0.02 : Math.sin(t * 3.1) * 0.02;
+    g.body.rotation.x = pulse ? -0.12 : 0.04;
     g.leftLegPivot.rotation.x = 0;
     g.rightLegPivot.rotation.x = 0;
-    g.leftArmPivot.rotation.set(pulse ? -0.95 : -0.26, pulse ? 0.55 : 0.22, 0);
-    g.weaponPivot.rotation.set(pulse ? -0.35 : 0, -0.35, 0);
+    g.leftArmPivot.rotation.set(pulse ? -0.85 : -0.24, pulse ? 0.52 : 0.22, 0);
+    g.leftElbowPivot.rotation.x = pulse ? -1.35 : -0.98;
+    g.weaponPivot.rotation.set(pulse ? -0.35 : 0, -0.32, 0);
+    g.rightElbowPivot.rotation.x = -0.95;
   } else if (anim === 'cheer') {
     const p = (t % 1.35) / 1.14;
     const hop = p < 1 ? Math.abs(Math.sin(p * 3 * Math.PI)) : 0;
     g.body.position.y = hop * 0.38;
     g.body.rotation.x = -0.06 * hop;
-    g.leftLegPivot.rotation.x = 0.22 * hop;
-    g.rightLegPivot.rotation.x = 0.22 * hop;
-    g.leftArmPivot.rotation.set(-1.05 - 0.35 * hop, 0, 0);
-    g.weaponPivot.rotation.set(-0.95 - 0.35 * hop, -0.2, 0);
+    g.leftLegPivot.rotation.x = -0.25 * hop;
+    g.rightLegPivot.rotation.x = -0.25 * hop;
+    g.leftKneePivot.rotation.x = 0.65 * hop;
+    g.rightKneePivot.rotation.x = 0.65 * hop;
+    g.leftArmPivot.rotation.set(-1.15 - 0.35 * hop, 0, 0);
+    g.leftElbowPivot.rotation.x = -0.85 + 0.35 * hop;
+    g.weaponPivot.rotation.set(-1.05 - 0.35 * hop, -0.2, 0);
+    g.rightElbowPivot.rotation.x = -0.85 + 0.35 * hop;
     g.eyeMat.color.setHex(0xffc94d);
   } else if (anim === 'stagger') {
     const kick = (t % 0.65) < 0.22 ? 1 : 0;
     g.body.position.y = 0;
-    g.body.rotation.x = kick ? -0.34 : 0.05;
-    g.leftLegPivot.rotation.x = 0;
-    g.rightLegPivot.rotation.x = 0;
-    g.weaponPivot.rotation.set(kick ? -0.45 : 0, -0.35, 0);
+    g.body.rotation.x = kick ? -0.18 : 0.04;
+    g.spine.rotation.set(kick ? -0.28 : 0.08, 0, 0);
+    g.head.rotation.set(kick ? -0.24 : -0.06, 0, 0);
+    g.leftLegPivot.rotation.x = kick ? -0.18 : 0;
+    g.rightLegPivot.rotation.x = kick ? 0.12 : 0;
+    g.leftKneePivot.rotation.x = kick ? 0.38 : 0.18;
+    g.rightKneePivot.rotation.x = kick ? 0.28 : 0.18;
+    g.weaponPivot.rotation.set(kick ? -0.55 : 0, -0.32, 0);
+    g.rightElbowPivot.rotation.x = kick ? -1.25 : -0.95;
   } else if (anim === 'stunned') {
-    g.body.position.y = -0.14;
-    g.body.rotation.x = 0.58;
-    g.leftLegPivot.rotation.x = 0;
-    g.rightLegPivot.rotation.x = 0;
-    g.leftArmPivot.rotation.set(0.35, 0, 0);
-    g.weaponPivot.rotation.set(0.55, 0.2, 0);
+    const sway = Math.sin(t * 4.5);
+    const throb = Math.abs(sway) * 0.03;
+    g.body.position.y = 0;
+    g.body.rotation.x = 0.04;
+    g.body.rotation.z = 0;
+    g.pelvis.position.y = 0.35;
+    g.pelvis.rotation.set(0.08, 0, 0);
+    g.spine.rotation.set(0.42 + throb, sway * 0.12, sway * 0.08);
+    g.head.rotation.set(0.28 + throb, -sway * 0.18, 0);
+    g.leftLegPivot.rotation.x = -0.22;
+    g.rightLegPivot.rotation.x = -0.20;
+    g.leftKneePivot.rotation.x = 0.42;
+    g.rightKneePivot.rotation.x = 0.40;
+    g.leftArmPivot.rotation.set(-1.95 - sway * 0.04, 0.05 + sway * 0.03, 0.28);
+    g.leftElbowPivot.rotation.x = -1.62 - sway * 0.06;
+    g.weaponPivot.rotation.set(0.38, 0.16, 0);
+    g.rightElbowPivot.rotation.x = -0.52;
     g.eyeMat.color.setHex(Math.sin(t * 8) > 0 ? 0xf5d66b : 0x5c5338);
   } else if (anim === 'death') {
     const k = Math.min(1, t / 0.45);
     const ease = 1 - Math.pow(1 - k, 3);
     g.body.rotation.x = -1.52 * ease;
     g.body.position.y = 0.2 * ease;
-    g.leftLegPivot.rotation.x = 0;
-    g.rightLegPivot.rotation.x = 0;
+    g.pelvis.position.y = 0.36;
+    g.leftLegPivot.rotation.x = -0.08 * ease;
+    g.rightLegPivot.rotation.x = -0.04 * ease;
+    g.leftKneePivot.rotation.x = 0.18 * ease;
+    g.rightKneePivot.rotation.x = 0.12 * ease;
     g.leftArmPivot.rotation.set(0, 0, -0.28 * ease);
+    g.leftElbowPivot.rotation.x = -0.32 * ease;
     g.weaponPivot.rotation.set(0, 1.42 * ease, 0);
+    g.rightElbowPivot.rotation.x = -0.38 * ease;
     g.shadowDisc.position.z = -0.56 * ease;
     g.eyeMat.color.setHex(0x2b241c);
   }
@@ -720,7 +879,9 @@ function animateArcherGoblin(g, t) {
 
   g.body.rotation.z = 0;
   g.shadowDisc.position.z = 0;
+  g.leftArmPivot.rotation.order = 'XYZ';
   g.leftArmPivot.rotation.z = 0;
+  g.weaponPivot.rotation.order = 'XYZ';
   g.weaponPivot.rotation.z = 0;
   g.eyeMat.color.setHex(0xd9ff42);
   g.setArrowNocked(false, 0);
@@ -745,34 +906,62 @@ function animateArcherGoblin(g, t) {
     if (cycle < 1.0) {
       const p = cycle / 1.0;
       g.setArrowNocked(true, p);
-      g.body.position.y = -0.04 * p;
-      g.body.rotation.x = -0.1 * p;
-      g.leftLegPivot.rotation.x = 0;
-      g.rightLegPivot.rotation.x = 0;
-      g.weaponPivot.rotation.set(-0.06, 0.08, 0);
-      g.leftArmPivot.rotation.set(-1.1, 0.65 + 0.35 * p, 0);
+      g.body.position.y = -0.02 * p;
+      g.body.rotation.x = 0;
+      g.pelvis.position.y = 0.35;
+      g.spine.rotation.set(-0.08 * p, -0.32 * p, 0);
+      g.head.rotation.set(0.06 * p, 0.44 * p, 0);
+      g.leftLegPivot.rotation.x = -0.18 * p;
+      g.rightLegPivot.rotation.x = 0.14 * p;
+      g.leftKneePivot.rotation.x = 0.32 * p;
+      g.rightKneePivot.rotation.x = 0.24 * p;
+      const bowYaw = -(g.pelvis.rotation.y + g.spine.rotation.y);
+      g.weaponPivot.rotation.order = 'YXZ';
+      g.weaponPivot.rotation.set(-Math.PI / 2, bowYaw, 0);
+      g.rightElbowPivot.rotation.x = -0.04;
+      g.leftArmPivot.rotation.order = 'YXZ';
+      g.leftArmPivot.rotation.set(-1.46 + 0.08 * p, 0.72 + 0.34 * p, 0);
+      g.leftElbowPivot.rotation.x = -0.18 - 0.78 * p;
       g.eyeMat.color.setHex(p > 0.7 ? 0xffe67a : 0xd9ff42);
     } else {
       g.body.position.y = 0;
       g.body.rotation.x = 0.04;
+      g.spine.rotation.set(0.08, 0, 0);
+      g.head.rotation.set(-0.06, 0, 0);
+      g.weaponPivot.rotation.order = 'XYZ';
       g.weaponPivot.rotation.set(0, 0, 0);
+      g.rightElbowPivot.rotation.x = -0.95;
+      g.leftArmPivot.rotation.order = 'XYZ';
       g.leftArmPivot.rotation.set(-0.25, 0, 0);
+      g.leftElbowPivot.rotation.x = -0.58;
     }
   } else if (anim === 'stagger') {
     const kick = (t % 0.65) < 0.22 ? 1 : 0;
     g.body.position.y = 0;
-    g.body.rotation.x = kick ? -0.34 : 0.04;
+    g.body.rotation.x = kick ? -0.18 : 0.04;
+    g.spine.rotation.set(kick ? -0.28 : 0.08, 0, 0);
     g.leftLegPivot.rotation.x = 0;
     g.rightLegPivot.rotation.x = 0;
     g.weaponPivot.rotation.set(kick ? -0.35 : 0, 0, 0);
     g.leftArmPivot.rotation.set(-0.25, 0, 0);
   } else if (anim === 'stunned') {
-    g.body.position.y = -0.14;
-    g.body.rotation.x = 0.58;
-    g.leftLegPivot.rotation.x = 0;
-    g.rightLegPivot.rotation.x = 0;
-    g.leftArmPivot.rotation.set(0.35, 0, 0);
-    g.weaponPivot.rotation.set(0.55, 0.2, 0);
+    const sway = Math.sin(t * 4.5);
+    const throb = Math.abs(sway) * 0.03;
+    g.body.position.y = 0;
+    g.body.rotation.x = 0.04;
+    g.body.rotation.z = 0;
+    g.pelvis.position.y = 0.35;
+    g.pelvis.rotation.set(0.08, 0, 0);
+    g.spine.rotation.set(0.42 + throb, sway * 0.12, sway * 0.08);
+    g.head.rotation.set(0.28 + throb, -sway * 0.18, 0);
+    g.leftLegPivot.rotation.x = -0.22;
+    g.rightLegPivot.rotation.x = -0.20;
+    g.leftKneePivot.rotation.x = 0.42;
+    g.rightKneePivot.rotation.x = 0.40;
+    g.leftArmPivot.rotation.set(-1.95 - sway * 0.04, 0.05 + sway * 0.03, 0.28);
+    g.leftElbowPivot.rotation.x = -1.62 - sway * 0.06;
+    g.weaponPivot.rotation.set(0.38, 0.16, 0);
+    g.rightElbowPivot.rotation.x = -0.52;
     g.eyeMat.color.setHex(Math.sin(t * 8) > 0 ? 0xf5d66b : 0x5c5338);
   } else if (anim === 'death') {
     const k = Math.min(1, t / 0.45);
@@ -815,7 +1004,7 @@ function animateTroll(t) {
     const breath = Math.sin(t * 1.9);
     trollModel.body.position.y = 0.02 + breath * 0.02;
     trollModel.body.rotation.x = 0;
-    trollModel.upperBody.position.y = 0.66;
+    trollModel.upperBody.position.y = 0.16;
     trollModel.upperBody.rotation.set(0.06 + breath * 0.025, 0, Math.sin(t * 0.95) * 0.02);
     trollModel.head.rotation.set(breath * 0.04, Math.sin(t * 1.1) * 0.07, 0);
     trollModel.leftLegPivot.rotation.x = 0;
@@ -831,7 +1020,7 @@ function animateTroll(t) {
     const bob = Math.abs(s);
     trollModel.body.position.y = 0.04 + bob * 0.07;
     trollModel.body.rotation.x = 0;
-    trollModel.upperBody.position.y = 0.66;
+    trollModel.upperBody.position.y = 0.16;
     trollModel.upperBody.rotation.set(0.14 + bob * 0.05, s * 0.09, s * 0.08);
     trollModel.head.rotation.set(-0.04, -s * 0.06, 0);
     trollModel.leftLegPivot.rotation.x = s * 0.42;
@@ -851,7 +1040,7 @@ function animateTroll(t) {
       const tremble = Math.sin(t * 38) * 0.04 * p;
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(-0.32 * ease, -0.18 * ease, 0.06 * ease + tremble * 0.5);
       trollModel.head.rotation.set(-0.22 * ease, 0, 0);
       trollModel.leftLegPivot.rotation.x = -0.1 * ease;
@@ -870,7 +1059,7 @@ function animateTroll(t) {
       const slam = 1 - Math.pow(1 - p, 3);
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(-0.32 + 0.64 * slam, -0.18 + 0.4 * slam, 0.06 - 0.12 * slam);
       trollModel.head.rotation.set(-0.22 + 0.42 * slam, 0, 0);
       trollModel.leftLegPivot.rotation.x = -0.1 + 0.14 * slam;
@@ -890,7 +1079,7 @@ function animateTroll(t) {
       const raise = 1 - Math.pow(1 - p, 2);
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0.32 - 0.68 * raise, 0.22 - 0.42 * raise, -0.06 + 0.14 * raise);
       trollModel.head.rotation.set(0.2 - 0.46 * raise, 0, 0);
       trollModel.leftLegPivot.rotation.x = 0.04 - 0.14 * raise;
@@ -905,7 +1094,7 @@ function animateTroll(t) {
       const slam = 1 - Math.pow(1 - p, 3);
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(-0.36 + 0.7 * slam, -0.2 + 0.44 * slam, 0.08 - 0.16 * slam);
       trollModel.head.rotation.set(-0.26 + 0.48 * slam, 0, 0);
       trollModel.leftLegPivot.rotation.x = -0.1 + 0.14 * slam;
@@ -925,7 +1114,7 @@ function animateTroll(t) {
       const rec = 1 - Math.pow(1 - u, 2);
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0.34 * (1 - rec) + 0.06 * rec, 0.24 * (1 - rec), -0.08 * (1 - rec));
       trollModel.head.rotation.set(0.22 * (1 - rec), 0, 0);
       trollModel.leftLegPivot.rotation.x = 0.04 * (1 - rec);
@@ -949,7 +1138,7 @@ function animateTroll(t) {
       const ease = 1 - Math.pow(1 - Math.min(1, p * 1.25), 2);
       trollModel.body.position.set(0, 0.02, 0);
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0.34 * ease, 0, 0);
       trollModel.head.rotation.set(-0.2 * ease, 0, 0);
       trollModel.leftLegPivot.rotation.x = -0.16 * ease;
@@ -974,7 +1163,7 @@ function animateTroll(t) {
         const lift = 1 - Math.pow(1 - u, 2);
         trollModel.body.position.z = 0.18 * lift;
         trollModel.body.rotation.x = -0.35 * lift;
-        trollModel.upperBody.position.y = 0.66;
+        trollModel.upperBody.position.y = 0.16;
         trollModel.upperBody.rotation.set(0.34 * (1 - lift) - 0.16 * lift, 0, 0);
         trollModel.head.rotation.set(-0.2 * (1 - lift) - 0.1 * lift, 0, 0);
         trollModel.leftLegPivot.rotation.x = -0.16 + 0.52 * lift;
@@ -993,7 +1182,7 @@ function animateTroll(t) {
         const flip = u * u * (3 - 2 * u);
         trollModel.body.position.z = 0.18 + 0.67 * flip;
         trollModel.body.rotation.x = -0.35 - 1.17 * flip;
-        trollModel.upperBody.position.y = 0.66;
+        trollModel.upperBody.position.y = 0.16;
         trollModel.upperBody.rotation.set(-0.16 * (1 - flip), 0, 0);
         trollModel.head.rotation.set(-0.1 * (1 - flip), 0, 0);
         trollModel.leftLegPivot.rotation.x = 0.36 * (1 - flip);
@@ -1010,7 +1199,7 @@ function animateTroll(t) {
       const dizzy = Math.sin(t * 4.2);
       trollModel.body.position.set(0, 0.46 + Math.max(0, settleBounce), 0.85);
       trollModel.body.rotation.x = -1.52;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0, 0, dizzy * 0.03);
       trollModel.head.rotation.set(0.08 * Math.sin(t * 3.1), dizzy * 0.24, 0);
       trollModel.leftLegPivot.rotation.x = 0.06 * Math.sin(t * 2.8);
@@ -1031,7 +1220,7 @@ function animateTroll(t) {
       const rise = p * p * (3 - 2 * p);
       trollModel.body.position.set(0, 0.46 * (1 - rise) + 0.02 * rise, 0.85 * (1 - rise));
       trollModel.body.rotation.x = -1.52 * (1 - rise);
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0.06 * rise, 0, 0);
       trollModel.head.rotation.set(0, 0, 0);
       trollModel.leftLegPivot.rotation.x = 0;
@@ -1060,7 +1249,7 @@ function animateTroll(t) {
       const tremble = Math.sin(t * 36) * 0.03 * p;
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0.12 * ease, -0.78 * ease + tremble, -0.06 * ease);
       trollModel.head.rotation.set(0.04 * ease, 0.5 * ease, 0);
       trollModel.leftLegPivot.rotation.x = 0.06 * ease;
@@ -1083,7 +1272,7 @@ function animateTroll(t) {
       const sweep = 1 - Math.pow(1 - Math.min(1, p * 1.18), 3);
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0.12 + 0.1 * Math.sin(p * Math.PI), -0.78 + 1.66 * sweep, -0.06 + 0.14 * sweep);
       trollModel.head.rotation.set(0.04, 0.5 - 1.05 * sweep, 0);
       trollModel.leftLegPivot.rotation.x = 0.06 - 0.2 * sweep;
@@ -1103,7 +1292,7 @@ function animateTroll(t) {
       const rec = 1 - Math.pow(1 - u, 2);
       trollModel.body.position.y = 0.02;
       trollModel.body.rotation.x = 0;
-      trollModel.upperBody.position.y = 0.66;
+      trollModel.upperBody.position.y = 0.16;
       trollModel.upperBody.rotation.set(0.12 * (1 - rec) + 0.06 * rec, 0.88 * (1 - rec), 0.08 * (1 - rec));
       trollModel.head.rotation.set(0.04 * (1 - rec), -0.55 * (1 - rec), 0);
       trollModel.leftLegPivot.rotation.x = -0.14 * (1 - rec);
@@ -1125,7 +1314,7 @@ function animateTroll(t) {
     const kick = (t % 0.7) < 0.24 ? 1 : 0;
     trollModel.body.position.y = 0.02;
     trollModel.body.rotation.x = 0;
-    trollModel.upperBody.position.y = 0.66;
+    trollModel.upperBody.position.y = 0.16;
     trollModel.upperBody.rotation.set(kick ? -0.24 : 0.06, 0, 0);
     trollModel.head.rotation.set(kick ? -0.18 : 0, 0, 0);
     trollModel.leftLegPivot.rotation.x = 0;
@@ -1137,7 +1326,7 @@ function animateTroll(t) {
   } else if (anim === 'stunned') {
     trollModel.body.position.y = 0.02;
     trollModel.body.rotation.x = 0;
-    trollModel.upperBody.position.y = 0.66;
+    trollModel.upperBody.position.y = 0.16;
     trollModel.upperBody.rotation.set(0.42, 0, 0);
     trollModel.head.rotation.set(0.28, 0, 0);
     trollModel.leftLegPivot.rotation.x = 0;
@@ -1152,7 +1341,7 @@ function animateTroll(t) {
     const ease = 1 - Math.pow(1 - k, 3);
     trollModel.body.rotation.x = -1.52 * ease;
     trollModel.body.position.y = 0.34 * ease;
-    trollModel.upperBody.position.y = 0.66;
+    trollModel.upperBody.position.y = 0.16;
     trollModel.upperBody.rotation.set(0, 0, 0);
     trollModel.head.rotation.set(0, 0, 0);
     trollModel.leftLegPivot.rotation.x = 0;
@@ -1174,7 +1363,8 @@ function animateModels(t) {
     !redGoblinModel ||
     !armoredGoblinModel ||
     !archerGoblinModel ||
-    !trollModel
+    !trollModel ||
+    !filikModel
   )
     return;
 
@@ -1184,6 +1374,9 @@ function animateModels(t) {
   animateMeleeGoblin(armoredGoblinModel, 'armored', t);
   animateArcherGoblin(archerGoblinModel, t);
   animateTroll(t);
+
+  const filikAnim = MODEL_ANIMATIONS.filik.includes(activeAnim) ? activeAnim : 'idle';
+  animateFilik(filikModel, filikAnim, t);
 
   // Bolgan wounded breathing animation
   bolganModel?.update(t);
@@ -1249,9 +1442,11 @@ function renderAnimationButtons() {
     btn.type = 'button';
     btn.dataset.anim = key;
     btn.textContent =
-      activeModelMode === 'archerGoblin' && key === 'attack'
+      (activeModelMode === 'archerGoblin' || activeModelMode === 'filik') && key === 'attack'
         ? 'Bow Shot'
-        : ANIM_DEFS[key] || key;
+        : activeModelMode === 'filik' && key === 'walk'
+          ? 'Walk'
+          : ANIM_DEFS[key] || key;
     if (key === activeAnim) {
       btn.classList.add('active');
     }
@@ -1335,6 +1530,7 @@ async function init() {
   archerGoblinModel = createArcherGoblinModel(textures);
   trollModel = createTrollModel(textures);
   bolganModel = createWoundedManModel(textures);
+  filikModel = createFilikModel(textures);
   deadSoldierAModel = createDeadSoldierModel(textures, 0);
   deadSoldierBModel = createDeadSoldierModel(textures, 1);
   deadScoutAModel = createDeadScoutModel(textures, 0);
@@ -1351,6 +1547,7 @@ async function init() {
     archerGoblinModel.root,
     trollModel.root,
     bolganModel.root,
+    filikModel.root,
     deadSoldierAModel.root,
     deadSoldierBModel.root,
     deadScoutAModel.root,
