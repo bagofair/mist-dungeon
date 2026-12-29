@@ -397,21 +397,30 @@ export class Filik extends Entity {
       return;
     }
 
-    // Default: FOLLOW behind player
+    // Default: FOLLOW behind player, matching the player's pace
     this.state = FilikState.FOLLOW;
     const dist = Math.hypot(followX - this.x, followZ - this.z);
+    const playerSpeed = Math.hypot(player.vx || 0, player.vz || 0);
     if (dist <= FILIK.followStopDist) {
       this.vx = 0;
       this.vz = 0;
       this.facing = lerpAngle(this.facing, player.facing, 4.5 * dt);
       this.animMode = 'idle';
       animateFilik(this.model, 'idle', this.animTime);
-    } else if (dist >= FILIK.followRunDist) {
-      this._moveToward(followX, followZ, FILIK.runSpeed, dt);
+    } else if (dist >= FILIK.followRunDist || playerSpeed >= FILIK.paceRunThreshold) {
+      const targetSpeed =
+        dist >= FILIK.followRunDist
+          ? FILIK.runSpeed
+          : Math.max(FILIK.paceRunThreshold, Math.min(playerSpeed * 1.05, FILIK.runSpeed * 1.2));
+      this._moveToward(followX, followZ, targetSpeed, dt);
       this.animMode = 'run';
       animateFilik(this.model, 'run', this.animTime);
     } else {
-      this._moveToward(followX, followZ, FILIK.walkSpeed, dt);
+      const targetSpeed =
+        playerSpeed > 0.25
+          ? Math.max(1.2, Math.min(playerSpeed * 1.05, FILIK.walkSpeed))
+          : FILIK.walkSpeed;
+      this._moveToward(followX, followZ, targetSpeed, dt);
       this.animMode = 'walk';
       animateFilik(this.model, 'walk', this.animTime);
     }

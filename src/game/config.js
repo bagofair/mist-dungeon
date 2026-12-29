@@ -213,10 +213,11 @@ export const TROLL = {
 
 export const FILIK = {
   radius: 0.42,
-  followOffsetX: 0.95, // slight side offset so Filik stays visible behind the Captain
+  followOffsetX: -0.95, // follow behind and to the left of the Captain
   followOffsetZ: 1.55, // behind player (+Z is south/behind on the vertical trail)
   followStopDist: 0.35,
   followRunDist: 3.1,
+  paceRunThreshold: 3.4, // player speed threshold to switch from walk to run
   walkSpeed: 3.1,
   runSpeed: 5.4,
   returnWalkSpeed: 2.35, // slowly walks back behind the player after cheering
