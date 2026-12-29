@@ -30,7 +30,7 @@ function createMistTexture() {
 }
 
 // Simple 1-triangle grass blade
-function createGrassBladeBaseGeometry() {
+export function createGrassBladeBaseGeometry() {
   const baseW = 0.1;
   const height = 0.44;
   const hw = baseW * 0.5;
@@ -64,6 +64,7 @@ export class ForestWorld {
     this.seed = seed >>> 0;
     this.group = new THREE.Group();
     this.chunks = new Map();
+    this.bridgeRanges = [];
     this._obstaclesCache = [];
     this._obstaclesDirty = true;
     this._puddlesCache = [];
@@ -576,6 +577,7 @@ export class ForestWorld {
 
   reset(seed = Math.floor(Math.random() * 0xffffffff)) {
     this.seed = seed >>> 0;
+    this.bridgeRanges = [];
     for (const chunk of this.chunks.values()) {
       this._disposeChunk(chunk);
     }
@@ -583,6 +585,24 @@ export class ForestWorld {
     this._obstaclesDirty = true;
     this._puddlesDirty = true;
     this.update(0, 0, { x: 0, z: -1.4 }, { x: 0, z: 0 }, 1);
+  }
+
+  // Returns the northernmost (most negative Z) edge of all currently rendered forest chunks
+  getFrontierZ() {
+    const C = WORLD.chunkLength;
+    let minZ = Infinity;
+    for (const idx of this.chunks.keys()) {
+      const cMin = WORLD.chunkOriginZ - idx * C - C;
+      if (cMin < minZ) minZ = cMin;
+    }
+    return minZ === Infinity ? WORLD.chunkOriginZ : minZ;
+  }
+
+  // Suppress forest floor, grass, props, and side tree walls for future chunks in a bridge Z range
+  addBridgeRange(zMin, zMax) {
+    const minZ = Math.min(zMin, zMax);
+    const maxZ = Math.max(zMin, zMax);
+    this.bridgeRanges.push({ zMin: minZ, zMax: maxZ });
   }
 
   _chunkIndexForZ(z) {
@@ -1065,6 +1085,23 @@ export class ForestWorld {
     const chunkGroup = new THREE.Group();
     const disposables = [];
     const obstacles = [];
+
+    // Bridge levels (68 & 69) replace the forest floor and side tree walls with the bridge + river
+    if (this.bridgeRanges.some((r) => zMin < r.zMax && zMax > r.zMin)) {
+      return {
+        idx,
+        group: chunkGroup,
+        disposables,
+        obstacles,
+        puddles: [],
+        decorProps: [],
+        bushes: [],
+        ravens: [],
+        treeTransforms: [],
+        treeMeshes: [],
+        rockMesh: null,
+      };
+    }
 
     // Ground plane (dark mossy forest floor)
     const totalWidth = WORLD.halfWidth * 2 + WORLD.borderDepth * 2 + 6;

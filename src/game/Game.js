@@ -68,6 +68,8 @@ export class Game {
     this.seenFifthBonfireAfterRest = false;
     this.seenSixthBonfire = false;
     this.seenSixthBonfireAfterRest = false;
+    this.seenSeventhBonfire = false;
+    this.seenSeventhBonfireAfterRest = false;
     this.seenFirstReviveWithFilik = false;
     this._pendingAfterRestDialogue = null;
     this._pendingFilikJoin = false;
@@ -282,6 +284,8 @@ export class Game {
     this.seenFifthBonfireAfterRest = prefs.seenFifthBonfireAfterRest;
     this.seenSixthBonfire = prefs.seenSixthBonfire;
     this.seenSixthBonfireAfterRest = prefs.seenSixthBonfireAfterRest;
+    this.seenSeventhBonfire = prefs.seenSeventhBonfire;
+    this.seenSeventhBonfireAfterRest = prefs.seenSeventhBonfireAfterRest;
     this.seenFirstReviveWithFilik = prefs.seenFirstReviveWithFilik;
     this.seenFirstRevive = prefs.seenFirstRevive;
     this.seenFirstFork = prefs.seenFirstFork;
@@ -418,6 +422,8 @@ export class Game {
       seenFifthBonfireAfterRest: this.seenFifthBonfireAfterRest,
       seenSixthBonfire: this.seenSixthBonfire,
       seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
+      seenSeventhBonfire: this.seenSeventhBonfire,
+      seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
       seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
       seenFirstRevive: this.seenFirstRevive,
       seenFirstFork: this.seenFirstFork,
@@ -447,6 +453,8 @@ export class Game {
       seenFifthBonfireAfterRest: this.seenFifthBonfireAfterRest,
       seenSixthBonfire: this.seenSixthBonfire,
       seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
+      seenSeventhBonfire: this.seenSeventhBonfire,
+      seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
       seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
       filikJoined: this.filikJoined,
       seenIntro: this.seenIntro,
@@ -533,6 +541,9 @@ export class Game {
     this.seenSixthBonfire = this.seenSixthBonfire || Boolean(saved.seenSixthBonfire);
     this.seenSixthBonfireAfterRest =
       this.seenSixthBonfireAfterRest || Boolean(saved.seenSixthBonfireAfterRest);
+    this.seenSeventhBonfire = this.seenSeventhBonfire || Boolean(saved.seenSeventhBonfire);
+    this.seenSeventhBonfireAfterRest =
+      this.seenSeventhBonfireAfterRest || Boolean(saved.seenSeventhBonfireAfterRest);
     this.seenFirstReviveWithFilik =
       this.seenFirstReviveWithFilik || Boolean(saved.seenFirstReviveWithFilik);
     this.filikJoined = Boolean(saved.filikJoined) || this.fireCount >= 5;
@@ -735,6 +746,12 @@ export class Game {
         this._pendingAfterRestDialogue = 'sixthBonfireAfterRest';
       }
       this._pendingBetaEnd = true;
+    } else if (fireNumber === 7) {
+      if (!this.seenSeventhBonfireAfterRest) {
+        this.seenSeventhBonfireAfterRest = true;
+        this._savePrefs();
+        this._pendingAfterRestDialogue = 'seventhBonfireAfterRest';
+      }
     } else if (this.fireCount >= 6) {
       this._pendingBetaEnd = true;
     }
@@ -777,6 +794,8 @@ export class Game {
         seenFifthBonfireAfterRest: this.seenFifthBonfireAfterRest,
         seenSixthBonfire: this.seenSixthBonfire,
         seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
+        seenSeventhBonfire: this.seenSeventhBonfire,
+        seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
         seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
         filikJoined: this.filikJoined,
         seenIntro: this.seenIntro,
@@ -1327,6 +1346,10 @@ export class Game {
   _updateLevelFlow() {
     if (!this.player.alive) return;
 
+    if (this.level === 68 || this.level === 69) {
+      this.levelDirector.ensureBridgeAhead(this.player.z, this.level);
+    }
+
     if (this.levelState === 'travel' && this.player.z <= this.levelTriggerZ) {
       if (this._pendingNextLevel != null) {
         this.level = this._pendingNextLevel;
@@ -1338,7 +1361,11 @@ export class Game {
         const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
         const hasFilik = fireNumber === 5 && !this.seenFifthBonfire && !this.filikJoined;
         const hasCityWall = fireNumber === 6;
-        this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik, { hasCityWall });
+        const hasCastleGate = fireNumber === 7;
+        this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik, {
+          hasCityWall,
+          hasCastleGate,
+        });
         this.levelState = 'rest';
         this.forwardLimitZ = -Infinity;
         this.levelDirector.maybeSpawnChest(this.level, this.player.z, this.player.z - WORLD.bonfireAhead);
@@ -1358,6 +1385,9 @@ export class Game {
         this.levelState = 'fork';
         this.forwardLimitZ = -Infinity;
       } else {
+        if (this.level === 68 || this.level === 69) {
+          this.levelDirector.ensureBridgeAhead(this.player.z, this.level);
+        }
         const enemyCount = this.levelDirector.spawnEncounter(this.level, this.player.z);
         this.levelState = 'combat';
         this.forwardLimitZ = -Infinity;
@@ -1413,6 +1443,10 @@ export class Game {
           this.seenSixthBonfire = true;
           this._savePrefs();
           this.dialogue.play('sixthBonfire', () => this.menu.openBonfireMenu(this.controls));
+        } else if (fireNumber === 7 && !this.seenSeventhBonfire) {
+          this.seenSeventhBonfire = true;
+          this._savePrefs();
+          this.dialogue.play('seventhBonfire', () => this.menu.openBonfireMenu(this.controls));
         } else {
           this.menu.openBonfireMenu(this.controls);
         }
@@ -1936,6 +1970,8 @@ export class Game {
       this.seenFifthBonfireAfterRest = false;
       this.seenSixthBonfire = false;
       this.seenSixthBonfireAfterRest = false;
+      this.seenSeventhBonfire = false;
+      this.seenSeventhBonfireAfterRest = false;
       this.seenFirstReviveWithFilik = false;
       this.seenFirstRevive = false;
       this.seenFirstFork = false;

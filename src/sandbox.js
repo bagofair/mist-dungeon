@@ -17,6 +17,8 @@ import { Chest } from './game/world/Chest.js';
 import { Bonfire } from './game/world/Bonfire.js';
 import { CampBonfire } from './game/world/CampBonfire.js';
 import { createCityWallModel } from './game/models/cityWallModel.js';
+import { createBridgeModel } from './game/models/bridgeModel.js';
+import { createCastleGateModel } from './game/models/castleGateModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -41,7 +43,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.target.set(0, 0.85, 0);
 controls.minDistance = 1.2;
-controls.maxDistance = 14;
+controls.maxDistance = 45;
 
 // Gothic three-point + hemisphere lighting
 const hemiLight = new THREE.HemisphereLight('#c4cde0', '#382c24', 1.0);
@@ -107,6 +109,8 @@ let chestModel = null;
 let bonfireModel = null;
 let campBonfireModel = null;
 let cityWallModel = null;
+let bridgeModel = null;
+let castleGateModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -131,7 +135,9 @@ function applyModelLayout() {
     !chestModel ||
     !bonfireModel ||
     !campBonfireModel ||
-    !cityWallModel
+    !cityWallModel ||
+    !bridgeModel ||
+    !castleGateModel
   )
     return;
 
@@ -151,6 +157,10 @@ function applyModelLayout() {
   bonfireModel.group.visible = activeModelMode === 'all' || activeModelMode === 'bonfire';
   campBonfireModel.group.visible = activeModelMode === 'all' || activeModelMode === 'campFire';
   cityWallModel.root.visible = activeModelMode === 'all' || activeModelMode === 'cityWall';
+  // Large set-pieces are shown solo so they do not overlap the character roster or City Wall
+  bridgeModel.root.visible = activeModelMode === 'bridge';
+  castleGateModel.root.visible = activeModelMode === 'castleGate';
+  floorMesh.visible = activeModelMode !== 'bridge';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
@@ -196,6 +206,8 @@ function applyModelLayout() {
     bonfireModel.group.position.set(0, 0, 0);
     campBonfireModel.group.position.set(0, 0, 0);
     cityWallModel.root.position.set(0, 0, 0);
+    bridgeModel.root.position.set(0, 0, 0);
+    castleGateModel.root.position.set(0, 0, 0);
   }
 }
 
@@ -205,6 +217,8 @@ function setCameraPreset(preset) {
   const isBlueFire = activeModelMode === 'bonfire';
   const isCampFire = activeModelMode === 'campFire';
   const isCityWall = activeModelMode === 'cityWall';
+  const isBridge = activeModelMode === 'bridge';
+  const isCastleGate = activeModelMode === 'castleGate';
   const targetY =
     activeModelMode === 'troll'
       ? 1.05
@@ -218,9 +232,13 @@ function setCameraPreset(preset) {
               ? 0.72
               : isCityWall
                 ? 2.4
-                : isCorpse
-                  ? 0.25
-                  : 0.85;
+                : isBridge
+                  ? -0.4
+                  : isCastleGate
+                    ? 3.6
+                    : isCorpse
+                      ? 0.25
+                      : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
@@ -235,12 +253,28 @@ function setCameraPreset(preset) {
               ? 0.8
               : isCityWall
                 ? 4.8
-                : activeModelMode === 'bolgan' || isCorpse
-                  ? 0.65
-                  : 0.85;
+                : isBridge
+                  ? 4.6
+                  : isCastleGate
+                    ? 6.2
+                    : activeModelMode === 'bolgan' || isCorpse
+                      ? 0.65
+                      : 0.85;
+
+  if (isBridge || isCastleGate) {
+    scene.fog.near = 26;
+    scene.fog.far = 72;
+  } else {
+    scene.fog.near = 10;
+    scene.fog.far = 26;
+  }
 
   if (preset === 'front') {
-    camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
+    if (isBridge) {
+      camera.position.set(3.4 * distScale, 0.9 * distScale, 2.2 * distScale);
+    } else {
+      camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
+    }
   } else if (preset === 'topdown') {
     camera.position.set(0, 5.2 * distScale, 3.4 * distScale);
   } else if (preset === 'side') {
@@ -269,6 +303,8 @@ function updateWireframe() {
     bonfireModel ? { root: bonfireModel.group } : null,
     campBonfireModel ? { root: campBonfireModel.group } : null,
     cityWallModel,
+    bridgeModel,
+    castleGateModel,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -363,6 +399,8 @@ const MODEL_ANIMATIONS = {
   bonfire: ['idle', 'fireIgnited'],
   campFire: ['idle'],
   cityWall: ['idle'],
+  bridge: ['idle'],
+  castleGate: ['idle'],
 };
 
 const TROLL_DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
@@ -1441,6 +1479,14 @@ function animateModels(t) {
   if (cityWallModel) {
     cityWallModel.update(t);
   }
+
+  if (bridgeModel) {
+    bridgeModel.update(t);
+  }
+
+  if (castleGateModel) {
+    castleGateModel.update(t);
+  }
 }
 
 const animButtonsContainer = document.getElementById('anim-buttons');
@@ -1556,6 +1602,8 @@ async function init() {
   bonfireModel = new Bonfire(textures, 0, 0);
   campBonfireModel = new CampBonfire(textures, 0, 0);
   cityWallModel = createCityWallModel(textures);
+  bridgeModel = createBridgeModel(textures);
+  castleGateModel = createCastleGateModel(textures);
 
   scene.add(
     playerModel.root,
@@ -1573,7 +1621,9 @@ async function init() {
     chestModel.group,
     bonfireModel.group,
     campBonfireModel.group,
-    cityWallModel.root
+    cityWallModel.root,
+    bridgeModel.root,
+    castleGateModel.root
   );
   resetModelPoses();
   applyModelLayout();

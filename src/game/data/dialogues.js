@@ -164,6 +164,22 @@ export const DIALOGUES = {
     { text: "Well, we can't be killed anyway, so the only way is forward.", speaker: 'filik' },
   ],
 
+  // Act II — Scene 10: Plays once when approaching the seventh bonfire (Castle Threshold) before resting
+  seventhBonfire: [
+    { text: 'How many of them were guarding that bridge? My arms are dead.', speaker: 'filik' },
+    "Too many. They're packed tighter the closer we get to the gates.",
+    { text: "Good thing this fire's right here. Look at the entrance though, it's huge.", speaker: 'filik' },
+    "This doesn't look like a demon's lair either. It's just an old royal castle.",
+    { text: 'You made it to the gates.', style: 'voice' },
+    { text: 'Go inside. The answers you seek are waiting there.', style: 'voice' },
+  ],
+
+  // Act II — Scene 10: Plays once after resting at the seventh bonfire
+  seventhBonfireAfterRest: [
+    { text: 'Caught my breath. Ready to push through the doors, Captain?', speaker: 'filik' },
+    "Yeah. Let's see what's inside.",
+  ],
+
   // Plays once when encountering a forked road for the first time
   firstFork: [
     'huh... a forked road?',

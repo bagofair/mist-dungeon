@@ -5,6 +5,8 @@ import { Chest } from '../world/Chest.js';
 import { DeadBody } from '../world/DeadBody.js';
 import { LanternPost } from '../world/LanternPost.js';
 import { createCityWallModel } from '../models/cityWallModel.js';
+import { createCastleGateModel } from '../models/castleGateModel.js';
+import { createBridgeModel } from '../models/bridgeModel.js';
 import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
 import { Troll } from '../entities/Troll.js';
@@ -27,6 +29,8 @@ export class LevelDirector {
     this.lanternPosts = [];
     this.forkDividers = [];
     this.cityWalls = [];
+    this.castleGates = [];
+    this.bridges = [];
     this.activeFork = null;
     this.activeBonfire = null;
   }
@@ -100,7 +104,9 @@ export class LevelDirector {
     }
 
     let enemyCount;
-    if (level >= GOBLIN.latePackStartLevel) {
+    if (level === 68 || level === 69) {
+      enemyCount = 8;
+    } else if (level >= GOBLIN.latePackStartLevel) {
       enemyCount =
         GOBLIN.latePackMinEnemies +
         Math.floor(Math.random() * (GOBLIN.latePackMaxEnemies - GOBLIN.latePackMinEnemies + 1));
@@ -110,15 +116,21 @@ export class LevelDirector {
       enemyCount = Math.random() < GOBLIN.doubleSpawnChance ? 2 : 1;
     }
     const baseZ = playerZ - WORLD.encounterSpawnAhead;
-    const maxSpreadX = WORLD.halfWidth - 1.5;
+    const isBridge =
+      level === 68 ||
+      level === 69 ||
+      this.bridges.some((br) => Math.abs(baseZ - br.z) <= br.model.length * 0.5);
+    const maxSpreadX = isBridge ? 2.25 : WORLD.halfWidth - 1.5;
 
     let coords;
     if (enemyCount === 1) {
       coords = [{ x: (Math.random() - 0.5) * 2 * maxSpreadX, z: baseZ }];
     } else if (enemyCount === 2) {
+      const spreadA = isBridge ? 0.9 + Math.random() * 0.95 : 1.4 + Math.random() * 1.1;
+      const spreadB = isBridge ? 0.9 + Math.random() * 0.95 : 1.4 + Math.random() * 1.1;
       coords = [
-        { x: -1.4 - Math.random() * 1.1, z: baseZ },
-        { x: 1.4 + Math.random() * 1.1, z: baseZ - 1.0 },
+        { x: -Math.min(maxSpreadX, spreadA), z: baseZ },
+        { x: Math.min(maxSpreadX, spreadB), z: baseZ - 1.0 },
       ];
     } else {
       const slotWidth = (2 * maxSpreadX) / enemyCount;
@@ -288,7 +300,76 @@ export class LevelDirector {
       this.cityWalls.push({ z: wallZ, model, obstacles });
     }
 
+    if (options.hasCastleGate) {
+      const gateZ = bonfireZ - 7.5;
+      // Clear forest props around the central archway
+      this.world.clearArea(0, gateZ, 5.5);
+      const model = createCastleGateModel(this.textures);
+      model.root.position.set(0, 0, gateZ);
+      this.scene.add(model.root);
+
+      // Collision circles along left & right wings, leaving central 4.2m archway open
+      const obstacles = [];
+      for (let x = 3.2; x <= 16.4; x += 1.8) {
+        obstacles.push({ x: -x, z: gateZ, radius: 1.15 });
+        obstacles.push({ x, z: gateZ, radius: 1.15 });
+      }
+      this.castleGates.push({ z: gateZ, model, obstacles });
+    }
+
     return bonfire;
+  }
+
+  spawnBridge(playerZ, level) {
+    const model = createBridgeModel(this.textures, {
+      length: 26,
+      deckWidth: 7.0,
+      grassBaseGeo: this.world.grassBaseGeo,
+      grassMat: this.world.grassMat,
+    });
+    let bridgeZ;
+    if (this.bridges.length > 0) {
+      const lastBridge = this.bridges[this.bridges.length - 1];
+      bridgeZ = lastBridge.z - lastBridge.model.length;
+    } else {
+      // Append flush against the northernmost already-rendered forest chunk so nothing pops or gaps
+      const frontierZ =
+        typeof this.world.getFrontierZ === 'function'
+          ? this.world.getFrontierZ()
+          : playerZ - WORLD.generateAhead;
+      bridgeZ = frontierZ - model.length * 0.5 + 0.05;
+    }
+
+    model.root.position.set(0, 0, bridgeZ);
+    this.scene.add(model.root);
+
+    // Register bridge range so ForestWorld skips floor plane, grass, props & side tree walls
+    const halfLen = model.length * 0.5;
+    this.world.addBridgeRange?.(bridgeZ - halfLen, bridgeZ + halfLen);
+    for (let dz = -halfLen; dz <= halfLen; dz += 5.2) {
+      this.world.clearArea(0, bridgeZ + dz, 6.5);
+    }
+
+    const obstacles = (model.obstacles || []).map((o) => ({
+      x: o.x,
+      z: o.z + bridgeZ,
+      radius: o.radius,
+    }));
+
+    const entry = { z: bridgeZ, level, model, obstacles };
+    this.bridges.push(entry);
+    return entry;
+  }
+
+  ensureBridgeAhead(playerZ, level) {
+    if (this.bridges.length === 0) {
+      this.spawnBridge(playerZ, level);
+    }
+    const targetMinZ = playerZ - WORLD.generateAhead;
+    let lastBridge = this.bridges[this.bridges.length - 1];
+    while (lastBridge && lastBridge.z - lastBridge.model.length * 0.5 > targetMinZ) {
+      lastBridge = this.spawnBridge(playerZ, level);
+    }
   }
 
   spawnReviveBonfire(x = 1.6, z = 1.2, hasWoundedMan = false, hasFilik = false) {
@@ -467,7 +548,10 @@ export class LevelDirector {
       this.campBonfires.length === 0 &&
       this.chests.length === 0 &&
       this.lanternPosts.length === 0 &&
-      this.forkDividers.length === 0
+      this.forkDividers.length === 0 &&
+      this.cityWalls.length === 0 &&
+      this.castleGates.length === 0 &&
+      this.bridges.length === 0
     ) {
       return worldObs;
     }
@@ -479,10 +563,20 @@ export class LevelDirector {
     for (const cw of this.cityWalls) {
       for (const o of cw.obstacles) cityWallObs.push(o);
     }
+    const castleGateObs = [];
+    for (const cg of this.castleGates) {
+      for (const o of cg.obstacles) castleGateObs.push(o);
+    }
+    const bridgeObs = [];
+    for (const br of this.bridges) {
+      for (const o of br.obstacles) bridgeObs.push(o);
+    }
     return [
       ...worldObs,
       ...dividerObs,
       ...cityWallObs,
+      ...castleGateObs,
+      ...bridgeObs,
       ...this.bonfires,
       ...this.campBonfires,
       ...this.chests,
@@ -495,6 +589,8 @@ export class LevelDirector {
     for (const cb of this.campBonfires) cb.update(elapsed);
     for (const lp of this.lanternPosts) lp.update(elapsed);
     for (const cw of this.cityWalls) cw.model.update(elapsed);
+    for (const cg of this.castleGates) cg.model.update(elapsed);
+    for (const br of this.bridges) br.model.update(elapsed);
     if (dt !== null) {
       for (const c of this.chests) c.update(dt, elapsed);
       for (const d of this.deadBodies) d.update(dt, elapsed);
@@ -551,6 +647,21 @@ export class LevelDirector {
         this.cityWalls.splice(i, 1);
       }
     }
+    for (let i = this.castleGates.length - 1; i >= 0; i--) {
+      if (this.castleGates[i].z > progressZ + maxDist) {
+        this.scene.remove(this.castleGates[i].model.root);
+        this.castleGates[i].model.dispose();
+        this.castleGates.splice(i, 1);
+      }
+    }
+    for (let i = this.bridges.length - 1; i >= 0; i--) {
+      const boundZ = this.bridges[i].z - this.bridges[i].model.length * 0.5;
+      if (boundZ > progressZ + maxDist) {
+        this.scene.remove(this.bridges[i].model.root);
+        this.bridges[i].model.dispose();
+        this.bridges.splice(i, 1);
+      }
+    }
   }
 
   clearAll() {
@@ -562,6 +673,18 @@ export class LevelDirector {
       cw.model.dispose();
     }
     this.cityWalls = [];
+
+    for (const cg of this.castleGates) {
+      this.scene.remove(cg.model.root);
+      cg.model.dispose();
+    }
+    this.castleGates = [];
+
+    for (const br of this.bridges) {
+      this.scene.remove(br.model.root);
+      br.model.dispose();
+    }
+    this.bridges = [];
 
     for (const b of this.bonfires) {
       this.scene.remove(b.group);
