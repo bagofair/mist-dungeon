@@ -558,18 +558,7 @@ export class Game {
   }
 
   _resumeAfterDiary() {
-    const afterScene = this._pendingAfterRestDialogue;
-    this._pendingAfterRestDialogue = null;
-    if (afterScene) {
-      this.dialogue.play(afterScene, () => {
-        if (this._pendingBetaEnd) {
-          this._pendingBetaEnd = false;
-          this._openBetaEndModal();
-        } else {
-          this.controls.setEnabled(true);
-        }
-      });
-    } else if (this._pendingBetaEnd) {
+    if (this._pendingBetaEnd) {
       this._pendingBetaEnd = false;
       this._openBetaEndModal();
     } else {
@@ -797,8 +786,17 @@ export class Game {
 
       this.dom.introFade?.classList.add('fade-out');
       window.setTimeout(() => {
-        this.audio.playMenuOpen();
-        this.menu.openDiaryMenu(this.diaryEntries, this.controls, () => this._resumeAfterDiary());
+        const openDiary = () => {
+          this.audio.playMenuOpen();
+          this.menu.openDiaryMenu(this.diaryEntries, this.controls, () => this._resumeAfterDiary());
+        };
+        const afterScene = this._pendingAfterRestDialogue;
+        this._pendingAfterRestDialogue = null;
+        if (afterScene) {
+          this.dialogue.play(afterScene, openDiary);
+        } else {
+          openDiary();
+        }
       }, 650);
     };
 
