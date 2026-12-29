@@ -1021,6 +1021,7 @@ export class Game {
     this.menu.hideChestMenu();
 
     if (takeItem && loot) {
+      this.audio.playUpgrade();
       this.player.equipItem(loot);
       const isSword = loot.type === 'sword';
       this.showToast(isSword ? 'Weapon changed!' : 'Armor changed!', 2.0);
@@ -1438,6 +1439,7 @@ export class Game {
     this._clearDeathSequence();
     this.audio.stopSuspense();
     this.audio.stopRain();
+    this.audio.stopFire();
     this.audio.playPlayerDead();
     this.audio.playTheme();
 
@@ -1735,6 +1737,7 @@ export class Game {
     this.world.setRaining(false);
     this.audio.stopSuspense();
     this.audio.stopRain();
+    this.audio.stopFire();
     this._puddleState.clear();
     this._bushState.clear();
     this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
@@ -2063,25 +2066,35 @@ export class Game {
 
   _updateExtraLights() {
     const sources = [];
+    let minFireDist = Infinity;
     for (const b of this.levelDirector.bonfires) {
+      const dist = Math.hypot(b.x - this.player.x, b.z - this.player.z);
+      if (dist < minFireDist) minFireDist = dist;
       sources.push({
         x: b.x,
         z: b.z,
         radius: 8.5,
         strength: b.used ? 1.25 : 0.72,
         color: 0x4fc3f7,
-        dist: Math.hypot(b.x - this.player.x, b.z - this.player.z),
+        dist,
       });
     }
     for (const cb of this.levelDirector.campBonfires) {
+      const dist = Math.hypot(cb.x - this.player.x, cb.z - this.player.z);
+      if (dist < minFireDist) minFireDist = dist;
       sources.push({
         x: cb.x,
         z: cb.z,
         radius: 8.5,
         strength: 1.05,
         color: 0xff6b35,
-        dist: Math.hypot(cb.x - this.player.x, cb.z - this.player.z),
+        dist,
       });
+    }
+    if (this.player.alive && minFireDist <= 8.5) {
+      this.audio.playFire();
+    } else {
+      this.audio.stopFire();
     }
     for (const c of this.levelDirector.chests) {
       if (c.variety !== 'lantern_pole') continue;

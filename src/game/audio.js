@@ -24,6 +24,8 @@ const SFX_PATHS = {
   rain: `${BASE}audio/rain.m4a${VERSION_QS}`,
   birdFly: `${BASE}audio/bird_fly.m4a${VERSION_QS}`,
   raven: `${BASE}audio/raven.m4a${VERSION_QS}`,
+  upgrade: `${BASE}audio/upgrade.m4a${VERSION_QS}`,
+  fire: `${BASE}audio/fire.m4a${VERSION_QS}`,
 };
 
 export function getAudioAssetCount() {
@@ -51,6 +53,10 @@ export class GothicAudio {
     this._rainVolume = 0.26;
     this._rainSource = null;
     this._rainGain = null;
+    this._fireDesired = false;
+    this._fireVolume = 0.34;
+    this._fireSource = null;
+    this._fireGain = null;
     this._preloadRaw();
   }
 
@@ -96,6 +102,9 @@ export class GothicAudio {
               if (key === 'rain' && this._rainDesired && !this._rainSource && !this.muted) {
                 this._startRainLoop();
               }
+              if (key === 'fire' && this._fireDesired && !this._fireSource && !this.muted) {
+                this._startFireLoop();
+              }
               return decoded;
             })
             .catch(() => null);
@@ -124,6 +133,9 @@ export class GothicAudio {
     if (this._rainDesired && !this._rainSource && this.buffers.rain) {
       this._startRainLoop();
     }
+    if (this._fireDesired && !this._fireSource && this.buffers.fire) {
+      this._startFireLoop();
+    }
   }
 
   toggleMute() {
@@ -132,6 +144,7 @@ export class GothicAudio {
       this._stopThemeNode(0.05);
       this._stopSuspenseNode(0.05);
       this._stopRainNode(0.05);
+      this._stopFireNode(0.05);
     } else {
       this.unlock();
       if (this._themeDesired && !this._themeSource && this.buffers.theme) {
@@ -142,6 +155,9 @@ export class GothicAudio {
       }
       if (this._rainDesired && !this._rainSource && this.buffers.rain) {
         this._startRainLoop();
+      }
+      if (this._fireDesired && !this._fireSource && this.buffers.fire) {
+        this._startFireLoop();
       }
     }
     return this.muted;
@@ -909,6 +925,74 @@ export class GothicAudio {
     this.playBirdFly();
     if (Math.random() < cawChance) {
       this.playRaven();
+    }
+  }
+
+  playUpgrade() {
+    if (this.muted || !this.ctx) return;
+    this._playBuffer('upgrade', 0.72, 1.0, { waitIfDecoding: true });
+  }
+
+  playFire(volume = 0.34) {
+    this._fireVolume = volume;
+    this._fireDesired = true;
+    if (this.muted || !this.ctx) return;
+    if (!this._fireSource && this.buffers.fire) {
+      this._startFireLoop();
+    }
+  }
+
+  stopFire(fadeSeconds = 0.55) {
+    this._fireDesired = false;
+    this._stopFireNode(fadeSeconds);
+  }
+
+  _startFireLoop() {
+    if (this.muted || !this.ctx || !this.buffers.fire || this._fireSource) return;
+    const startNow = () => {
+      if (this.muted || !this.ctx || !this._fireDesired || !this.buffers.fire || this._fireSource) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.fire;
+      src.loop = true;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(this._fireVolume, now + 0.5);
+
+      src.connect(gain).connect(this.ctx.destination);
+      src.start(now);
+
+      this._fireSource = src;
+      this._fireGain = gain;
+    };
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(startNow).catch(() => {});
+    } else {
+      startNow();
+    }
+  }
+
+  _stopFireNode(fadeSeconds = 0.45) {
+    const src = this._fireSource;
+    const gain = this._fireGain;
+    this._fireSource = null;
+    this._fireGain = null;
+    if (!src || !this.ctx) return;
+
+    try {
+      const now = this.ctx.currentTime;
+      if (gain && fadeSeconds > 0) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + fadeSeconds);
+        src.stop(now + fadeSeconds + 0.03);
+      } else {
+        src.stop(now);
+      }
+    } catch {
+      // Ignore if already stopped
     }
   }
 }
