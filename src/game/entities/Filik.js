@@ -366,8 +366,9 @@ export class Filik extends Entity {
 
     if (this.wasInCombat) {
       this.wasInCombat = false;
-      this.state = FilikState.CHEER;
+      this.state = FilikState.RETURN;
       this.stateTimer = 0;
+      this._isRunningPace = true;
     }
 
     if (this.state === FilikState.CHEER) {
@@ -382,6 +383,7 @@ export class Filik extends Entity {
       if (this.stateTimer >= FILIK.cheerDuration) {
         this.state = FilikState.RETURN;
         this.stateTimer = 0;
+        this._isRunningPace = true;
       }
       return;
     }
@@ -390,57 +392,80 @@ export class Filik extends Entity {
       const dist = Math.hypot(followX - this.x, followZ - this.z);
       if (dist <= FILIK.followStopDist) {
         this.state = FilikState.FOLLOW;
-        this.vx = 0;
-        this.vz = 0;
-        this.animMode = 'idle';
-        animateFilik(this.model, 'idle', this.animTime);
+        const playerSpeed = Math.hypot(player.vx || 0, player.vz || 0);
+        if (playerSpeed <= 0.25) {
+          this._isRunningPace = false;
+          this.vx = 0;
+          this.vz = 0;
+          this.facing = lerpAngle(this.facing, player.facing, 6 * dt);
+          this.animMode = 'idle';
+          animateFilik(this.model, 'idle', this.animTime);
+          return;
+        }
       } else {
-        this._moveToward(followX, followZ, FILIK.returnWalkSpeed, dt);
-        this.animMode = 'walk';
-        animateFilik(this.model, 'walk', this.animTime);
+        this._moveToward(followX, followZ, FILIK.runSpeed, dt);
+        this.stridePhase = (this.stridePhase + dt * 11.2) % (Math.PI * 2);
+        this.animMode = 'run';
+        animateFilik(this.model, 'run', this.animTime, this.stridePhase);
+        return;
       }
-      return;
     }
 
-    // Default: FOLLOW behind player, matching the player's pace smoothly
+    // Default: FOLLOW behind player, matching the player's pace smoothly without idle snapping
     this.state = FilikState.FOLLOW;
     const dist = Math.hypot(followX - this.x, followZ - this.z);
     const playerSpeed = Math.hypot(player.vx || 0, player.vz || 0);
+    const playerMoving = playerSpeed > 0.25;
     const stopDist = this.animMode === 'idle' ? FILIK.followStopDist + 0.18 : FILIK.followStopDist;
 
-    if (dist <= stopDist) {
+    if (!playerMoving && dist <= stopDist) {
       this._isRunningPace = false;
       this.vx = 0;
       this.vz = 0;
       this.facing = lerpAngle(this.facing, player.facing, 4.5 * dt);
       this.animMode = 'idle';
       animateFilik(this.model, 'idle', this.animTime);
-    } else {
-      if (dist >= FILIK.followRunDist || playerSpeed >= FILIK.paceRunThreshold) {
-        this._isRunningPace = true;
-      } else if (dist < FILIK.followRunDist - 0.5 && playerSpeed < FILIK.paceWalkThreshold) {
-        this._isRunningPace = false;
-      }
+      return;
+    }
 
-      if (this._isRunningPace) {
-        const targetSpeed =
-          dist >= FILIK.followRunDist
-            ? FILIK.runSpeed
-            : Math.max(FILIK.paceRunThreshold, Math.min(playerSpeed * 1.05, FILIK.runSpeed * 1.2));
+    if (dist >= FILIK.followRunDist || playerSpeed >= FILIK.paceRunThreshold) {
+      this._isRunningPace = true;
+    } else if (dist < FILIK.followRunDist - 0.5 && playerSpeed < FILIK.paceWalkThreshold) {
+      this._isRunningPace = false;
+    }
+
+    if (playerMoving) {
+      // Smooth proportional catch-up: equals playerSpeed at the follow spot, gently speeds up when lagging
+      const catchUp = dist > 0.12 ? Math.min(2.6, dist * 1.45) : 0;
+      const maxSpeed = this._isRunningPace ? FILIK.runSpeed * 1.25 : FILIK.walkSpeed;
+      const targetSpeed = Math.min(maxSpeed, Math.max(0.8, playerSpeed + catchUp));
+      if (dist > 0.08) {
+        const prevFacing = this.facing;
         this._moveToward(followX, followZ, targetSpeed, dt);
-        this.stridePhase = (this.stridePhase + dt * 11.2) % (Math.PI * 2);
-        this.animMode = 'run';
-        animateFilik(this.model, 'run', this.animTime, this.stridePhase);
+        // Prevent facing jitter when right beside the follow spot
+        if (dist < 0.35) {
+          this.facing = lerpAngle(prevFacing, player.facing, FILIK.turnLerp * dt);
+        }
       } else {
-        const targetSpeed =
-          playerSpeed > 0.25
-            ? Math.max(1.2, Math.min(playerSpeed * 1.05, FILIK.walkSpeed))
-            : FILIK.walkSpeed;
-        this._moveToward(followX, followZ, targetSpeed, dt);
-        this.stridePhase = (this.stridePhase + dt * 6.4) % (Math.PI * 2);
-        this.animMode = 'walk';
-        animateFilik(this.model, 'walk', this.animTime, this.stridePhase);
+        this.vx = player.vx;
+        this.vz = player.vz;
+        this.x += player.vx * dt;
+        this.z += player.vz * dt;
+        this.facing = lerpAngle(this.facing, player.facing, FILIK.turnLerp * dt);
       }
+    } else {
+      const targetSpeed = this._isRunningPace ? FILIK.runSpeed : FILIK.walkSpeed;
+      this._moveToward(followX, followZ, targetSpeed, dt);
+    }
+
+    if (this._isRunningPace) {
+      this.stridePhase = (this.stridePhase + dt * 11.2) % (Math.PI * 2);
+      this.animMode = 'run';
+      animateFilik(this.model, 'run', this.animTime, this.stridePhase);
+    } else {
+      this.stridePhase = (this.stridePhase + dt * 6.4) % (Math.PI * 2);
+      this.animMode = 'walk';
+      animateFilik(this.model, 'walk', this.animTime, this.stridePhase);
     }
   }
 
