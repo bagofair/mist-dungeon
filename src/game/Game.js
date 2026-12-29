@@ -1347,7 +1347,17 @@ export class Game {
     if (!this.player.alive) return;
 
     if (this.level === 68 || this.level === 69) {
+      const hadBridge = this.levelDirector.bridges.length > 0;
       this.levelDirector.ensureBridgeAhead(this.player.z, this.level);
+      if (!hadBridge && this.levelDirector.bridges.length > 0) {
+        const firstBridge = this.levelDirector.bridges[0];
+        const bridgeNearZ = firstBridge.z + firstBridge.model.length * 0.5;
+        // Delay encounter trigger until the 8 goblins land squarely on the bridge deck
+        this.levelTriggerZ = Math.min(
+          this.levelTriggerZ,
+          bridgeNearZ + WORLD.encounterSpawnAhead - 8.0
+        );
+      }
     }
 
     if (this.levelState === 'travel' && this.player.z <= this.levelTriggerZ) {

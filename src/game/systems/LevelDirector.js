@@ -115,7 +115,13 @@ export class LevelDirector {
     } else {
       enemyCount = Math.random() < GOBLIN.doubleSpawnChance ? 2 : 1;
     }
-    const baseZ = playerZ - WORLD.encounterSpawnAhead;
+    let baseZ = playerZ - WORLD.encounterSpawnAhead;
+    if ((level === 68 || level === 69) && this.bridges.length > 0) {
+      const bridgeNearZ = this.bridges[0].z + this.bridges[0].model.length * 0.5;
+      if (baseZ > bridgeNearZ - 6.0) {
+        baseZ = bridgeNearZ - 8.0;
+      }
+    }
     const isBridge =
       level === 68 ||
       level === 69 ||
