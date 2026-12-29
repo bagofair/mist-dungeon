@@ -88,66 +88,98 @@ export class GothicAudio {
     window.addEventListener('pageshow', resumeAudio);
   }
 
+  _ensureContext() {
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        try {
+          this.ctx = new AudioCtx();
+        } catch {
+          return null;
+        }
+      }
+    }
+    return this.ctx;
+  }
+
   _preloadRaw() {
     if (typeof fetch !== 'function') return;
+    this._ensureContext();
     for (const [key, url] of Object.entries(SFX_PATHS)) {
-      this._rawPromises[key] = fetch(url)
+      const rawPromise = fetch(url)
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .catch(() => null);
+      this._rawPromises[key] = rawPromise;
+      // Decode immediately as each file finishes downloading so audio is ready before loading ends.
+      if (this.ctx) {
+        this._decodeKey(key, rawPromise);
+      }
     }
   }
 
+  _decodeKey(key, rawPromise = this._rawPromises[key]) {
+    if (!this.ctx || !rawPromise) return Promise.resolve(null);
+    if (this.buffers[key]) return Promise.resolve(this.buffers[key]);
+    if (this._decodePromises[key]) return this._decodePromises[key];
+
+    const decodePromise = rawPromise
+      .then((arr) => {
+        if (!arr || !this.ctx || this.buffers[key]) return this.buffers[key] || null;
+        // Slice a copy in case decodeAudioData detaches the buffer
+        return this.ctx
+          .decodeAudioData(arr.slice(0))
+          .then((decoded) => {
+            this.buffers[key] = decoded;
+            if (key === 'theme' && this._themeDesired && !this._themeSource && !this.muted) {
+              this._startThemeLoop();
+            }
+            if (key === 'suspense' && this._suspenseDesired && !this._suspenseSource && !this.muted) {
+              this._startSuspenseLoop();
+            }
+            if (key === 'rain' && this._rainDesired && !this._rainSource && !this.muted) {
+              this._startRainLoop();
+            }
+            if (key === 'fire' && this._fireDesired && !this._fireSource && !this.muted) {
+              this._startFireLoop();
+            }
+            return decoded;
+          })
+          .catch(() => null);
+      })
+      .catch(() => null);
+
+    this._decodePromises[key] = decodePromise;
+    return decodePromise;
+  }
+
   async waitForPreload(onAssetLoaded) {
-    const promises = Object.values(this._rawPromises);
-    if (promises.length === 0) return;
+    this._ensureContext();
+    const entries = Object.entries(this._rawPromises);
+    if (entries.length === 0) return;
+
+    // Wait for both download AND AudioBuffer decode before letting the loading screen finish.
     await Promise.all(
-      promises.map((p) =>
-        Promise.resolve(p).finally(() => {
+      entries.map(([key, rawPromise]) => {
+        const readyPromise = this.ctx ? this._decodeKey(key, rawPromise) : rawPromise;
+        return Promise.resolve(readyPromise).finally(() => {
           onAssetLoaded?.();
-        })
-      )
+        });
+      })
     );
   }
 
   _decodeAll() {
-    if (!this.ctx || this._decoding) return;
+    if (!this.ctx) return;
     this._decoding = true;
     for (const [key, promise] of Object.entries(this._rawPromises)) {
-      if (this.buffers[key]) continue;
-      this._decodePromises[key] = promise
-        .then((arr) => {
-          if (!arr || !this.ctx || this.buffers[key]) return this.buffers[key] || null;
-          // Slice a copy in case decodeAudioData detaches the buffer
-          return this.ctx.decodeAudioData(arr.slice(0))
-            .then((decoded) => {
-              this.buffers[key] = decoded;
-              if (key === 'theme' && this._themeDesired && !this._themeSource && !this.muted) {
-                this._startThemeLoop();
-              }
-              if (key === 'suspense' && this._suspenseDesired && !this._suspenseSource && !this.muted) {
-                this._startSuspenseLoop();
-              }
-              if (key === 'rain' && this._rainDesired && !this._rainSource && !this.muted) {
-                this._startRainLoop();
-              }
-              if (key === 'fire' && this._fireDesired && !this._fireSource && !this.muted) {
-                this._startFireLoop();
-              }
-              return decoded;
-            })
-            .catch(() => null);
-        })
-        .catch(() => null);
+      if (this.buffers[key] || this._decodePromises[key]) continue;
+      this._decodeKey(key, promise);
     }
   }
 
   unlock() {
     if (this.muted) return;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
-    }
+    if (!this._ensureContext()) return;
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }

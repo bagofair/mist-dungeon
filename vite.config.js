@@ -62,6 +62,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,woff2,m4a}'],
         globIgnores: ['**/sandbox.html', '**/ui-sandbox.html', '**/version.json'],
+        ignoreURLParametersMatching: [/^v$/],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/version\.json$/, /sandbox\.html$/, /ui-sandbox\.html$/],
