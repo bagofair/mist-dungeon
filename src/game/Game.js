@@ -300,6 +300,7 @@ export class Game {
     this.menu.updateHud(this.player);
     this.controls.setEnabled(false);
     this.dom.introFade?.classList.add('fade-out');
+    await this.onBeforeRevealTitle?.();
     window.setTimeout(() => {
       this.dom.loadingOverlay?.classList.add('loaded');
     }, 180);

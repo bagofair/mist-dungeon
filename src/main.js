@@ -1,5 +1,6 @@
 import './style.css';
 import { Game } from './game/Game.js';
+import { initPwa } from './pwa.js';
 
 const versionBadge = document.getElementById('version-badge');
 if (versionBadge) {
@@ -16,6 +17,10 @@ const dom = {
   energyGhost: document.getElementById('player-energy-ghost'),
   energyFill: document.getElementById('player-energy-fill'),
   btnMute: document.getElementById('btn-mute'),
+  btnInstall: document.getElementById('btn-install'),
+  btnTitleInstall: document.getElementById('btn-title-install'),
+  iosInstallModal: document.getElementById('ios-install-modal'),
+  btnIosInstallClose: document.getElementById('btn-ios-install-close'),
   chkImmersive: document.getElementById('chk-immersive'),
   toastEl: document.getElementById('goblin-status-toast'),
   dialogueBox: document.getElementById('dialogue-box'),
@@ -62,6 +67,10 @@ const dom = {
   loadingSub: document.getElementById('loading-sub'),
   loadingBarFill: document.getElementById('loading-bar-fill'),
   loadingPct: document.getElementById('loading-pct'),
+  loadingUpdatePrompt: document.getElementById('loading-update-prompt'),
+  loadingUpdateMsg: document.getElementById('loading-update-msg'),
+  btnUpdateNow: document.getElementById('btn-update-now'),
+  btnUpdateLater: document.getElementById('btn-update-later'),
   titleError: document.getElementById('title-error'),
   titleErrorMsg: document.getElementById('title-error-msg'),
   btnDebugLevel: document.getElementById('btn-debug-level'),
@@ -83,44 +92,20 @@ if (dom.lowHpVignette) {
   dom.lowHpVignette.style.backgroundImage = `url('${import.meta.env.BASE_URL}textures/low_hp_vignette.jpg')`;
 }
 
-let lastVersionCheck = 0;
-
-async function checkForAppUpdate() {
-  if (!import.meta.env.PROD || typeof __APP_VERSION__ === 'undefined') return;
-  const now = Date.now();
-  if (now - lastVersionCheck < 30000) return;
-  lastVersionCheck = now;
-
-  try {
-    const res = await fetch(`${import.meta.env.BASE_URL}version.json?t=${now}`, {
-      cache: 'no-store',
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!data?.version || data.version === __APP_VERSION__) return;
-
-    // Avoid infinite reload loops if a proxy still returns an older index.html
-    if (window.sessionStorage.getItem('mist_reloaded_ver') === data.version) return;
-    window.sessionStorage.setItem('mist_reloaded_ver', data.version);
-
-    const url = new URL(window.location.href);
-    url.searchParams.set('v', data.version);
-    window.location.replace(url.toString());
-  } catch {
-    // Ignore offline/network errors during update check
-  }
-}
-
-checkForAppUpdate();
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    checkForAppUpdate();
-  }
+const pwa = initPwa({
+  installButtons: [dom.btnInstall, dom.btnTitleInstall],
+  iosHintModal: dom.iosInstallModal,
+  iosHintCloseBtn: dom.btnIosInstallClose,
+  updatePromptEl: dom.loadingUpdatePrompt,
+  updateMsgEl: dom.loadingUpdateMsg,
+  btnUpdateNow: dom.btnUpdateNow,
+  btnUpdateLater: dom.btnUpdateLater,
 });
 
 dom.titleError?.addEventListener('pointerdown', (e) => e.stopPropagation());
 
 const game = new Game(dom);
+game.onBeforeRevealTitle = () => pwa.checkForUpdateOnLoad();
 game.init().catch((err) => {
   console.error("Failed to initialize Cursed Trail: Wylom's Domain:", err);
   const msg = err?.stack || err?.message || String(err);

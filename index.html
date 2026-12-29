@@ -13,18 +13,14 @@
       name="description"
       content="Low-poly gothic top-down 3D action prototype focused on core sword combat, auto-attack, swipe dash, and goblin enemy AI."
     />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23120e0d'/%3E%3Cpath d='M16 4l3 14-3 3-3-3z' fill='%23d6c8b2'/%3E%3Crect x='9' y='19' width='14' height='2.5' fill='%23b8965d'/%3E%3Crect x='14.7' y='21.5' width='2.6' height='6.5' fill='%23755e39'/%3E%3C/svg%3E"
-    />
+    <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32x32.png" />
     <title>Cursed Trail: Wylom's Domain</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Domine:wght@400..700&family=Metamorphous&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="theme-color" content="#120e0d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Cursed Trail" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
   <body>
     <main id="app">
@@ -67,6 +63,13 @@
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
                 <path class="wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              </svg>
+            </button>
+            <button id="btn-install" class="ui-btn ui-btn--icon hidden" type="button" title="Add to Home Screen" aria-label="Add to Home Screen">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"></path>
+                <path d="M7.5 10.5L12 15l4.5-4.5"></path>
+                <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path>
               </svg>
             </button>
           </div>
@@ -227,6 +230,19 @@
 
         <!-- Gothic Title Screen -->
         <div id="title-screen" class="title-screen" role="dialog" aria-label="Cursed Trail: Wylom's Domain Title Screen">
+          <button
+            id="btn-title-install"
+            class="ui-btn ui-btn--icon title-install-btn hidden"
+            type="button"
+            title="Add to Home Screen"
+            aria-label="Add to Home Screen"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"></path>
+              <path d="M7.5 10.5L12 15l4.5-4.5"></path>
+              <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path>
+            </svg>
+          </button>
           <div class="title-header">
             <h1 class="title-logo-heading">
               <img
@@ -270,6 +286,15 @@
           </details>
         </div>
 
+        <!-- iOS Safari Add to Home Screen instructions modal -->
+        <div id="ios-install-modal" class="bonfire-menu ios-install-modal hidden" role="dialog" aria-label="Add to Home Screen">
+          <h2 class="menu-title">Add to Home Screen</h2>
+          <p class="beta-end-text">
+            Tap the <strong>Share</strong> button in Safari, then choose <strong>Add to Home Screen</strong> to install and play offline.
+          </p>
+          <button id="btn-ios-install-close" class="ui-btn ui-btn--dark beta-end-btn" type="button">Got It</button>
+        </div>
+
         <!-- Black curtain that fades in when the run begins -->
         <div id="intro-fade" class="intro-fade" aria-hidden="true"></div>
 
@@ -291,6 +316,13 @@
             </div>
             <span id="loading-pct" class="loading-pct">0%</span>
             <p id="loading-sub" class="loading-sub hidden"></p>
+          </div>
+          <div id="loading-update-prompt" class="loading-update-prompt hidden" role="alertdialog" aria-label="Update Available">
+            <p id="loading-update-msg" class="loading-update-msg">A new version is available.</p>
+            <div class="loading-update-actions">
+              <button id="btn-update-later" class="ui-btn ui-btn--dark loading-update-btn" type="button">Later</button>
+              <button id="btn-update-now" class="ui-btn ui-btn--primary loading-update-btn" type="button">Update</button>
+            </div>
           </div>
         </div>
       </div>

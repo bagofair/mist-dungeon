@@ -1,3 +1,6 @@
+@import '@fontsource-variable/domine';
+@import '@fontsource/metamorphous';
+
 :root {
   --bg-void: #0a0909;
   --iron-dark: #1d1a18;
@@ -20,7 +23,7 @@
   --ember: #e09142;
   --moss: #6d8541;
   --font-display: 'Metamorphous', Georgia, serif;
-  --font-serif: 'Domine', Georgia, serif;
+  --font-serif: 'Domine Variable', 'Domine', Georgia, serif;
 }
 
 *,
@@ -1771,6 +1774,55 @@ body {
   font-size: 10px;
   letter-spacing: 0.16em;
   color: var(--bone-muted);
+}
+
+/* Title screen top-right install icon button */
+.title-install-btn {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  z-index: 3;
+}
+
+.ios-install-modal {
+  z-index: 19;
+  max-width: 320px;
+  text-align: center;
+}
+
+/* Loading screen version update prompt */
+.loading-update-prompt {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(86%, 290px);
+  padding: 14px 16px;
+  background: rgba(20, 15, 13, 0.92);
+  border: 1px solid var(--border-brass);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75);
+  text-align: center;
+}
+
+.loading-update-msg {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--bone);
+}
+
+.loading-update-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.loading-update-btn {
+  flex: 1;
+  padding: 10px 12px;
+  font-size: 11.5px;
 }
 
 /* Title Screen Immersive Mode Toggle */
