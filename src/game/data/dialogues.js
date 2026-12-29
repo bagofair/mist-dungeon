@@ -161,7 +161,7 @@ export const DIALOGUES = {
   sixthBonfireAfterRest: [
     { text: "So if we don't stop whatever's inside... the goblins keep spreading.", speaker: 'filik' },
     "Looks like it. We're not just trying to get out of here anymore.",
-    { text: "Well, we can't be killed anyway, so the only way is forward.", speaker: 'filik' },
+    { text: "Well, we can't get out from here anyway, so the only way is forward.", speaker: 'filik' },
   ],
 
   // Act II — Scene 10: Plays once when approaching the seventh bonfire (Castle Threshold) before resting
