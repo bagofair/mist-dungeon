@@ -1388,6 +1388,8 @@ export class Game {
         );
       } else if (
         this.level !== TROLL.spawnLevel &&
+        this.level !== 68 &&
+        this.level !== 69 &&
         this.level >= FORK.startLevel &&
         Math.random() < FORK.spawnChance
       ) {
