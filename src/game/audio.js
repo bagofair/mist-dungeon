@@ -58,6 +58,34 @@ export class GothicAudio {
     this._fireSource = null;
     this._fireGain = null;
     this._preloadRaw();
+    this._bindLifecycle();
+  }
+
+  _bindLifecycle() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+    const suspendAudio = () => {
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    };
+
+    const resumeAudio = () => {
+      if (!this.muted && this.ctx && this.ctx.state === 'suspended' && document.visibilityState === 'visible') {
+        this.ctx.resume().catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || document.visibilityState === 'hidden') {
+        suspendAudio();
+      } else {
+        resumeAudio();
+      }
+    });
+
+    window.addEventListener('pagehide', suspendAudio);
+    window.addEventListener('pageshow', resumeAudio);
   }
 
   _preloadRaw() {
