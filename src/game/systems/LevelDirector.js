@@ -138,6 +138,16 @@ export class LevelDirector {
         { x: -Math.min(maxSpreadX, spreadA), z: baseZ },
         { x: Math.min(maxSpreadX, spreadB), z: baseZ - 1.0 },
       ];
+    } else if (isBridge && enemyCount > 2) {
+      // Spread bridge packs into staggered left/right pairs down the deck instead of clumping
+      coords = Array.from({ length: enemyCount }, (_, i) => {
+        const row = Math.floor(i / 2);
+        const side = i % 2 === 0 ? -1 : 1;
+        const xMag = 0.95 + Math.random() * 1.15;
+        const x = side * Math.min(maxSpreadX, xMag);
+        const z = baseZ - row * 2.9 - (Math.random() - 0.5) * 0.8 + (side > 0 ? -0.45 : 0);
+        return { x, z };
+      });
     } else {
       const slotWidth = (2 * maxSpreadX) / enemyCount;
       const jitterX = Math.min(0.4, slotWidth * 0.2);
@@ -162,7 +172,8 @@ export class LevelDirector {
     });
 
     // If 5 or more enemies spawn at once, place a real wood & red-fire camp bonfire
-    if (enemyCount >= 5) {
+    // Skip on bridge levels (68 & 69) so the bridge deck stays clear
+    if (enemyCount >= 5 && !isBridge) {
       const fireZ = baseZ - 0.65;
       this.world.clearArea(0, fireZ, 1.5);
       const campFire = new CampBonfire(this.textures, 0, fireZ);
@@ -481,12 +492,25 @@ export class LevelDirector {
     if (!character) return null;
 
     const worldObs = this.world.getObstacles();
-    const maxX = WORLD.halfWidth - DEAD_BODY.radius - 0.6;
+    const isBridge =
+      level === 68 ||
+      level === 69 ||
+      this.bridges.some((br) => Math.abs(targetZ - br.z) <= br.model.length * 0.5);
+    const maxX = isBridge ? 2.2 : WORLD.halfWidth - DEAD_BODY.radius - 0.6;
 
     const isClearSpot = (bx, bz) => {
       if (
         worldObs.some(
           (obs) => Math.hypot(obs.x - bx, obs.z - bz) < obs.radius + DEAD_BODY.radius + 0.55
+        )
+      ) {
+        return false;
+      }
+      if (
+        this.bridges.some((br) =>
+          br.obstacles.some(
+            (obs) => Math.hypot(obs.x - bx, obs.z - bz) < obs.radius + DEAD_BODY.radius + 0.45
+          )
         )
       ) {
         return false;

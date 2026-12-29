@@ -126,27 +126,62 @@ export function initPwa({
     }
   }
 
+  let swReg = null;
+  let updating = false;
+
   async function applyUpdate() {
+    if (updating) return;
+    updating = true;
     if (btnUpdateNow) {
       btnUpdateNow.disabled = true;
       btnUpdateNow.textContent = 'Updating...';
     }
+    const guardVer = latestRemoteVersion || 'sw-refresh';
     try {
-      if (latestRemoteVersion) {
-        window.sessionStorage.setItem(RELOAD_GUARD_KEY, latestRemoteVersion);
-      }
+      window.sessionStorage.setItem(RELOAD_GUARD_KEY, guardVer);
+    } catch {
+      // Ignore storage errors in private mode
+    }
+
+    const withTimeout = (promise, ms) =>
+      Promise.race([promise, new Promise((resolve) => window.setTimeout(resolve, ms))]);
+
+    try {
       if (swUpdateFn) {
-        await swUpdateFn(true);
+        await withTimeout(Promise.resolve(swUpdateFn(true)), 1500);
+      }
+      if (swReg) {
+        await withTimeout(swReg.update().catch(() => {}), 1500);
+        if (swReg.waiting) {
+          swReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+      }
+      // If version.json is newer than our cached bundle, clear old caches and unregister
+      // stale SW so the reload is guaranteed to fetch the fresh index.html and JS assets.
+      if (
+        latestRemoteVersion &&
+        typeof __APP_VERSION__ !== 'undefined' &&
+        latestRemoteVersion !== __APP_VERSION__
+      ) {
+        if ('caches' in window) {
+          const keys = await withTimeout(window.caches.keys(), 1200);
+          if (Array.isArray(keys)) {
+            await withTimeout(Promise.all(keys.map((k) => window.caches.delete(k))), 1500);
+          }
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await withTimeout(navigator.serviceWorker.getRegistrations(), 1200);
+          if (Array.isArray(regs)) {
+            await withTimeout(Promise.all(regs.map((r) => r.unregister())), 1500);
+          }
+        }
       }
     } catch {
       // Fall through to hard URL reload
     }
+
     const url = new URL(window.location.href);
-    if (latestRemoteVersion) {
-      url.searchParams.set('v', latestRemoteVersion);
-    } else {
-      url.searchParams.set('v', Date.now().toString(36));
-    }
+    url.searchParams.set('v', latestRemoteVersion || Date.now().toString(36));
     window.location.replace(url.toString());
   }
 
@@ -169,6 +204,9 @@ export function initPwa({
       immediate: true,
       onNeedRefresh() {
         swNeedsRefresh = true;
+      },
+      onRegisteredSW(_swUrl, reg) {
+        swReg = reg || null;
       },
       onOfflineReady() {
         // Assets are cached for offline play.
@@ -210,11 +248,29 @@ export function initPwa({
   async function checkForUpdateOnLoad() {
     if (!import.meta.env.PROD) return;
     const remoteVer = await fetchRemoteVersion(2500);
+    let guardedVer = null;
+    try {
+      guardedVer = window.sessionStorage.getItem(RELOAD_GUARD_KEY);
+    } catch {
+      guardedVer = null;
+    }
+
+    // Clear the reload guard once we have successfully loaded the latest version
+    if (remoteVer && typeof __APP_VERSION__ !== 'undefined' && remoteVer === __APP_VERSION__) {
+      try {
+        window.sessionStorage.removeItem(RELOAD_GUARD_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      return;
+    }
+
     const hasNewVersion =
       Boolean(remoteVer && typeof __APP_VERSION__ !== 'undefined' && remoteVer !== __APP_VERSION__) &&
-      window.sessionStorage.getItem(RELOAD_GUARD_KEY) !== remoteVer;
+      guardedVer !== remoteVer;
+    const shouldRefreshSW = swNeedsRefresh && guardedVer !== (remoteVer || 'sw-refresh');
 
-    if (swNeedsRefresh || hasNewVersion) {
+    if (shouldRefreshSW || hasNewVersion) {
       const shown = showUpdatePrompt(remoteVer);
       if (shown) {
         await new Promise((resolve) => {
