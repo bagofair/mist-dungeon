@@ -16,6 +16,7 @@ import { Effects } from './game/systems/Effects.js';
 import { Chest } from './game/world/Chest.js';
 import { Bonfire } from './game/world/Bonfire.js';
 import { CampBonfire } from './game/world/CampBonfire.js';
+import { createCityWallModel } from './game/models/cityWallModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -105,6 +106,7 @@ let deadScoutBModel = null;
 let chestModel = null;
 let bonfireModel = null;
 let campBonfireModel = null;
+let cityWallModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -128,7 +130,8 @@ function applyModelLayout() {
     !deadScoutBModel ||
     !chestModel ||
     !bonfireModel ||
-    !campBonfireModel
+    !campBonfireModel ||
+    !cityWallModel
   )
     return;
 
@@ -147,6 +150,7 @@ function applyModelLayout() {
   chestModel.group.visible = activeModelMode === 'all' || activeModelMode === 'chest';
   bonfireModel.group.visible = activeModelMode === 'all' || activeModelMode === 'bonfire';
   campBonfireModel.group.visible = activeModelMode === 'all' || activeModelMode === 'campFire';
+  cityWallModel.root.visible = activeModelMode === 'all' || activeModelMode === 'cityWall';
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
@@ -173,6 +177,7 @@ function applyModelLayout() {
     chestModel.group.rotation.y = -0.35;
     bonfireModel.group.position.set(-1.4, 0, -2.5);
     campBonfireModel.group.position.set(1.4, 0, -2.5);
+    cityWallModel.root.position.set(0, 0, -5.8);
   } else {
     playerModel.root.position.set(0, 0, 0);
     goblinModel.root.position.set(0, 0, 0);
@@ -190,6 +195,7 @@ function applyModelLayout() {
     chestModel.group.rotation.y = 0;
     bonfireModel.group.position.set(0, 0, 0);
     campBonfireModel.group.position.set(0, 0, 0);
+    cityWallModel.root.position.set(0, 0, 0);
   }
 }
 
@@ -198,6 +204,7 @@ function setCameraPreset(preset) {
   const isChest = activeModelMode === 'chest';
   const isBlueFire = activeModelMode === 'bonfire';
   const isCampFire = activeModelMode === 'campFire';
+  const isCityWall = activeModelMode === 'cityWall';
   const targetY =
     activeModelMode === 'troll'
       ? 1.05
@@ -209,9 +216,11 @@ function setCameraPreset(preset) {
             ? 1.45
             : isCampFire
               ? 0.72
-              : isCorpse
-                ? 0.25
-                : 0.85;
+              : isCityWall
+                ? 2.4
+                : isCorpse
+                  ? 0.25
+                  : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
@@ -224,9 +233,11 @@ function setCameraPreset(preset) {
             ? 1.05
             : isCampFire
               ? 0.8
-              : activeModelMode === 'bolgan' || isCorpse
-                ? 0.65
-                : 0.85;
+              : isCityWall
+                ? 4.8
+                : activeModelMode === 'bolgan' || isCorpse
+                  ? 0.65
+                  : 0.85;
 
   if (preset === 'front') {
     camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
@@ -257,6 +268,7 @@ function updateWireframe() {
     chestModel ? { root: chestModel.group } : null,
     bonfireModel ? { root: bonfireModel.group } : null,
     campBonfireModel ? { root: campBonfireModel.group } : null,
+    cityWallModel,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -350,6 +362,7 @@ const MODEL_ANIMATIONS = {
   chest: ['chestClosed', 'chestOpen'],
   bonfire: ['idle', 'fireIgnited'],
   campFire: ['idle'],
+  cityWall: ['idle'],
 };
 
 const TROLL_DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
@@ -1424,6 +1437,10 @@ function animateModels(t) {
   if (campBonfireModel) {
     campBonfireModel.update(t);
   }
+
+  if (cityWallModel) {
+    cityWallModel.update(t);
+  }
 }
 
 const animButtonsContainer = document.getElementById('anim-buttons');
@@ -1538,6 +1555,7 @@ async function init() {
   chestModel = new Chest(textures, 0, 0, null, 'tree');
   bonfireModel = new Bonfire(textures, 0, 0);
   campBonfireModel = new CampBonfire(textures, 0, 0);
+  cityWallModel = createCityWallModel(textures);
 
   scene.add(
     playerModel.root,
@@ -1554,7 +1572,8 @@ async function init() {
     deadScoutBModel.root,
     chestModel.group,
     bonfireModel.group,
-    campBonfireModel.group
+    campBonfireModel.group,
+    cityWallModel.root
   );
   resetModelPoses();
   applyModelLayout();

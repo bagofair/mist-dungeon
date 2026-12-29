@@ -4,6 +4,7 @@ import { CampBonfire } from '../world/CampBonfire.js';
 import { Chest } from '../world/Chest.js';
 import { DeadBody } from '../world/DeadBody.js';
 import { LanternPost } from '../world/LanternPost.js';
+import { createCityWallModel } from '../models/cityWallModel.js';
 import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
 import { Troll } from '../entities/Troll.js';
@@ -25,6 +26,7 @@ export class LevelDirector {
     this.deadBodies = [];
     this.lanternPosts = [];
     this.forkDividers = [];
+    this.cityWalls = [];
     this.activeFork = null;
     this.activeBonfire = null;
   }
@@ -261,13 +263,31 @@ export class LevelDirector {
     return { outcome: 'camp', enemyCount, campFire };
   }
 
-  spawnBonfire(playerZ, hasWoundedMan = false, hasFilik = false) {
+  spawnBonfire(playerZ, hasWoundedMan = false, hasFilik = false, options = {}) {
     const bonfireZ = playerZ - WORLD.bonfireAhead;
     this.world.clearArea(0, bonfireZ, 2.8);
     const bonfire = new Bonfire(this.textures, 0, bonfireZ, { hasWoundedMan, hasFilik });
     this.scene.add(bonfire.group);
     this.bonfires.push(bonfire);
     this.activeBonfire = bonfire;
+
+    if (options.hasCityWall) {
+      const wallZ = bonfireZ - 6.0;
+      // Clear trees/rocks around the open arched gateway and wall footprint
+      this.world.clearArea(0, wallZ, 4.2);
+      const model = createCityWallModel(this.textures);
+      model.root.position.set(0, 0, wallZ);
+      this.scene.add(model.root);
+
+      // Collision circles along the left & right wall wings, leaving the central arch open
+      const obstacles = [];
+      for (let x = 2.6; x <= 13.4; x += 1.8) {
+        obstacles.push({ x: -x, z: wallZ, radius: 1.1 });
+        obstacles.push({ x, z: wallZ, radius: 1.1 });
+      }
+      this.cityWalls.push({ z: wallZ, model, obstacles });
+    }
+
     return bonfire;
   }
 
@@ -449,9 +469,14 @@ export class LevelDirector {
     for (const d of this.forkDividers) {
       for (const o of d.obstacles) dividerObs.push(o);
     }
+    const cityWallObs = [];
+    for (const cw of this.cityWalls) {
+      for (const o of cw.obstacles) cityWallObs.push(o);
+    }
     return [
       ...worldObs,
       ...dividerObs,
+      ...cityWallObs,
       ...this.bonfires,
       ...this.campBonfires,
       ...this.chests,
@@ -463,6 +488,7 @@ export class LevelDirector {
     for (const b of this.bonfires) b.update(elapsed);
     for (const cb of this.campBonfires) cb.update(elapsed);
     for (const lp of this.lanternPosts) lp.update(elapsed);
+    for (const cw of this.cityWalls) cw.model.update(elapsed);
     if (dt !== null) {
       for (const c of this.chests) c.update(dt, elapsed);
       for (const d of this.deadBodies) d.update(dt, elapsed);
@@ -512,11 +538,24 @@ export class LevelDirector {
         this.forkDividers.splice(i, 1);
       }
     }
+    for (let i = this.cityWalls.length - 1; i >= 0; i--) {
+      if (this.cityWalls[i].z > progressZ + maxDist) {
+        this.scene.remove(this.cityWalls[i].model.root);
+        this.cityWalls[i].model.dispose();
+        this.cityWalls.splice(i, 1);
+      }
+    }
   }
 
   clearAll() {
     this._hideAllPooledEnemies();
     this.enemies = [];
+
+    for (const cw of this.cityWalls) {
+      this.scene.remove(cw.model.root);
+      cw.model.dispose();
+    }
+    this.cityWalls = [];
 
     for (const b of this.bonfires) {
       this.scene.remove(b.group);

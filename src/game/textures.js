@@ -16,6 +16,7 @@ const TEXTURE_PATHS = {
   rustedBlade: `${BASE}textures/rusted_blade.jpg${VERSION_QS}`,
   woodIron: `${BASE}textures/wood_iron.jpg${VERSION_QS}`,
   cloakCrimson: `${BASE}textures/cloak_crimson.jpg${VERSION_QS}`,
+  cityWallStone: `${BASE}textures/city_wall_stone.jpg${VERSION_QS}`,
 };
 
 const UI_IMAGE_PATHS = [

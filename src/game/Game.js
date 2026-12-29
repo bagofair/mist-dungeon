@@ -1335,7 +1335,8 @@ export class Game {
         const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
         const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
         const hasFilik = fireNumber === 5 && !this.seenFifthBonfire && !this.filikJoined;
-        this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik);
+        const hasCityWall = fireNumber === 6;
+        this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik, { hasCityWall });
         this.levelState = 'rest';
         this.forwardLimitZ = -Infinity;
         this.levelDirector.maybeSpawnChest(this.level, this.player.z, this.player.z - WORLD.bonfireAhead);
