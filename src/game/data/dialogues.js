@@ -111,6 +111,59 @@ export const DIALOGUES = {
     { text: 'Follow the blue flames. You are getting closer.', style: 'voice' },
   ],
 
+  // Act II — Scene 8: Plays once when approaching the fifth bonfire (with Filik) before resting
+  fifthBonfire: [
+    "Someone's here... Filik?",
+    { text: "Captain! You're alive!", speaker: 'filik' },
+    'Are you hurt? You look exhausted.',
+    { text: "I'm fine, just catching my breath. I ran straight past that giant troll back there and barely made it to this fire.", speaker: 'filik' },
+    "You don't have to worry about it anymore. It's dead.",
+    { text: 'Wait... what? You killed that thing by yourself?', speaker: 'filik' },
+    "Let's just say... I've had some help.",
+    { text: "...Right. Well, I don't know what kind of help kept you breathing, Captain, but I'm glad it did.", speaker: 'filik' },
+    { text: "My bow's still good, and I'm sick of running alone. Let me come with you.", speaker: 'filik' },
+    'Glad to have you, Filik. Rest up first.',
+  ],
+
+  // Act II — Scene 8: Plays once after resting at the fifth bonfire
+  fifthBonfireAfterRest: [
+    'Ready to move out, Filik?',
+    { text: "Right behind you, Captain. You take the front, I'll cover you.", speaker: 'filik' },
+  ],
+
+  // Act II — Scene 8: Plays once after reviving at a bonfire with Filik in the party
+  firstReviveWithFilik: [
+    { text: 'What...? I remember dying back there...', speaker: 'filik' },
+    "Oh, so you're revived too. Good.",
+    { text: "Wait... what do you mean 'too'?", speaker: 'filik' },
+    "This is the help I meant. Let's keep moving.",
+  ],
+
+  // Act II — Scene 9: Plays once when approaching the sixth bonfire before resting
+  sixthBonfire: [
+    'A city gate...',
+    'We must be getting close to the castle.',
+    { text: "Still feels like we've been walking forever. You really think this mist ends at the castle?", speaker: 'filik' },
+    { text: 'It begins there...', style: 'voice' },
+    { text: 'Whoa! Did you just hear that voice, Captain?', speaker: 'filik' },
+    "Yeah... that's the voice I told you about.",
+    { text: 'The curse started from inside the castle.', style: 'voice' },
+    { text: 'I cast a seal to hold the curse from leaking...', style: 'voice' },
+    { text: 'And I hide the castle from the world for centuries.', style: 'voice' },
+    { text: 'Now the seal is failing.', style: 'voice' },
+    "That's why it suddenly showed up out of nowhere some time ago. Treasure hunters rushed into Wylom Forest to check it out, and none of them came back.",
+    { text: 'Is that why lots of goblins coming from the forest?', speaker: 'filik' },
+    { text: 'For a very long time, it was locked away.', style: 'voice' },
+    { text: 'Now, what was locked inside is spilling out into your world.', style: 'voice' },
+  ],
+
+  // Act II — Scene 9: Plays once after resting at the sixth bonfire
+  sixthBonfireAfterRest: [
+    { text: "So if we don't stop whatever's inside... the goblins keep spreading.", speaker: 'filik' },
+    "Looks like it. We're not just trying to get out of here anymore.",
+    { text: "Well, we can't be killed anyway, so the only way is forward.", speaker: 'filik' },
+  ],
+
   // Plays once when encountering a forked road for the first time
   firstFork: [
     'huh... a forked road?',

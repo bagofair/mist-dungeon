@@ -211,6 +211,46 @@ export const TROLL = {
   wideArcShake: 0.38,
 };
 
+export const FILIK = {
+  radius: 0.42,
+  followOffsetX: 0.95, // slight side offset so Filik stays visible behind the Captain
+  followOffsetZ: 1.55, // behind player (+Z is south/behind on the vertical trail)
+  followStopDist: 0.35,
+  followRunDist: 3.1,
+  walkSpeed: 3.1,
+  runSpeed: 5.4,
+  returnWalkSpeed: 2.35, // slowly walks back behind the player after cheering
+  turnLerp: 12,
+
+  // Combat detection & evasion
+  detectRange: 10.5,
+  evadeDistance: 3.6, // tries to back away if an enemy gets closer than this
+  dodgeTriggerDistance: 2.15,
+  dodgeSpeed: 7.4,
+  dodgeDuration: 0.32,
+  dodgeCooldown: 2.2,
+  preferredRangeMin: 4.0,
+  preferredRangeMax: 7.8,
+
+  // Bow attack cycle synced with filikModel.js ('attack' animation cycle is 1.85s, release at ~0.76)
+  attackAnimDuration: 1.85,
+  attackReleaseCycle: 0.76,
+  attackCycleSpeed: 1.18, // slightly snappier draw-to-release feel
+  arrowSpeed: 18.0,
+  arrowDamage: 18,
+  arrowRadius: 0.14,
+  arrowMaxDist: 16.5,
+
+  // Occasional reposition while attacking
+  repositionChance: 0.45,
+  repositionDurationMin: 0.55,
+  repositionDurationMax: 1.15,
+  repositionWalkSpeed: 2.9,
+
+  // Post-combat cheer
+  cheerDuration: 1.65,
+};
+
 export const CLASH = {
   range: 2.48,
   recoilPlayer: 2.8,

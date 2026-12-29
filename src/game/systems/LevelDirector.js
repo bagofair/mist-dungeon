@@ -261,19 +261,19 @@ export class LevelDirector {
     return { outcome: 'camp', enemyCount, campFire };
   }
 
-  spawnBonfire(playerZ, hasWoundedMan) {
+  spawnBonfire(playerZ, hasWoundedMan = false, hasFilik = false) {
     const bonfireZ = playerZ - WORLD.bonfireAhead;
     this.world.clearArea(0, bonfireZ, 2.8);
-    const bonfire = new Bonfire(this.textures, 0, bonfireZ, { hasWoundedMan });
+    const bonfire = new Bonfire(this.textures, 0, bonfireZ, { hasWoundedMan, hasFilik });
     this.scene.add(bonfire.group);
     this.bonfires.push(bonfire);
     this.activeBonfire = bonfire;
     return bonfire;
   }
 
-  spawnReviveBonfire(x = 1.6, z = 1.2, hasWoundedMan = false) {
+  spawnReviveBonfire(x = 1.6, z = 1.2, hasWoundedMan = false, hasFilik = false) {
     this.world.clearArea(x, z, 2.2);
-    const bonfire = new Bonfire(this.textures, x, z, { hasWoundedMan });
+    const bonfire = new Bonfire(this.textures, x, z, { hasWoundedMan, hasFilik });
     bonfire.ignite();
     this.scene.add(bonfire.group);
     this.bonfires.push(bonfire);

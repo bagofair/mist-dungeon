@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA, CHEST, CLASH, FORK, GOBLIN, PLAYER, TROLL, WEATHER, WORLD } from './config.js';
+import { CAMERA, CHEST, CLASH, FILIK, FORK, GOBLIN, PLAYER, TROLL, WEATHER, WORLD } from './config.js';
 import {
   getTextureAssetCount,
   getUiImageAssetCount,
@@ -9,6 +9,7 @@ import {
 import { getAudioAssetCount, GothicAudio } from './audio.js';
 import { ForestWorld } from './world/ForestWorld.js';
 import { Player } from './entities/Player.js';
+import { Filik } from './entities/Filik.js';
 import { Arrow } from './entities/Arrow.js';
 import { BottomControls } from './input/BottomControls.js';
 import { Effects } from './systems/Effects.js';
@@ -63,10 +64,18 @@ export class Game {
     this.seenThirdBonfireAfterRest = false;
     this.seenFourthBonfire = false;
     this.seenFourthBonfireAfterRest = false;
+    this.seenFifthBonfire = false;
+    this.seenFifthBonfireAfterRest = false;
+    this.seenSixthBonfire = false;
+    this.seenSixthBonfireAfterRest = false;
+    this.seenFirstReviveWithFilik = false;
     this._pendingAfterRestDialogue = null;
+    this._pendingFilikJoin = false;
     this._pendingBetaEnd = false;
     this.seenIntro = false;
     this.hasDiedOnce = false;
+    this.filikJoined = false;
+    this.filik = null;
     this._deathFocusActive = false;
     this._deathOrbitAngle = 0;
     this._deathOrbitRadius = 0;
@@ -232,6 +241,19 @@ export class Game {
         ? { object3D: bonfireWithBolgan.woundedMan.root, offsetY: 1.32 }
         : null;
     });
+    this.dialogue.registerSpeaker('filik', () => {
+      if (this.filik?.model?.root) {
+        return { object3D: this.filik.model.root, offsetY: 1.78 };
+      }
+      const bonfireWithFilik = this.pendingBonfire?.filik
+        ? this.pendingBonfire
+        : this.levelDirector?.activeBonfire?.filik
+          ? this.levelDirector.activeBonfire
+          : [...(this.levelDirector?.bonfires || [])].reverse().find((b) => b.filik);
+      return bonfireWithFilik?.filik?.root
+        ? { object3D: bonfireWithFilik.filik.root, offsetY: 1.78 }
+        : null;
+    });
 
     this.levelDirector = new LevelDirector({
       scene: this.scene,
@@ -256,6 +278,11 @@ export class Game {
     this.seenThirdBonfireAfterRest = prefs.seenThirdBonfireAfterRest;
     this.seenFourthBonfire = prefs.seenFourthBonfire;
     this.seenFourthBonfireAfterRest = prefs.seenFourthBonfireAfterRest;
+    this.seenFifthBonfire = prefs.seenFifthBonfire;
+    this.seenFifthBonfireAfterRest = prefs.seenFifthBonfireAfterRest;
+    this.seenSixthBonfire = prefs.seenSixthBonfire;
+    this.seenSixthBonfireAfterRest = prefs.seenSixthBonfireAfterRest;
+    this.seenFirstReviveWithFilik = prefs.seenFirstReviveWithFilik;
     this.seenFirstRevive = prefs.seenFirstRevive;
     this.seenFirstFork = prefs.seenFirstFork;
     this.immersiveMode = Boolean(prefs.immersiveMode);
@@ -312,7 +339,7 @@ export class Game {
       this._saveProgress();
     }
 
-    if (isContinue && this.fireCount >= 4) {
+    if (isContinue && this.fireCount >= 6) {
       window.setTimeout(() => {
         this._openBetaEndModal();
       }, 650);
@@ -339,6 +366,39 @@ export class Game {
     }
   }
 
+  _ensureFilikCompanion(x = null, z = null) {
+    if (!this.filik) {
+      this.filik = new Filik(this.textures);
+      this.filik.onShootArrow = (filik, angle) => {
+        if (!this.player.alive) return;
+        const spawnX = filik.x + Math.sin(angle) * 0.52;
+        const spawnZ = filik.z + Math.cos(angle) * 0.52;
+        const arrow = new Arrow(spawnX, spawnZ, angle, {
+          owner: 'ally',
+          speed: FILIK.arrowSpeed,
+          maxDist: FILIK.arrowMaxDist,
+          damage: FILIK.arrowDamage,
+        });
+        this.scene.add(arrow.mesh);
+        this.arrows.push(arrow);
+        this.audio.playSwordSwing(1);
+      };
+      this.scene.add(this.filik.model.root);
+    }
+    const targetX = x ?? this.player.x + FILIK.followOffsetX;
+    const targetZ = z ?? this.player.z + FILIK.followOffsetZ;
+    this.filik.resetAt(targetX, targetZ, this.player.facing);
+  }
+
+  _removeFilikCompanion() {
+    if (!this.filik) return;
+    if (this.filik.model?.root) {
+      this.scene.remove(this.filik.model.root);
+    }
+    this.filik.dispose();
+    this.filik = null;
+  }
+
   _savePrefs() {
     writePrefs({
       muted: this.audio.muted,
@@ -353,6 +413,11 @@ export class Game {
       seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
       seenFourthBonfire: this.seenFourthBonfire,
       seenFourthBonfireAfterRest: this.seenFourthBonfireAfterRest,
+      seenFifthBonfire: this.seenFifthBonfire,
+      seenFifthBonfireAfterRest: this.seenFifthBonfireAfterRest,
+      seenSixthBonfire: this.seenSixthBonfire,
+      seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
+      seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
       seenFirstRevive: this.seenFirstRevive,
       seenFirstFork: this.seenFirstFork,
     });
@@ -377,6 +442,12 @@ export class Game {
       seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
       seenFourthBonfire: this.seenFourthBonfire,
       seenFourthBonfireAfterRest: this.seenFourthBonfireAfterRest,
+      seenFifthBonfire: this.seenFifthBonfire,
+      seenFifthBonfireAfterRest: this.seenFifthBonfireAfterRest,
+      seenSixthBonfire: this.seenSixthBonfire,
+      seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
+      seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
+      filikJoined: this.filikJoined,
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
       seenFirstRevive: this.seenFirstRevive,
@@ -455,6 +526,18 @@ export class Game {
     this.seenFourthBonfire = this.seenFourthBonfire || Boolean(saved.seenFourthBonfire);
     this.seenFourthBonfireAfterRest =
       this.seenFourthBonfireAfterRest || Boolean(saved.seenFourthBonfireAfterRest);
+    this.seenFifthBonfire = this.seenFifthBonfire || Boolean(saved.seenFifthBonfire);
+    this.seenFifthBonfireAfterRest =
+      this.seenFifthBonfireAfterRest || Boolean(saved.seenFifthBonfireAfterRest);
+    this.seenSixthBonfire = this.seenSixthBonfire || Boolean(saved.seenSixthBonfire);
+    this.seenSixthBonfireAfterRest =
+      this.seenSixthBonfireAfterRest || Boolean(saved.seenSixthBonfireAfterRest);
+    this.seenFirstReviveWithFilik =
+      this.seenFirstReviveWithFilik || Boolean(saved.seenFirstReviveWithFilik);
+    this.filikJoined = Boolean(saved.filikJoined) || this.fireCount >= 5;
+    if (this.filikJoined) {
+      this._ensureFilikCompanion();
+    }
     this.seenIntro = this.seenIntro || Boolean(saved.seenIntro);
     this.seenFirstClear = this.seenFirstClear || Boolean(saved.seenFirstClear);
     this.seenFirstRevive = this.seenFirstRevive || Boolean(saved.seenFirstRevive);
@@ -646,8 +729,23 @@ export class Game {
       this.seenFourthBonfireAfterRest = true;
       this._savePrefs();
       this._pendingAfterRestDialogue = 'fourthBonfireAfterRest';
+    } else if (fireNumber === 5) {
+      if (!this.seenFifthBonfireAfterRest) {
+        this.seenFifthBonfireAfterRest = true;
+        this._savePrefs();
+        this._pendingAfterRestDialogue = 'fifthBonfireAfterRest';
+      }
+      if (!this.filikJoined) {
+        this._pendingFilikJoin = true;
+      }
+    } else if (fireNumber === 6) {
+      if (!this.seenSixthBonfireAfterRest) {
+        this.seenSixthBonfireAfterRest = true;
+        this._savePrefs();
+        this._pendingAfterRestDialogue = 'sixthBonfireAfterRest';
+      }
       this._pendingBetaEnd = true;
-    } else if (this.fireCount >= 4) {
+    } else if (this.fireCount >= 6) {
       this._pendingBetaEnd = true;
     }
 
@@ -657,6 +755,13 @@ export class Game {
       }
       this.player.energy = this.player.maxEnergy;
       this.player.refreshLantern();
+
+      if (this._pendingFilikJoin) {
+        this._pendingFilikJoin = false;
+        b?.removeFilik();
+        this.filikJoined = true;
+        this._ensureFilikCompanion();
+      }
 
       this.level += 1;
       this.levelState = 'travel';
@@ -678,6 +783,12 @@ export class Game {
         seenThirdBonfireAfterRest: this.seenThirdBonfireAfterRest,
         seenFourthBonfire: this.seenFourthBonfire,
         seenFourthBonfireAfterRest: this.seenFourthBonfireAfterRest,
+        seenFifthBonfire: this.seenFifthBonfire,
+        seenFifthBonfireAfterRest: this.seenFifthBonfireAfterRest,
+        seenSixthBonfire: this.seenSixthBonfire,
+        seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
+        seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
+        filikJoined: this.filikJoined,
         seenIntro: this.seenIntro,
       };
       this.showToast(toastMsg, 2.2);
@@ -1225,7 +1336,8 @@ export class Game {
       if (this.level % WORLD.bonfireEvery === 0) {
         const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
         const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
-        this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan);
+        const hasFilik = fireNumber === 5 && !this.seenFifthBonfire && !this.filikJoined;
+        this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik);
         this.levelState = 'rest';
         this.forwardLimitZ = -Infinity;
         this.levelDirector.maybeSpawnChest(this.level, this.player.z, this.player.z - WORLD.bonfireAhead);
@@ -1290,6 +1402,14 @@ export class Game {
           this.seenFourthBonfire = true;
           this._savePrefs();
           this.dialogue.play('fourthBonfire', () => this.menu.openBonfireMenu(this.controls));
+        } else if (fireNumber === 5 && !this.seenFifthBonfire) {
+          this.seenFifthBonfire = true;
+          this._savePrefs();
+          this.dialogue.play('fifthBonfire', () => this.menu.openBonfireMenu(this.controls));
+        } else if (fireNumber === 6 && !this.seenSixthBonfire) {
+          this.seenSixthBonfire = true;
+          this._savePrefs();
+          this.dialogue.play('sixthBonfire', () => this.menu.openBonfireMenu(this.controls));
         } else {
           this.menu.openBonfireMenu(this.controls);
         }
@@ -1337,6 +1457,9 @@ export class Game {
       this.player.vz = 0;
       this.player.facing = 0;
       this.player.syncTransform();
+      if (this.filikJoined && this.filik) {
+        this.filik.resetAt(FILIK.followOffsetX, FILIK.followOffsetZ, this.player.facing);
+      }
 
       this.progressZ = 0;
       this.forwardLimitZ = -Infinity;
@@ -1598,12 +1721,24 @@ export class Game {
         this.levelDirector.spawnReviveBonfire(1.6, 1.2, cpFireCount === 3);
       }
 
+      this.filikJoined = Boolean(cp?.filikJoined) || this.fireCount >= 5;
+      if (this.filikJoined) {
+        this._ensureFilikCompanion();
+      } else {
+        this._removeFilikCompanion();
+      }
+
       this.menu.updateHud(this.player);
       this._saveProgress();
 
       const finishRevive = () => {
         if (isFirstRevive) {
           this.dialogue.play('firstRevive', () => this.controls.setEnabled(true));
+        } else if (this.filikJoined && !this.seenFirstReviveWithFilik) {
+          this.seenFirstReviveWithFilik = true;
+          this._savePrefs();
+          this._saveProgress();
+          this.dialogue.play('firstReviveWithFilik', () => this.controls.setEnabled(true));
         } else {
           this.controls.setEnabled(true);
         }
@@ -1712,7 +1847,10 @@ export class Game {
     this.pendingBonfire = null;
     this.pendingChestLoot = null;
     this._pendingAfterRestDialogue = null;
+    this._pendingFilikJoin = false;
     this._pendingBetaEnd = false;
+    this.filikJoined = false;
+    this._removeFilikCompanion();
     this._forkCutscene = null;
     this.diaryEntries = [];
     this.interactedBodyIds.clear();
@@ -1791,6 +1929,11 @@ export class Game {
       this.seenThirdBonfireAfterRest = false;
       this.seenFourthBonfire = false;
       this.seenFourthBonfireAfterRest = false;
+      this.seenFifthBonfire = false;
+      this.seenFifthBonfireAfterRest = false;
+      this.seenSixthBonfire = false;
+      this.seenSixthBonfireAfterRest = false;
+      this.seenFirstReviveWithFilik = false;
       this.seenFirstRevive = false;
       this.seenFirstFork = false;
       this._savePrefs();
@@ -2338,6 +2481,25 @@ export class Game {
     );
     this.player.syncTransform();
 
+    if (this.filik) {
+      const filikHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.filik.z);
+      this.filik.update(rawDt, this.player, this.enemies, obstacles, filikHalfW);
+      resolveEntityPair(this.player, this.filik, 0.2, 0.8);
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        const isTroll = enemy.kind === 'troll';
+        resolveEntityPair(this.filik, enemy, isTroll ? 0.85 : 0.65, isTroll ? 0.15 : 0.35);
+      }
+      resolveWorldBounds(
+        this.filik,
+        obstacles,
+        this.levelDirector.getWalkHalfWidthAtZ(this.filik.z),
+        this.forwardLimitZ,
+        backLimitZ + 4.0
+      );
+      this.filik.syncTransform();
+    }
+
     // Track upward-only progress
     if (this.player.z < this.progressZ) {
       this.progressZ = this.player.z;
@@ -2438,7 +2600,51 @@ export class Game {
         }
       }
 
-      if (arrow.alive && this.player.alive) {
+      if (arrow.alive && arrow.owner === 'ally') {
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          const dist = Math.hypot(arrow.x - enemy.x, arrow.z - enemy.z);
+          if (dist <= enemy.radius + FILIK.arrowRadius) {
+            arrow.alive = false;
+            const dmg = arrow.damage ?? FILIK.arrowDamage;
+            const killed = enemy.damage(dmg, false);
+            enemy.applyKnockback(arrow.vx, arrow.vz, 1.9);
+            this.audio.playHit(false);
+            const isTroll = enemy.kind === 'troll';
+            this.effects.spawnBlood(enemy.x, isTroll ? 1.32 : 0.88, enemy.z, {
+              count: 8,
+              speed: 3.4,
+              spreadY: 2.3,
+              dirX: arrow.vx,
+              dirZ: arrow.vz,
+              arcSpread: 1.4,
+              stainChance: 0.16,
+              stainScale: 0.72,
+            });
+            if (enemy.variant === 'armored') {
+              this.effects.spawnSparks(enemy.x, 0.95, enemy.z, {
+                count: 5,
+                speed: 4.8,
+                spreadY: 2.2,
+                flashIntensity: 1.25,
+                flareScale: 0.4,
+              });
+            }
+            const rect = this.dom.frame.getBoundingClientRect();
+            this.effects.spawnFloatingText(
+              this.camera,
+              rect,
+              enemy.x,
+              isTroll ? 2.45 : 1.65,
+              enemy.z,
+              `${dmg}`,
+              'enemy'
+            );
+            if (killed) this.onEnemyDefeated(enemy);
+            break;
+          }
+        }
+      } else if (arrow.alive && this.player.alive) {
         const dist = Math.hypot(arrow.x - this.player.x, arrow.z - this.player.z);
         if (dist <= this.player.radius + GOBLIN.archerArrowRadius) {
           if (this.player.isInvulnerable()) {

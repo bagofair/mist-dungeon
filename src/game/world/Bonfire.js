@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createWoundedManModel } from '../models/woundedManModel.js';
+import { animateFilik, createFilikModel } from '../models/filikModel.js';
 import { createStylizedFire } from './fireEffect.js';
 
 export class Bonfire {
@@ -12,6 +13,7 @@ export class Bonfire {
     this.group = new THREE.Group();
     this.group.position.set(x, 0, z);
     this.woundedMan = null;
+    this.filik = null;
     this._disposables = [];
     this.fireIntensity = 0.78;
     this.targetFireIntensity = 0.78;
@@ -24,6 +26,19 @@ export class Bonfire {
       this.woundedMan.root.rotation.y = 0.42;
       this.group.add(this.woundedMan.root);
     }
+
+    if (options.hasFilik) {
+      this.filik = createFilikModel(textures);
+      this.filik.root.position.set(1.08, 0, 0.35);
+      this.filik.root.rotation.y = -0.62;
+      this.group.add(this.filik.root);
+    }
+  }
+
+  removeFilik() {
+    if (!this.filik) return;
+    this.group.remove(this.filik.root);
+    this.filik = null;
   }
 
   _track(geo, mat) {
@@ -202,6 +217,9 @@ export class Bonfire {
     const targetIntensity = this.used ? 13.5 + pulse * 2.8 : 7.8 + pulse * 1.2;
     this.light.intensity += (targetIntensity - this.light.intensity) * 0.15;
     this.woundedMan?.update(time);
+    if (this.filik) {
+      animateFilik(this.filik, 'idle', time);
+    }
   }
 
   dispose() {
