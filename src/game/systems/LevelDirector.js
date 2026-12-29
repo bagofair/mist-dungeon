@@ -380,11 +380,17 @@ export class LevelDirector {
     }
   }
 
-  maybeSpawnDeadBody(level, playerZ, targetZ, interactedBodyIds, chance = DEAD_BODY.spawnChance) {
+  maybeSpawnDeadBody(
+    level,
+    playerZ,
+    targetZ,
+    interactedBodyIds,
+    { allowRecognized = false, chance = DEAD_BODY.spawnChance } = {}
+  ) {
     if (level < DEAD_BODY.startLevel) return null;
     if (Math.random() >= chance) return null;
 
-    const character = pickRandomUnseenFallenSoldier(interactedBodyIds);
+    const character = pickRandomUnseenFallenSoldier(interactedBodyIds, { allowRecognized });
     if (!character) return null;
 
     const worldObs = this.world.getObstacles();

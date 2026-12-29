@@ -1230,7 +1230,8 @@ export class Game {
         body.interact();
         this.interactedBodyIds.add(body.id);
         this._saveProgress();
-        this.dialogue.play([body.data.dialogue], () => {
+        const lines = Array.isArray(body.data.dialogue) ? body.data.dialogue : [body.data.dialogue];
+        this.dialogue.play(lines, () => {
           if (this.player.alive) {
             this.controls.setEnabled(true);
           }
@@ -1345,7 +1346,8 @@ export class Game {
           this.level,
           this.player.z,
           this.player.z - WORLD.bonfireAhead,
-          this.interactedBodyIds
+          this.interactedBodyIds,
+          { allowRecognized: this.fireCount >= 3 }
         );
       } else if (
         this.level !== TROLL.spawnLevel &&
@@ -1370,7 +1372,8 @@ export class Game {
           this.level,
           this.player.z,
           this.player.z - WORLD.encounterSpawnAhead,
-          this.interactedBodyIds
+          this.interactedBodyIds,
+          { allowRecognized: this.fireCount >= 3 }
         );
       }
       this.menu.updateHud(this.player);
