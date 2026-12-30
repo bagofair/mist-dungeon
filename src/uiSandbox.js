@@ -201,6 +201,16 @@ function triggerUI(mode) {
       dom.deathScreen?.classList.remove('hidden');
       dom.btnRevive?.classList.remove('hidden');
       break;
+    case 'dialogue-short':
+      if (dom.dialogueBox) {
+        dom.dialogueBox.classList.add('is-bubble', 'speaker-player');
+        dom.dialogueBox.style.left = '50%';
+        dom.dialogueBox.style.top = '52%';
+        dom.dialogueBox.style.setProperty('--tail-x', '50%');
+      }
+      if (dom.dialogueText) dom.dialogueText.textContent = 'Ugh...';
+      dom.dialogueBox?.classList.remove('hidden');
+      break;
     case 'dialogue-knight':
       if (dom.dialogueBox) {
         dom.dialogueBox.classList.add('is-bubble', 'speaker-player');
@@ -219,6 +229,19 @@ function triggerUI(mode) {
         dom.dialogueBox.style.setProperty('--tail-x', '68%');
       }
       if (dom.dialogueText) dom.dialogueText.textContent = "Ugh.. captain? I can't go anywhere";
+      dom.dialogueBox?.classList.remove('hidden');
+      break;
+    case 'dialogue-long':
+      if (dom.dialogueBox) {
+        dom.dialogueBox.classList.add('is-bubble', 'speaker-npc');
+        dom.dialogueBox.style.left = '50%';
+        dom.dialogueBox.style.top = '52%';
+        dom.dialogueBox.style.setProperty('--tail-x', '50%');
+      }
+      if (dom.dialogueText) {
+        dom.dialogueText.textContent =
+          "So your memory is gone too... All I remember is that we're a royal squad, sent by the King to explore this 'Demon's Domain.'";
+      }
       dom.dialogueBox?.classList.remove('hidden');
       break;
     case 'dialogue-voice':
