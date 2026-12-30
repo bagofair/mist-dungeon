@@ -57,12 +57,14 @@ export function resolvePlayerSwordSwing(player, enemies, hooks, options = {}) {
       continue;
     }
 
+    const kbLevel = player.boons?.knockback || 0;
     const isCrit =
       Boolean(enemy.isStunnedOpening?.()) || Math.random() < PLAYER.critChance;
     const baseAtk = (player.getAttackDamage ? player.getAttackDamage() : PLAYER.attackDamage) * damageMultiplier;
+    const critMult = PLAYER.critMultiplier + kbLevel * 0.05;
     let dmg = Math.max(
       1,
-      Math.round(baseAtk * (isCrit ? PLAYER.critMultiplier : 1) * (0.94 + Math.random() * 0.12))
+      Math.round(baseAtk * (isCrit ? critMult : 1) * (0.94 + Math.random() * 0.12))
     );
 
     const isInstantKill =
@@ -71,13 +73,15 @@ export function resolvePlayerSwordSwing(player, enemies, hooks, options = {}) {
       dmg = Math.max(dmg, Math.ceil(enemy.hp));
     }
 
-    const kbChance = 0.15 * (player.boons?.knockback || 0) + skillKbBonus;
-    const extraKnockback = kbChance > 0 && Math.random() < kbChance;
+    const extraKnockback = isCrit && kbLevel > 0;
+    // Exponential damping in entities decays at e^(-10*t), so displacement ~= force / 10.
+    // On crit (base 4.2 * 1.25 = 5.25), level 5 * 5.75 = ~30.2 force (~3.0 units / ~3 steps).
+    const kbLevelMult = extraKnockback ? 1 + kbLevel * 0.95 : 1;
     const kbForce =
       PLAYER.knockbackForce *
       (1 + skillKbBonus) *
       (isCrit ? 1.25 : 1) *
-      (extraKnockback ? 2.4 : 1);
+      kbLevelMult;
 
     const killed = enemy.damage(dmg, isCrit || isInstantKill);
     enemy.applyKnockback(enemy.x - player.x, enemy.z - player.z, kbForce);

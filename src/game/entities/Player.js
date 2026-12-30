@@ -32,7 +32,7 @@ export class Player extends Entity {
     // Bonfire training boons
     this.boons = {
       atkSpeed: 0, // max 10 (+20% atk speed per level)
-      knockback: 0, // max 5 (+15% chance per level)
+      knockback: 0, // max 5 (always triggers on crit, +0.05 crit mult and stronger knockback per level up to ~3 steps)
       counter: 0, // max 5 (+15% chance per level)
       doubleSwing: 0, // max 5 (+15% chance per level)
       dashAttack: 0, // max 3 (25% / 30% / 40% atk when dashing through enemies)

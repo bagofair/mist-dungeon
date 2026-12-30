@@ -64,7 +64,7 @@
   - **UI Rule:** **Never display probability percentages** in the boon UI.
 - **5 Stackable Boons:**
   1. `atkSpeed` (max 10): +20% attack speed per level.
-  2. `knockback` (max 5): +15% chance per level of heavy knockback on hit.
+  2. `knockback` (max 5): Always triggers on crit; adds +0.05 crit damage multiplier and increases knockback distance per level (up to ~3 steps at level 5).
   3. `counter` (max 5): +15% chance per level to counterattack immediately after a parry/clash.
   4. `doubleSwing` (max 5): +15% chance per level of an immediate reverse follow-up swing.
   5. `dashAttack` (max 3): Dash through enemies to deal `25%` / `30%` / `40%` attack damage.

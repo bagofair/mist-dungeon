@@ -563,6 +563,14 @@ export const CHEST = {
   spawnChance: 0.2,
   largePackSpawnChance: 0.8,
   maxRankFromLevel10: 3,
+  // Level-tiered equipment rarity weights (evaluated from highest minLevel down).
+  rarityTables: [
+    { minLevel: 70, weights: { 1: 0, 2: 0, 3: 25, 4: 45, 5: 30 } },
+    { minLevel: 50, weights: { 1: 0, 2: 0, 3: 55, 4: 35, 5: 10 } },
+    { minLevel: 30, weights: { 1: 0, 2: 45, 3: 40, 4: 15, 5: 0 } },
+    { minLevel: 10, weights: { 1: 35, 2: 40, 3: 25, 4: 0, 5: 0 } },
+    { minLevel: 1, weights: { 1: 35, 2: 40, 3: 0, 4: 0, 5: 0 } },
+  ],
   radius: 0.46,
   interactRadius: 1.75,
   potionHealFraction: 0.5,
@@ -612,11 +620,22 @@ export function getStartingEquipment() {
   };
 }
 
+export function getChestRarityWeightsForLevel(level) {
+  const entry =
+    CHEST.rarityTables.find((t) => level >= t.minLevel) ||
+    CHEST.rarityTables[CHEST.rarityTables.length - 1];
+  return entry.weights;
+}
+
 export function getMaxChestRankForLevel(level) {
-  if (level >= CHEST.startLevel) {
-    return CHEST.maxRankFromLevel10;
+  const weights = getChestRarityWeightsForLevel(level);
+  let maxRank = EQUIPMENT.startingRank;
+  for (const r of EQUIPMENT.rarities) {
+    if ((weights[r.rank] || 0) > 0 && r.rank > maxRank) {
+      maxRank = r.rank;
+    }
   }
-  return EQUIPMENT.startingRank;
+  return maxRank;
 }
 
 export function rollEquipmentForRank(type, rank) {
@@ -649,15 +668,17 @@ export function rollChestLoot(level) {
     return { type: 'potion', healFraction: CHEST.potionHealFraction };
   }
 
-  const maxRank = getMaxChestRankForLevel(level);
-  const eligible = EQUIPMENT.rarities.filter((r) => r.rank <= maxRank);
-  const totalWeight = eligible.reduce((sum, r) => sum + r.weight, 0);
+  const weights = getChestRarityWeightsForLevel(level);
+  const eligible = EQUIPMENT.rarities
+    .map((r) => ({ rarity: r, weight: weights[r.rank] || 0 }))
+    .filter((entry) => entry.weight > 0);
+  const totalWeight = eligible.reduce((sum, entry) => sum + entry.weight, 0);
   let pick = Math.random() * totalWeight;
-  let rarity = eligible[eligible.length - 1];
-  for (const tier of eligible) {
-    pick -= tier.weight;
+  let rarity = eligible[eligible.length - 1].rarity;
+  for (const entry of eligible) {
+    pick -= entry.weight;
     if (pick <= 0) {
-      rarity = tier;
+      rarity = entry.rarity;
       break;
     }
   }

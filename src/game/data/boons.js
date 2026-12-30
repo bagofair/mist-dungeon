@@ -3,7 +3,7 @@
 
 export const BOON_POOL = [
   { id: 'atkSpeed', name: 'Swift Blade', max: 10, desc: 'Increase attack speed by 20%' },
-  { id: 'knockback', name: 'Heavy Blow', max: 5, desc: 'Attacks can knock enemies back' },
+  { id: 'knockback', name: 'Heavy Blow', max: 5, desc: 'Critical hits deal more damage and knock enemies back further' },
   { id: 'counter', name: 'Swift Riposte', max: 5, desc: 'Counterattack immediately after a parry' },
   { id: 'doubleSwing', name: 'Twin Cleave', max: 5, desc: 'Unleash a follow-up double swing' },
   { id: 'dashAttack', name: 'Phantom Dash', max: 3, desc: 'Dash through enemies to slash them' },
@@ -12,7 +12,7 @@ export const BOON_POOL = [
     name: 'Arrow Ward',
     max: 3,
     minFire: 3,
-    desc: '10%/20%/30% chance to block incoming arrows',
+    desc: 'Chance to block incoming arrows',
   },
 ];
 
