@@ -176,7 +176,7 @@ export const DIALOGUES = {
 
   // Act II — Scene 10: Plays once after resting at the seventh bonfire
   seventhBonfireAfterRest: [
-    { text: 'Caught my breath. Ready to push through the doors, Captain?', speaker: 'filik' },
+    { text: 'Caught my breath. Ready to push through, Captain?', speaker: 'filik' },
     "Yeah. Let's see what's inside.",
   ],
 
