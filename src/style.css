@@ -2009,3 +2009,29 @@ body {
   border-color: rgba(204, 166, 98, 0.8);
   background: rgba(46, 33, 20, 0.92);
 }
+
+.debug-level-toggle {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  border-color: rgba(145, 132, 112, 0.45);
+  background: rgba(16, 13, 12, 0.88);
+  color: var(--bone-dim, #b7a994);
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.debug-level-toggle.is-on {
+  border-color: rgba(126, 214, 186, 0.85);
+  background: rgba(22, 52, 46, 0.92);
+  color: #d6faf0;
+  box-shadow: 0 0 12px rgba(78, 184, 180, 0.28);
+}
+
+.debug-level-toggle--danger.is-on {
+  border-color: rgba(235, 118, 96, 0.88);
+  background: rgba(62, 22, 20, 0.92);
+  color: #ffe2dc;
+  box-shadow: 0 0 12px rgba(214, 82, 62, 0.3);
+}

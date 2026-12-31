@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { PLAYER, WEATHER, WORLD } from '../config.js';
 import { createLoftedMeshGeometry } from '../models/lowPolyMesh.js';
+import {
+  CASTLE_INTERIOR_HALF_WIDTH,
+  createCastleInteriorModel,
+} from '../models/castleInteriorModel.js';
+import { createCastleTownChunkModel } from '../models/castleTownModel.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -65,6 +70,9 @@ export class ForestWorld {
     this.group = new THREE.Group();
     this.chunks = new Map();
     this.bridgeRanges = [];
+    this.biome = 'forest'; // 'forest' | 'castle_interior' | 'castle_town'
+    this.townStartChunk = null; // When set in forest biome, chunks >= this index stream seamlessly as castle_town
+    this.townStartZ = null; // Exact world Z where castle_town cobblestone begins (zero grass past bridge/gate)
     this._obstaclesCache = [];
     this._obstaclesDirty = true;
     this._puddlesCache = [];
@@ -575,15 +583,118 @@ export class ForestWorld {
     this.raining = Boolean(active);
   }
 
-  reset(seed = Math.floor(Math.random() * 0xffffffff)) {
-    this.seed = seed >>> 0;
-    this.bridgeRanges = [];
+  setBiome(biome = 'forest') {
+    if (this.biome === biome && this.townStartChunk === null && this.townStartZ === null) return;
+    this.biome = biome;
+    this.townStartChunk = null;
+    this.townStartZ = null;
+    const showMist = biome !== 'castle_interior';
+    if (this.mistPlanes) {
+      for (const m of this.mistPlanes) {
+        m.mesh.visible = showMist;
+      }
+    }
     for (const chunk of this.chunks.values()) {
       this._disposeChunk(chunk);
     }
     this.chunks.clear();
     this._obstaclesDirty = true;
     this._puddlesDirty = true;
+    this._bushesDirty = true;
+  }
+
+  _getTownTransitionFloorMat() {
+    if (!this.townTransitionFloorMat) {
+      this.townTransitionFloorMat = new THREE.MeshStandardMaterial({
+        map: this.textures.cityWallStone || this.textures.mossyRock,
+        roughness: 0.92,
+        metalness: 0.04,
+        color: 0x5c6260,
+      });
+    }
+    return this.townTransitionFloorMat;
+  }
+
+  // Seamlessly switch future chunks at/north of zEdge (without fading or teleporting) into castle_town rubble
+  startTownAhead(zEdge = null) {
+    if (this.biome !== 'forest') return;
+    const targetZ = zEdge !== null ? zEdge : this.getFrontierZ();
+    if (this.townStartZ !== null && targetZ <= this.townStartZ) return;
+    const startIdx = this._chunkIndexForZ(targetZ - 0.01);
+    this.townStartZ = targetZ;
+    this.townStartChunk = startIdx;
+
+    // Clip/remove any bridgeRange extending north past the exact town boundary (keep the full bridge intact up to targetZ)
+    this.bridgeRanges = this.bridgeRanges
+      .filter((r) => r.zMax > targetZ + 0.05)
+      .map((r) => (r.zMin < targetZ ? { zMin: targetZ, zMax: r.zMax } : r));
+
+    // Replace any already-built chunks extending north of targetZ so there is zero grass past the bridge/gate
+    const C = WORLD.chunkLength;
+    let replaced = false;
+    for (const [idx, chunk] of Array.from(this.chunks.entries())) {
+      const zMax = WORLD.chunkOriginZ - idx * C;
+      const zMin = zMax - C;
+      if (zMin < targetZ) {
+        this._disposeChunk(chunk);
+        this.chunks.delete(idx);
+        this.chunks.set(idx, this._buildChunk(idx));
+        replaced = true;
+      }
+    }
+    if (replaced) {
+      this._obstaclesDirty = true;
+      this._puddlesDirty = true;
+      this._bushesDirty = true;
+    }
+  }
+
+  // Replace bridge suppression ranges to stay 1:1 in sync with surviving bridge meshes
+  setBridgeRanges(ranges = []) {
+    const oldRanges = this.bridgeRanges;
+    this.bridgeRanges = ranges.map((r) => ({
+      zMin: Math.min(r.zMin, r.zMax),
+      zMax: Math.max(r.zMin, r.zMax),
+    }));
+    const C = WORLD.chunkLength;
+    const allRanges = [...oldRanges, ...this.bridgeRanges];
+    let rebuilt = false;
+    for (const [idx, chunk] of Array.from(this.chunks.entries())) {
+      const zMax = WORLD.chunkOriginZ - idx * C;
+      const zMin = zMax - C;
+      if (allRanges.some((r) => zMin < r.zMax && zMax > r.zMin)) {
+        this._disposeChunk(chunk);
+        this.chunks.delete(idx);
+        this.chunks.set(idx, this._buildChunk(idx));
+        rebuilt = true;
+      }
+    }
+    if (rebuilt) {
+      this._obstaclesDirty = true;
+      this._puddlesDirty = true;
+      this._bushesDirty = true;
+    }
+  }
+
+  reset(seed = Math.floor(Math.random() * 0xffffffff), options = {}) {
+    this.seed = seed >>> 0;
+    this.bridgeRanges = [];
+    this.biome = options.biome || 'forest';
+    this.townStartChunk = options.townStartChunk ?? null;
+    this.townStartZ = options.townStartZ ?? null;
+    const showMist = this.biome !== 'castle_interior';
+    if (this.mistPlanes) {
+      for (const m of this.mistPlanes) {
+        m.mesh.visible = showMist;
+      }
+    }
+    for (const chunk of this.chunks.values()) {
+      this._disposeChunk(chunk);
+    }
+    this.chunks.clear();
+    this._obstaclesDirty = true;
+    this._puddlesDirty = true;
+    this._bushesDirty = true;
     this.update(0, 0, { x: 0, z: -1.4 }, { x: 0, z: 0 }, 1);
   }
 
@@ -626,45 +737,196 @@ export class ForestWorld {
     return geo;
   }
 
-  _buildWallRubble(rng, x, z, chunkGroup) {
+  _buildWallRubble(rng, x, z, chunkGroup, variant = null, options = {}) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
-    group.rotation.y = rng() * Math.PI * 2;
+    const v = variant ?? Math.floor(rng() * 9);
+    const side = options.side ?? (x >= 0 ? 1 : -1);
+    const targetWidth = options.targetWidth ?? 3.8;
+    const isLarge = v >= 6;
 
-    // Broken stone pillar stump
-    const pillar = new THREE.Mesh(this.rubblePillarGeo, this.rubbleMat);
-    const pillarH = 0.75 + rng() * 0.55;
-    pillar.scale.set(1, pillarH, 1);
-    pillar.position.set(-0.32, 0.45 * pillarH, 0.04);
-    pillar.rotation.z = (rng() - 0.5) * 0.14;
-    pillar.castShadow = true;
-    pillar.receiveShadow = true;
-    group.add(pillar);
+    // Large ~1/3-width rubble stays nearly flush across X (tallest side facing the outer wall)
+    // Smaller variants keep organic rotation jitter
+    if (isLarge) {
+      group.rotation.y = (side > 0 ? 0 : Math.PI) + (options.rotY ?? (rng() - 0.5) * 0.14);
+    } else {
+      group.rotation.y = rng() * Math.PI * 2;
+    }
 
-    // Crumbling low ashlar wall blocks
-    const blockCount = 3 + Math.floor(rng() * 2);
-    for (let i = 0; i < blockCount; i++) {
+    const addBlock = (bx, by, bz, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
       const block = new THREE.Mesh(this.rubbleBlockGeo, this.rubbleMat);
-      const bx = -0.1 + i * 0.36 + (rng() - 0.5) * 0.14;
-      const by = i < 2 ? 0.17 : 0.44;
-      const bz = (rng() - 0.5) * 0.16;
       block.position.set(bx, by, bz);
-      block.scale.set(0.85 + rng() * 0.35, 0.8 + rng() * 0.4, 0.85 + rng() * 0.3);
-      block.rotation.set((rng() - 0.5) * 0.16, (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.2);
+      block.scale.set(sx, sy, sz);
+      block.rotation.set(rx, ry, rz);
       block.castShadow = true;
       block.receiveShadow = true;
       group.add(block);
+    };
+
+    const addPillar = (px, py, pz, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
+      const pillar = new THREE.Mesh(this.rubblePillarGeo, this.rubbleMat);
+      pillar.position.set(px, py, pz);
+      pillar.scale.set(sx, sy, sz);
+      pillar.rotation.set(rx, ry, rz);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      group.add(pillar);
+    };
+
+    if (v === 0) {
+      // Variant 0: Broken stone pillar stump & crumbling ashlar wall blocks
+      const pillarH = 0.75 + rng() * 0.55;
+      addPillar(-0.32, 0.45 * pillarH, 0.04, 1, pillarH, 1, 0, 0, (rng() - 0.5) * 0.14);
+      const blockCount = 3 + Math.floor(rng() * 2);
+      for (let i = 0; i < blockCount; i++) {
+        addBlock(
+          -0.1 + i * 0.36 + (rng() - 0.5) * 0.14,
+          i < 2 ? 0.17 : 0.44,
+          (rng() - 0.5) * 0.16,
+          0.85 + rng() * 0.35,
+          0.8 + rng() * 0.4,
+          0.85 + rng() * 0.3,
+          (rng() - 0.5) * 0.16,
+          (rng() - 0.5) * 0.35,
+          (rng() - 0.5) * 0.2
+        );
+      }
+    } else if (v === 1) {
+      // Variant 1: Low collapsed L-shaped corner wall with stepped broken courses
+      addBlock(-0.35, 0.17, 0.0, 1.05, 1.0, 0.92, 0, 0.04, 0);
+      addBlock(0.28, 0.17, 0.02, 1.0, 1.0, 0.88, 0, -0.05, 0);
+      addBlock(-0.32, 0.49, -0.02, 0.88, 0.92, 0.86, 0.03, 0.08, -0.04);
+      addBlock(-0.38, 0.17, 0.44, 0.86, 0.98, 0.95, 0, Math.PI * 0.5 + 0.06, 0);
+      addBlock(-0.36, 0.46, 0.36, 0.72, 0.85, 0.78, -0.06, Math.PI * 0.48, 0.05);
+      addBlock(0.24, 0.42, 0.08, 0.7, 0.72, 0.74, 0.12, -0.22, -0.18);
+    } else if (v === 2) {
+      // Variant 2: Fallen broken arch lintel / column drum propped over rubble mound
+      addBlock(-0.38, 0.16, 0.0, 0.9, 0.9, 0.95, 0.05, 0.14, 0.08);
+      addBlock(0.36, 0.15, 0.04, 0.84, 0.82, 0.9, -0.06, -0.18, -0.09);
+      addPillar(0.02, 0.4, -0.02, 0.92, 1.38, 0.92, 0.08, 0.16, Math.PI * 0.5 - 0.18);
+      addBlock(-0.08, 0.14, 0.34, 0.78, 0.65, 0.72, 0.16, 0.25, 0.06);
+    } else if (v === 3) {
+      // Variant 3: Stepped masonry pile with tilted dressed stone slabs
+      addBlock(-0.22, 0.16, -0.18, 1.15, 0.95, 1.05, 0.04, 0.12, -0.03);
+      addBlock(0.28, 0.15, 0.16, 1.05, 0.88, 0.92, -0.05, -0.22, 0.06);
+      addBlock(-0.06, 0.44, -0.06, 1.12, 0.72, 0.88, 0.22, 0.18, -0.16);
+      addBlock(0.22, 0.62, -0.12, 0.78, 0.6, 0.72, -0.28, -0.35, 0.24);
+      addBlock(-0.38, 0.34, 0.22, 0.74, 0.62, 0.68, 0.35, 0.4, 0.14);
+    } else if (v === 4) {
+      // Variant 4: Shattered battlement / fallen crenellation teeth (merlon blocks)
+      addBlock(0.0, 0.16, 0.0, 2.05, 0.96, 1.02, 0.02, (rng() - 0.5) * 0.12, 0.04);
+      addBlock(-0.44, 0.5, 0.02, 0.68, 1.18, 0.86, 0.05, 0.06, 0.1);
+      addBlock(0.42, 0.46, -0.04, 0.64, 1.02, 0.82, -0.08, -0.1, -0.18);
+      addBlock(0.08, 0.24, 0.46, 0.68, 0.86, 0.72, 0.42, 0.28, 0.16);
+    } else if (v === 5) {
+      // Variant 5 (medium-wide): Twin broken buttress piers linked by a heaped collapsed rubble mound
+      addPillar(-0.62, 0.62, -0.04, 1.15, 1.38, 1.1, 0.04, 0.1, -0.06);
+      addPillar(0.64, 0.52, 0.05, 1.08, 1.15, 1.06, -0.06, -0.12, 0.12);
+      addBlock(0.0, 0.22, 0.0, 1.98, 1.32, 1.24, 0.02, 0.05, 0.01);
+      addBlock(-0.18, 0.62, 0.08, 1.06, 1.05, 0.98, 0.1, 0.16, -0.1);
+      addBlock(0.24, 0.58, -0.14, 0.92, 0.96, 0.88, -0.08, -0.2, 0.14);
+      addBlock(0.06, 0.88, -0.02, 0.84, 0.82, 0.82, 0.18, -0.14, 0.12);
+      addBlock(0.04, 0.18, 0.5, 0.92, 0.78, 0.8, 0.26, 0.18, 0.08);
+    } else if (v === 6) {
+      // Variant 6 (LARGE ~1/3 width, heaped ~2.5m tall at outer wall): Collapsed fortress curtain wall pile
+      const hw = targetWidth * 0.5;
+      const baseScaleX = targetWidth / 0.62;
+      // Thick lower rubble bed spanning full width
+      addBlock(0, 0.24, 0, baseScaleX * 0.96, 1.48, 1.95, 0.01, 0, 0);
+      // Outer wall side (+localX) stands tallest (~2.3–2.6m), stepping down jaggedly toward the lane (-localX)
+      const steps = 4;
+      for (let i = 0; i < steps; i++) {
+        const t = i / (steps - 1); // 0 = inner lane tip, 1 = outer wall edge
+        const bx = -hw + 0.38 + t * (targetWidth - 0.76);
+        const courseH = 1.25 + t * 2.55; // base block is 0.34m -> ~0.43m to ~1.29m per course
+        const worldH = courseH * 0.34;
+        const baseY = 0.44 + t * 0.32;
+        addBlock(
+          bx,
+          baseY + worldH * 0.42,
+          (rng() - 0.5) * 0.24,
+          (targetWidth / steps / 0.62) * (0.98 + rng() * 0.16),
+          courseH,
+          1.35 + t * 0.5,
+          (rng() - 0.5) * 0.08,
+          (rng() - 0.5) * 0.1,
+          (rng() - 0.5) * 0.12 - (1 - t) * 0.1
+        );
+        // Upper heaped blocks on the mid-to-outer slope
+        if (i >= 1) {
+          const capH = 0.95 + t * 1.15;
+          addBlock(
+            bx + (rng() - 0.5) * 0.22,
+            baseY + worldH + capH * 0.14,
+            (rng() - 0.5) * 0.28,
+            (targetWidth / steps / 0.62) * (0.72 + rng() * 0.22),
+            capH,
+            1.02 + t * 0.36,
+            (rng() - 0.5) * 0.22,
+            (rng() - 0.5) * 0.3,
+            (rng() - 0.5) * 0.24 - 0.08
+          );
+        }
+      }
+      // Tall broken corner pier on the outer wall side (+localX, top ~2.65m)
+      addPillar(hw - 0.42, 1.32, -0.06, 1.36, 2.75, 1.36, 0.04, 0.1, -0.05);
+      // Secondary slumped drum nestled on the upper mid-slope
+      addPillar(hw * 0.26, 1.38, 0.16, 0.95, 1.18, 0.95, 0.32, 0.18, 0.42);
+      // Fallen heavy blocks spilling along the front/back edges
+      addBlock(-hw * 0.45, 0.28, 0.62, 1.22, 1.15, 1.02, 0.22, 0.28, 0.14);
+      addBlock(hw * 0.22, 0.34, -0.62, 1.32, 1.28, 0.98, -0.18, -0.22, -0.12);
+    } else if (v === 7) {
+      // Variant 7 (LARGE ~1/3 width, heaped ~2.55m tall at outer wall): Shattered gothic archway & piled masonry
+      const hw = targetWidth * 0.5;
+      // Wide hefty rubble mound base spanning the full width
+      addBlock(0, 0.24, 0, (targetWidth / 0.62) * 0.94, 1.42, 1.85, 0.0, 0.02, 0.0);
+      addBlock(hw * 0.28, 0.58, -0.06, (targetWidth / 0.62) * 0.56, 1.48, 1.52, 0.03, -0.04, -0.06);
+      // Tall intact outer arch-springing pier (+localX, top ~2.55m)
+      addPillar(hw - 0.46, 1.26, 0.0, 1.38, 2.65, 1.34, 0.02, 0.05, 0.04);
+      addBlock(hw - 0.54, 2.15, 0.0, 1.28, 1.18, 1.28, 0, 0.06, 0.22);
+      addBlock(hw - 0.88, 1.72, 0.08, 1.08, 1.02, 1.08, 0.12, -0.14, 0.34);
+      // Mid-span fallen column drum angled higher across the heaped mound
+      addPillar(-0.12, 0.82, 0.04, 1.22, Math.max(2.0, targetWidth * 0.62), 1.22, 0.06, 0.08, Math.PI * 0.5 - 0.22);
+      // Heaped upper blocks wedged behind/beside the fallen drum
+      addBlock(0.32, 1.24, -0.18, 1.18, 1.15, 1.06, -0.18, 0.24, -0.2);
+      addBlock(-0.36, 1.05, 0.14, 1.04, 0.96, 0.95, 0.2, -0.28, 0.22);
+      // Broken inner keystone pier (-localX, tapering down ~0.8m)
+      addBlock(-hw + 0.48, 0.46, 0.06, 1.26, 1.42, 1.22, 0.08, -0.12, -0.16);
+      addBlock(-hw + 0.62, 0.26, -0.56, 1.02, 0.95, 0.92, -0.18, 0.3, 0.12);
+      addBlock(hw * 0.16, 0.28, 0.64, 1.12, 0.92, 0.9, 0.28, -0.24, 0.1);
+    } else {
+      // Variant 8 (LARGE ~1/3 width, heaped ~2.4m tall at outer wall): Ruined crenellated barricade pile
+      const hw = targetWidth * 0.5;
+      const baseScaleX = targetWidth / 0.62;
+      // Stacked lower & mid parapet courses sloping up toward +localX
+      addBlock(0, 0.26, 0, baseScaleX * 0.97, 1.56, 1.72, 0.01, 0, 0);
+      addBlock(0.24, 0.72, -0.04, baseScaleX * 0.78, 1.38, 1.38, 0, 0.02, -0.03);
+      addBlock(hw * 0.42, 1.16, 0.0, baseScaleX * 0.46, 1.24, 1.22, 0.02, -0.04, -0.04);
+      // 3 jagged tilted merlon teeth stepping down from outer wall (+localX ~2.4m) toward lane (-localX ~0.85m)
+      addBlock(hw - 0.48, 1.88, 0.0, 1.16, 2.55, 1.08, 0.04, 0.04, 0.06);
+      addBlock(0.18, 1.38, 0.06, 1.04, 1.92, 1.0, -0.06, -0.08, -0.12);
+      addBlock(-hw + 0.66, 0.86, -0.04, 0.92, 1.38, 0.96, 0.08, 0.12, 0.2);
+      // Heaped tumbled stone blocks piled against the back/front of the barricade
+      addBlock(hw - 0.92, 1.52, -0.26, 0.96, 0.92, 0.88, -0.26, 0.22, 0.18);
+      addBlock(0.55, 0.56, 0.56, 1.08, 1.12, 0.95, 0.28, -0.18, 0.14);
+      // Fallen merlon slab resting on the inner side
+      addBlock(-hw + 0.38, 0.32, 0.58, 1.02, 1.08, 0.88, 0.46, 0.22, -0.14);
     }
 
-    // Scattered fallen rubble chunks
-    const chunkCount = 4 + Math.floor(rng() * 4);
-    for (let i = 0; i < chunkCount; i++) {
+    // Scattered fallen rubble chips around every variant (wider spread for large rubble)
+    const chipCount = isLarge ? 7 + Math.floor(rng() * 5) : 4 + Math.floor(rng() * 5);
+    const chipMaxDist = isLarge ? targetWidth * 0.54 : 1.08;
+    for (let i = 0; i < chipCount; i++) {
       const chunk = new THREE.Mesh(this.rubbleChunkGeo, this.rubbleMat);
       const angle = rng() * Math.PI * 2;
-      const dist = 0.35 + rng() * 0.65;
-      const s = 0.65 + rng() * 0.75;
+      const dist = 0.36 + rng() * (chipMaxDist - 0.36);
+      const s = (isLarge ? 0.72 : 0.62) + rng() * 0.78;
       chunk.scale.set(s * 1.15, s * 0.7, s);
-      chunk.position.set(Math.cos(angle) * dist, s * 0.08, Math.sin(angle) * dist);
+      chunk.position.set(
+        isLarge ? Math.cos(angle) * dist : Math.cos(angle) * dist,
+        s * 0.08,
+        isLarge ? Math.sin(angle) * Math.min(1.15, dist * 0.55) : Math.sin(angle) * dist
+      );
       chunk.rotation.set(rng() * 0.8, rng() * Math.PI * 2, rng() * 0.8);
       chunk.castShadow = true;
       chunk.receiveShadow = true;
@@ -673,6 +935,187 @@ export class ForestWorld {
 
     chunkGroup.add(group);
     return group;
+  }
+
+  _placeSideWallRubble(
+    rng,
+    zMin,
+    zMax,
+    walkableHalfWidth,
+    chunkGroup,
+    obstacles,
+    placedLocal,
+    clearZones = null,
+    { largeChance = 0.5, canPlaceFn = null } = {}
+  ) {
+    const C = zMax - zMin;
+    const isLarge = rng() < largeChance;
+    const variant = isLarge ? 6 + Math.floor(rng() * 3) : Math.floor(rng() * 6);
+    const fullStageWidth = walkableHalfWidth * 2;
+    const targetWidth = isLarge
+      ? Math.max(2.4, Math.min(fullStageWidth * 0.34, fullStageWidth * (0.29 + rng() * 0.05)))
+      : 0;
+    const smallR = variant === 5 ? 1.1 : 0.92;
+    const colR = isLarge ? Math.max(0.55, Math.min(0.88, targetWidth * 0.22)) : smallR;
+    const spanHalf = isLarge ? Math.max(0.45, targetWidth * 0.5 - colR) : 0;
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      // Strictly LEFT (-1) or RIGHT (+1) side — never in the center of the path/road
+      const side = rng() < 0.5 ? -1 : 1;
+      const z = zMin + 1.8 + rng() * Math.max(1.0, C - 3.6);
+      const rotY = isLarge ? (rng() - 0.5) * 0.14 : 0;
+
+      let centerX;
+      if (isLarge) {
+        // Anchor outer end flush near the side edge/wall, extending inward ~1/3 of walkable width
+        const outerEdgeX = side * (walkableHalfWidth - 0.15);
+        const innerEdgeX = side * (walkableHalfWidth - 0.15 - targetWidth);
+        centerX = (outerEdgeX + innerEdgeX) * 0.5;
+      } else {
+        const edgeMargin = 0.15 + rng() * 0.45;
+        const rawX = side * (walkableHalfWidth - smallR - edgeMargin);
+        // Never allow small rubble into the central corridor
+        const minAbsX = Math.min(walkableHalfWidth - smallR * 0.65, smallR + 1.15);
+        centerX = side * Math.max(minAbsX, Math.abs(rawX));
+      }
+
+      // Compute exact collision circle positions (3 overlapping circles for large rubble, 1 for small/medium)
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const circles = isLarge
+        ? [
+            { x: centerX - cosR * spanHalf, z: z + sinR * spanHalf, r: colR },
+            { x: centerX, z, r: colR },
+            { x: centerX + cosR * spanHalf, z: z - sinR * spanHalf, r: colR },
+          ]
+        : [{ x: centerX, z, r: smallR }];
+
+      const blocked = circles.some((c) => {
+        if (canPlaceFn && !canPlaceFn(c.x, c.z, c.r)) return true;
+        return placedLocal.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < p.r + c.r + 1.15);
+      });
+      if (blocked) continue;
+
+      const rubbleGroup = this._buildWallRubble(rng, centerX, z, chunkGroup, variant, {
+        side,
+        targetWidth,
+        rotY,
+      });
+      for (const c of circles) {
+        placedLocal.push({ x: c.x, z: c.z, r: c.r });
+        obstacles.push({
+          x: c.x,
+          z: c.z,
+          radius: c.r,
+          kind: 'rubble',
+          instanceIdx: -1,
+          group: rubbleGroup,
+        });
+        if (clearZones) {
+          clearZones.push({ x: c.x, z: c.z, r: c.r });
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  _populateCastleObstacles(rng, zMin, zMax, walkableHalfWidth, chunkGroup, obstacles) {
+    const C = zMax - zMin;
+    const placedLocal = [];
+    const maxObsX = Math.max(1.2, walkableHalfWidth - 1.35);
+
+    const canPlace = (x, z, r) => {
+      // Leave central lane unobstructed so player/companions/goblins always have clear passage
+      if (Math.abs(x - corridorCenterX(z) * 0.45) < 1.35 + r) return false;
+      return !placedLocal.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + r + 1.85);
+    };
+
+    // Rocks (1-2 mossy/weathered stone boulders)
+    const rockObs = [];
+    const rockTarget = 1 + (rng() < 0.55 ? 1 : 0);
+    for (let i = 0; i < rockTarget * 4 && rockObs.length < rockTarget; i++) {
+      const x = (rng() - 0.5) * 2 * Math.max(1.0, maxObsX);
+      const z = zMin + 1.3 + rng() * Math.max(1.0, C - 2.6);
+      const scale = 0.72 + rng() * 0.48;
+      const colR = scale * 0.47;
+      if (canPlace(x, z, colR)) {
+        placedLocal.push({ x, z, r: colR });
+        const ro = {
+          x,
+          z,
+          radius: colR,
+          kind: 'rock',
+          instanceIdx: rockObs.length,
+          scale,
+          rotY: rng() * Math.PI * 2,
+          rotX: rng() * 0.4,
+        };
+        rockObs.push(ro);
+        obstacles.push(ro);
+      }
+    }
+
+    let rockInst = null;
+    if (rockObs.length > 0) {
+      const dummy = new THREE.Object3D();
+      rockInst = new THREE.InstancedMesh(this.rockGeo, this.rockMat, rockObs.length);
+      rockInst.castShadow = true;
+      rockInst.receiveShadow = true;
+      rockObs.forEach((ro, i) => {
+        dummy.position.set(ro.x, ro.scale * 0.25, ro.z);
+        dummy.rotation.set(ro.rotX, ro.rotY, 0);
+        dummy.scale.set(ro.scale * 1.05, ro.scale * 0.78, ro.scale);
+        dummy.updateMatrix();
+        rockInst.setMatrixAt(i, dummy.matrix);
+      });
+      rockInst.instanceMatrix.needsUpdate = true;
+      chunkGroup.add(rockInst);
+    }
+
+    // Wall rubble (62% chance per chunk, strictly left/right side, cycling across all 9 variants including large ~1/3 width)
+    if (rng() < 0.62) {
+      this._placeSideWallRubble(rng, zMin, zMax, walkableHalfWidth, chunkGroup, obstacles, placedLocal, null, {
+        largeChance: 0.55,
+      });
+    }
+
+    // Spike fence barricade (42% chance per chunk)
+    if (rng() < 0.42) {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const x = (rng() - 0.5) * 2 * Math.max(1.0, maxObsX - 0.35);
+        const z = zMin + 1.8 + rng() * Math.max(1.0, C - 3.6);
+        const length = 1.55 + rng() * 0.6;
+        const angle = (rng() - 0.5) * 0.85;
+        const halfLen = length * 0.5;
+        const colR = 0.44;
+        const nx = Math.cos(angle);
+        const nz = -Math.sin(angle);
+        const end1 = { x: x - nx * (halfLen - 0.2), z: z - nz * (halfLen - 0.2) };
+        const end2 = { x: x + nx * (halfLen - 0.2), z: z + nz * (halfLen - 0.2) };
+        if (
+          canPlace(x, z, colR) &&
+          canPlace(end1.x, end1.z, colR) &&
+          canPlace(end2.x, end2.z, colR)
+        ) {
+          const fenceGroup = this._buildSpikeFence(rng, x, z, angle, length, chunkGroup);
+          for (const pt of [end1, { x, z }, end2]) {
+            placedLocal.push({ x: pt.x, z: pt.z, r: colR });
+            obstacles.push({
+              x: pt.x,
+              z: pt.z,
+              radius: colR,
+              kind: 'fence',
+              instanceIdx: -1,
+              group: fenceGroup,
+            });
+          }
+          break;
+        }
+      }
+    }
+
+    return rockInst;
   }
 
   _buildSpikeFence(rng, x, z, angle, length, chunkGroup) {
@@ -1086,8 +1529,176 @@ export class ForestWorld {
     const disposables = [];
     const obstacles = [];
 
-    // Bridge levels (68 & 69) replace the forest floor and side tree walls with the bridge + river
-    if (this.bridgeRanges.some((r) => zMin < r.zMax && zMax > r.zMin)) {
+    const zCenter = (zMin + zMax) * 0.5;
+
+    // Inside-castle chunks (level 80+): tall stone left/right walls & brick floor (never suppressed by bridges)
+    if (this.biome === 'castle_interior') {
+      const interior = createCastleInteriorModel(this.textures, {
+        halfWidth: CASTLE_INTERIOR_HALF_WIDTH,
+        length: C,
+        chunkIndex: idx,
+      });
+      interior.root.position.set(0, 0, zCenter);
+      chunkGroup.add(interior.root);
+      disposables.push(interior);
+      const rockInst =
+        idx >= 1
+          ? this._populateCastleObstacles(rng, zMin, zMax, CASTLE_INTERIOR_HALF_WIDTH, chunkGroup, obstacles)
+          : null;
+      this.group.add(chunkGroup);
+      return {
+        idx,
+        group: chunkGroup,
+        disposables,
+        obstacles,
+        puddles: [],
+        decorProps: [],
+        bushes: [],
+        ravens: [],
+        treeTransforms: [],
+        treeMeshes: [],
+        rockMesh: rockInst,
+        updateModel: interior,
+      };
+    }
+
+    // Castle town chunks: active biome OR seamlessly streaming north of townStartZ (never suppressed by bridges)
+    const isTownChunk =
+      this.biome === 'castle_town' ||
+      (this.biome === 'forest' &&
+        (this.townStartZ !== null
+          ? zMax <= this.townStartZ + 0.05
+          : this.townStartChunk !== null && idx >= this.townStartChunk));
+    if (isTownChunk) {
+      const variant = Math.abs(idx) % 2 === 0 ? 'full' : 'blocked';
+      const town = createCastleTownChunkModel(this.textures, {
+        variant,
+        length: C,
+        roadHalfWidth: WORLD.halfWidth,
+        seed: (this.seed ^ Math.imul(idx + 17, 0x9e3779b1)) >>> 0,
+      });
+      town.root.position.set(0, 0, zCenter);
+      chunkGroup.add(town.root);
+      disposables.push(town);
+      for (const o of town.obstacles || []) {
+        obstacles.push({
+          ...o,
+          x: o.x,
+          z: o.z + zCenter,
+        });
+      }
+      const townWalkHalfW = town.walkableHalfWidth ?? WORLD.halfWidth;
+      const rockInst =
+        idx >= 1
+          ? this._populateCastleObstacles(rng, zMin, zMax, townWalkHalfW, chunkGroup, obstacles)
+          : null;
+      this.group.add(chunkGroup);
+      return {
+        idx,
+        group: chunkGroup,
+        disposables,
+        obstacles,
+        puddles: [],
+        decorProps: [],
+        bushes: [],
+        ravens: [],
+        treeTransforms: [],
+        treeMeshes: [],
+        rockMesh: rockInst,
+        updateModel: town,
+      };
+    }
+
+    // Transition chunk straddling townStartZ: emit cobblestone north of townStartZ (zero grass gap),
+    // leaving south of townStartZ to the bridge deck (if overlapping) or forest floor (if no bridge).
+    if (
+      this.biome === 'forest' &&
+      this.townStartZ !== null &&
+      zMin < this.townStartZ &&
+      zMax > this.townStartZ
+    ) {
+      const totalWidth = WORLD.halfWidth * 2 + WORLD.borderDepth * 2 + 6;
+      const townGeo = this._createFloorGeometry(
+        zMin,
+        Math.min(zMax, this.townStartZ + 0.05),
+        totalWidth
+      );
+      const townMesh = new THREE.Mesh(townGeo, this._getTownTransitionFloorMat());
+      townMesh.receiveShadow = true;
+      chunkGroup.add(townMesh);
+      disposables.push(townGeo);
+
+      const overlappingBridge = this.bridgeRanges.find((r) => zMin < r.zMax && zMax > r.zMin);
+      if (!overlappingBridge) {
+        const southMin = Math.max(zMin, this.townStartZ - 0.05);
+        if (zMax > southMin + 0.05) {
+          const floorGeo = this._createFloorGeometry(southMin, zMax, totalWidth);
+          const floorMesh = new THREE.Mesh(floorGeo, this.floorMat);
+          floorMesh.receiveShadow = true;
+          chunkGroup.add(floorMesh);
+          disposables.push(floorGeo);
+        }
+      }
+
+      this.group.add(chunkGroup);
+      return {
+        idx,
+        group: chunkGroup,
+        disposables,
+        obstacles,
+        puddles: [],
+        decorProps: [],
+        bushes: [],
+        ravens: [],
+        treeTransforms: [],
+        treeMeshes: [],
+        rockMesh: null,
+      };
+    }
+
+    // Bridge levels (68 & 69) replace the forest floor and side tree walls with the bridge + river.
+    // Only skip the chunk completely if a bridge covers it; if a bridge ends inside this chunk,
+    // emit a clipped solid floor slab north/south of the bridge edge so there is ZERO void gap!
+    let clippedFloorMinZ = zMin;
+    let clippedFloorMaxZ = zMax;
+    const overlappingBridge = this.bridgeRanges.find((r) => zMin < r.zMax && zMax > r.zMin);
+    if (overlappingBridge) {
+      if (zMin >= overlappingBridge.zMin - 0.05 && zMax <= overlappingBridge.zMax + 0.05) {
+        return {
+          idx,
+          group: chunkGroup,
+          disposables,
+          obstacles,
+          puddles: [],
+          decorProps: [],
+          bushes: [],
+          ravens: [],
+          treeTransforms: [],
+          treeMeshes: [],
+          rockMesh: null,
+        };
+      }
+      // If bridge ends partway through this chunk, build solid ground for the uncovered portion with 0.05m flush overlap
+      const totalWidth = WORLD.halfWidth * 2 + WORLD.borderDepth * 2 + 6;
+      if (overlappingBridge.zMin > zMin && overlappingBridge.zMin < zMax) {
+        clippedFloorMinZ = zMin;
+        clippedFloorMaxZ = overlappingBridge.zMin + 0.05;
+        const floorGeo = this._createFloorGeometry(clippedFloorMinZ, clippedFloorMaxZ, totalWidth);
+        const floorMesh = new THREE.Mesh(floorGeo, this.floorMat);
+        floorMesh.receiveShadow = true;
+        chunkGroup.add(floorMesh);
+        disposables.push(floorGeo);
+      }
+      if (overlappingBridge.zMax > zMin && overlappingBridge.zMax < zMax) {
+        const southMin = overlappingBridge.zMax - 0.05;
+        const southMax = zMax;
+        const floorGeo = this._createFloorGeometry(southMin, southMax, totalWidth);
+        const floorMesh = new THREE.Mesh(floorGeo, this.floorMat);
+        floorMesh.receiveShadow = true;
+        chunkGroup.add(floorMesh);
+        disposables.push(floorGeo);
+      }
+      this.group.add(chunkGroup);
       return {
         idx,
         group: chunkGroup,
@@ -1216,27 +1827,19 @@ export class ForestWorld {
         }
       }
 
-      // Wall rubble (~38% chance per chunk, solid obstacle)
+      // Wall rubble (~38% chance per chunk, strictly left/right side, cycling across all 9 variants including large ~1/3 width)
       if (rng() < 0.38) {
-        for (let attempt = 0; attempt < 6; attempt++) {
-          const x = (rng() - 0.5) * 2 * (WORLD.halfWidth - 1.5);
-          const z = zMin + 1.8 + rng() * (C - 3.6);
-          const colR = 0.92;
-          if (canPlaceObstacle(x, z, colR)) {
-            placedLocal.push({ x, z, r: colR });
-            const rubbleGroup = this._buildWallRubble(rng, x, z, chunkGroup);
-            obstacles.push({
-              x,
-              z,
-              radius: colR,
-              kind: 'rubble',
-              instanceIdx: -1,
-              group: rubbleGroup,
-            });
-            clearZones.push({ x, z, r: 0.9 });
-            break;
-          }
-        }
+        this._placeSideWallRubble(
+          rng,
+          zMin,
+          zMax,
+          WORLD.halfWidth,
+          chunkGroup,
+          obstacles,
+          placedLocal,
+          clearZones,
+          { largeChance: 0.45, canPlaceFn: canPlaceObstacle }
+        );
       }
 
       // Spike fence (~38% chance per chunk, solid barricade obstacles)
@@ -1927,8 +2530,11 @@ export class ForestWorld {
       }
     }
 
-    // Update ravens: idle head bob while perched, startle & fly away when player approaches
+    // Update chunk props (castle torches/banners, bushes, ravens)
     for (const chunk of this.chunks.values()) {
+      if (chunk.updateModel?.update) {
+        chunk.updateModel.update(time);
+      }
       if (chunk.bushes && chunk.bushes.length > 0) {
         for (const b of chunk.bushes) {
           if (b.rustle > 0.001) {

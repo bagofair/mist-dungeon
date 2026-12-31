@@ -77,6 +77,8 @@ const dom = {
   debugLevelMenu: document.getElementById('debug-level-menu'),
   debugLevelInfo: document.getElementById('debug-level-info'),
   debugLevelInput: document.getElementById('debug-level-input'),
+  btnDebugImmortal: document.getElementById('btn-debug-immortal'),
+  btnDebugOneHit: document.getElementById('btn-debug-one-hit'),
   btnDebugLevelApply: document.getElementById('btn-debug-level-apply'),
   btnDebugLevelClose: document.getElementById('btn-debug-level-close'),
 };

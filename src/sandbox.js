@@ -19,6 +19,12 @@ import { CampBonfire } from './game/world/CampBonfire.js';
 import { createCityWallModel } from './game/models/cityWallModel.js';
 import { createBridgeModel } from './game/models/bridgeModel.js';
 import { createCastleGateModel } from './game/models/castleGateModel.js';
+import { createOriannaModel, animateOrianna, ORIANNA_ANIMATIONS } from './game/models/oriannaModel.js';
+import {
+  createCastleTownFullChunk,
+  createCastleTownBlockedChunk,
+} from './game/models/castleTownModel.js';
+import { createCastleInteriorModel } from './game/models/castleInteriorModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -101,6 +107,7 @@ let archerGoblinModel = null;
 let trollModel = null;
 let bolganModel = null;
 let filikModel = null;
+let oriannaModel = null;
 let deadSoldierAModel = null;
 let deadSoldierBModel = null;
 let deadScoutAModel = null;
@@ -111,6 +118,9 @@ let campBonfireModel = null;
 let cityWallModel = null;
 let bridgeModel = null;
 let castleGateModel = null;
+let castleTownFullModel = null;
+let castleTownBlockedModel = null;
+let castleInteriorModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -128,6 +138,7 @@ function applyModelLayout() {
     !trollModel ||
     !bolganModel ||
     !filikModel ||
+    !oriannaModel ||
     !deadSoldierAModel ||
     !deadSoldierBModel ||
     !deadScoutAModel ||
@@ -137,7 +148,10 @@ function applyModelLayout() {
     !campBonfireModel ||
     !cityWallModel ||
     !bridgeModel ||
-    !castleGateModel
+    !castleGateModel ||
+    !castleTownFullModel ||
+    !castleTownBlockedModel ||
+    !castleInteriorModel
   )
     return;
 
@@ -149,6 +163,7 @@ function applyModelLayout() {
   trollModel.root.visible = activeModelMode === 'all' || activeModelMode === 'troll';
   bolganModel.root.visible = activeModelMode === 'all' || activeModelMode === 'bolgan';
   filikModel.root.visible = activeModelMode === 'all' || activeModelMode === 'filik';
+  oriannaModel.root.visible = activeModelMode === 'all' || activeModelMode === 'orianna';
   deadSoldierAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadSoldierA';
   deadSoldierBModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadSoldierB';
   deadScoutAModel.root.visible = activeModelMode === 'all' || activeModelMode === 'deadScoutA';
@@ -160,7 +175,18 @@ function applyModelLayout() {
   // Large set-pieces are shown solo so they do not overlap the character roster or City Wall
   bridgeModel.root.visible = activeModelMode === 'bridge';
   castleGateModel.root.visible = activeModelMode === 'castleGate';
-  floorMesh.visible = activeModelMode !== 'bridge';
+  castleTownFullModel.root.visible = activeModelMode === 'castleTownFull';
+  castleTownBlockedModel.root.visible = activeModelMode === 'castleTownBlocked';
+  castleInteriorModel.root.visible = activeModelMode === 'castleInterior';
+
+  // Hide generic pedestal floor & grid when inspecting chunks that provide their own paved/brick ground
+  const hasOwnGround =
+    activeModelMode === 'bridge' ||
+    activeModelMode === 'castleTownFull' ||
+    activeModelMode === 'castleTownBlocked' ||
+    activeModelMode === 'castleInterior';
+  floorMesh.visible = !hasOwnGround;
+  grid.visible = !hasOwnGround;
 
   // Hide gameplay overlays (HP bars / range ring) for clean model inspection
   playerModel.rangeRingMat.opacity = 0;
@@ -173,6 +199,7 @@ function applyModelLayout() {
   if (activeModelMode === 'all') {
     playerModel.root.position.set(-3.7, 0, -0.5);
     filikModel.root.position.set(-2.65, 0, -0.5);
+    oriannaModel.root.position.set(-2.65, 0, -2.5);
     goblinModel.root.position.set(-1.6, 0, -0.5);
     redGoblinModel.root.position.set(-0.55, 0, -0.5);
     armoredGoblinModel.root.position.set(0.5, 0, -0.5);
@@ -197,6 +224,7 @@ function applyModelLayout() {
     trollModel.root.position.set(0, 0, 0);
     bolganModel.root.position.set(0, 0, 0);
     filikModel.root.position.set(0, 0, 0);
+    oriannaModel.root.position.set(0, 0, 0);
     deadSoldierAModel.root.position.set(0, 0, 0);
     deadSoldierBModel.root.position.set(0, 0, 0);
     deadScoutAModel.root.position.set(0, 0, 0);
@@ -208,6 +236,9 @@ function applyModelLayout() {
     cityWallModel.root.position.set(0, 0, 0);
     bridgeModel.root.position.set(0, 0, 0);
     castleGateModel.root.position.set(0, 0, 0);
+    castleTownFullModel.root.position.set(0, 0, 0);
+    castleTownBlockedModel.root.position.set(0, 0, 0);
+    castleInteriorModel.root.position.set(0, 0, 0);
   }
 }
 
@@ -219,6 +250,11 @@ function setCameraPreset(preset) {
   const isCityWall = activeModelMode === 'cityWall';
   const isBridge = activeModelMode === 'bridge';
   const isCastleGate = activeModelMode === 'castleGate';
+  const isCastleTownFull = activeModelMode === 'castleTownFull';
+  const isCastleTownBlocked = activeModelMode === 'castleTownBlocked';
+  const isCastleTown = isCastleTownFull || isCastleTownBlocked;
+  const isCastleInterior = activeModelMode === 'castleInterior';
+  const isCastleChunk = isCastleTown || isCastleInterior;
   const targetY =
     activeModelMode === 'troll'
       ? 1.05
@@ -236,9 +272,13 @@ function setCameraPreset(preset) {
                   ? -0.4
                   : isCastleGate
                     ? 3.6
-                    : isCorpse
-                      ? 0.25
-                      : 0.85;
+                    : isCastleTown
+                      ? 2.0
+                      : isCastleInterior
+                        ? 2.4
+                        : isCorpse
+                          ? 0.25
+                          : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
@@ -257,13 +297,17 @@ function setCameraPreset(preset) {
                   ? 4.6
                   : isCastleGate
                     ? 6.2
-                    : activeModelMode === 'bolgan' || isCorpse
-                      ? 0.65
-                      : 0.85;
+                    : isCastleTown
+                      ? 5.0
+                      : isCastleInterior
+                        ? 3.8
+                        : activeModelMode === 'bolgan' || isCorpse
+                          ? 0.65
+                          : 0.85;
 
-  if (isBridge || isCastleGate) {
-    scene.fog.near = 26;
-    scene.fog.far = 72;
+  if (isBridge || isCastleGate || isCastleChunk) {
+    scene.fog.near = 28;
+    scene.fog.far = 78;
   } else {
     scene.fog.near = 10;
     scene.fog.far = 26;
@@ -272,6 +316,10 @@ function setCameraPreset(preset) {
   if (preset === 'front') {
     if (isBridge) {
       camera.position.set(3.4 * distScale, 0.9 * distScale, 2.2 * distScale);
+    } else if (isCastleInterior) {
+      camera.position.set(1.6, 2.9, 12.6);
+    } else if (isCastleTown) {
+      camera.position.set(2.4, 5.8, 17.2);
     } else {
       camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
     }
@@ -280,7 +328,13 @@ function setCameraPreset(preset) {
   } else if (preset === 'side') {
     camera.position.set(4.2 * distScale, 1.5 * distScale, 0.2);
   } else if (preset === 'back') {
-    camera.position.set(-1.4 * distScale, 1.8 * distScale, -3.8 * distScale);
+    if (isCastleInterior) {
+      camera.position.set(-1.6, 2.9, -12.6);
+    } else if (isCastleTown) {
+      camera.position.set(-2.4, 5.8, -17.2);
+    } else {
+      camera.position.set(-1.4 * distScale, 1.8 * distScale, -3.8 * distScale);
+    }
   }
   controls.update();
 }
@@ -295,6 +349,7 @@ function updateWireframe() {
     trollModel,
     bolganModel,
     filikModel,
+    oriannaModel,
     deadSoldierAModel,
     deadSoldierBModel,
     deadScoutAModel,
@@ -305,6 +360,9 @@ function updateWireframe() {
     cityWallModel,
     bridgeModel,
     castleGateModel,
+    castleTownFullModel,
+    castleTownBlockedModel,
+    castleInteriorModel,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -325,6 +383,7 @@ const ANIM_DEFS = {
   walk: 'Walk / Run',
   run: 'Run',
   attack: 'Attack',
+  cast: 'Cast Spell',
   dodge: 'Dodge',
   dash: 'Dash',
   recoil: 'Clash Recoil',
@@ -349,6 +408,7 @@ const MODEL_ANIMATIONS = {
     'walk',
     'run',
     'attack',
+    'cast',
     'dodge',
     'dash',
     'recoil',
@@ -391,6 +451,7 @@ const MODEL_ANIMATIONS = {
   ],
   bolgan: ['idle'],
   filik: FILIK_ANIMATIONS,
+  orianna: ORIANNA_ANIMATIONS,
   deadSoldierA: ['idle'],
   deadSoldierB: ['idle'],
   deadScoutA: ['idle'],
@@ -401,6 +462,9 @@ const MODEL_ANIMATIONS = {
   cityWall: ['idle'],
   bridge: ['idle'],
   castleGate: ['idle'],
+  castleTownFull: ['idle'],
+  castleTownBlocked: ['idle'],
+  castleInterior: ['idle'],
 };
 
 const TROLL_DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
@@ -500,6 +564,9 @@ function resetModelPoses() {
   }
   if (filikModel) {
     animateFilik(filikModel, 'idle', 0);
+  }
+  if (oriannaModel) {
+    animateOrianna(oriannaModel, 'idle', 0);
   }
   lastTrollFxKey = '';
 }
@@ -1429,6 +1496,11 @@ function animateModels(t) {
   const filikAnim = MODEL_ANIMATIONS.filik.includes(activeAnim) ? activeAnim : 'idle';
   animateFilik(filikModel, filikAnim, t);
 
+  if (oriannaModel) {
+    const oriannaAnim = MODEL_ANIMATIONS.orianna.includes(activeAnim) ? activeAnim : 'idle';
+    animateOrianna(oriannaModel, oriannaAnim, t);
+  }
+
   // Bolgan wounded breathing animation
   bolganModel?.update(t);
 
@@ -1487,6 +1559,18 @@ function animateModels(t) {
   if (castleGateModel) {
     castleGateModel.update(t);
   }
+
+  if (castleTownFullModel) {
+    castleTownFullModel.update(t);
+  }
+
+  if (castleTownBlockedModel) {
+    castleTownBlockedModel.update(t);
+  }
+
+  if (castleInteriorModel) {
+    castleInteriorModel.update(t);
+  }
 }
 
 const animButtonsContainer = document.getElementById('anim-buttons');
@@ -1542,6 +1626,8 @@ document.querySelectorAll('#model-buttons button').forEach((btn) => {
     activeModelMode = btn.dataset.model;
     applyModelLayout();
     renderAnimationButtons();
+    const activeCam = document.querySelector('#cam-buttons button.active')?.dataset.cam || 'front';
+    setCameraPreset(activeCam);
   });
 });
 
@@ -1594,6 +1680,7 @@ async function init() {
   trollModel = createTrollModel(textures);
   bolganModel = createWoundedManModel(textures);
   filikModel = createFilikModel(textures);
+  oriannaModel = createOriannaModel(textures);
   deadSoldierAModel = createDeadSoldierModel(textures, 0);
   deadSoldierBModel = createDeadSoldierModel(textures, 1);
   deadScoutAModel = createDeadScoutModel(textures, 0);
@@ -1604,6 +1691,9 @@ async function init() {
   cityWallModel = createCityWallModel(textures);
   bridgeModel = createBridgeModel(textures);
   castleGateModel = createCastleGateModel(textures);
+  castleTownFullModel = createCastleTownFullChunk(textures);
+  castleTownBlockedModel = createCastleTownBlockedChunk(textures);
+  castleInteriorModel = createCastleInteriorModel(textures);
 
   scene.add(
     playerModel.root,
@@ -1614,6 +1704,7 @@ async function init() {
     trollModel.root,
     bolganModel.root,
     filikModel.root,
+    oriannaModel.root,
     deadSoldierAModel.root,
     deadSoldierBModel.root,
     deadScoutAModel.root,
@@ -1623,7 +1714,10 @@ async function init() {
     campBonfireModel.group,
     cityWallModel.root,
     bridgeModel.root,
-    castleGateModel.root
+    castleGateModel.root,
+    castleTownFullModel.root,
+    castleTownBlockedModel.root,
+    castleInteriorModel.root
   );
   resetModelPoses();
   applyModelLayout();

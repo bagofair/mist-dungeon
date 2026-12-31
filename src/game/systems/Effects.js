@@ -9,6 +9,18 @@ const LEAF_COLORS = [0x3d592e, 0x4b6b37, 0x2e4522, 0x597340, 0x62703d];
 const EARTH_COLORS = [0x4a3828, 0x5c4632, 0x3b2c1e, 0x6b5c4b, 0x555248];
 const EARTH_DUST_COLORS = [0x6e5f4e, 0x827361, 0x594d40];
 const MAX_BLOOD_DECALS = 70;
+const ORIANNA_RUNE_CORE = 0xc8f6ee;
+const ORIANNA_RUNE_CYAN = 0x4eb8b4;
+const ORIANNA_RUNE_GLOW = 0x7fe0d0;
+const ORIANNA_GOLD = 0xc8a64c;
+const ORIANNA_GOLD_LIGHT = 0xe0c488;
+const HEAL_PARTICLE_COLORS = [
+  ORIANNA_RUNE_GLOW,
+  ORIANNA_RUNE_CYAN,
+  ORIANNA_RUNE_CORE,
+  ORIANNA_GOLD_LIGHT,
+  ORIANNA_GOLD,
+];
 
 function createBloodSplatTexture(variant = 0) {
   const size = 128;
@@ -91,6 +103,28 @@ function createFlashTexture() {
   return tex;
 }
 
+function createHealGlowTexture() {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+
+  const half = size * 0.5;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, 'rgba(200, 246, 238, 0.95)');
+  grad.addColorStop(0.28, 'rgba(127, 224, 208, 0.72)');
+  grad.addColorStop(0.6, 'rgba(224, 196, 136, 0.28)');
+  grad.addColorStop(1, 'rgba(78, 184, 180, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class Effects {
   constructor(scene, fxLayer) {
     this.scene = scene;
@@ -107,6 +141,10 @@ export class Effects {
     this.leaves = [];
     this.earthClods = [];
     this.earthDust = [];
+    this.magicShield = null;
+    this.healRings = [];
+    this.healParticles = [];
+    this.healGlows = [];
 
     this.boxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.earthClodGeo = new THREE.DodecahedronGeometry(0.11, 0);
@@ -122,6 +160,12 @@ export class Effects {
     this.phantomBladeGeo.translate(0, 0, 1.05);
     this.phantomArcGeo = new THREE.RingGeometry(1.15, 2.05, 18, 1, -1.15, 2.3);
     this.phantomArcGeo.rotateX(-Math.PI / 2);
+    this.magicShieldGeo = new THREE.SphereGeometry(1.06, 28, 22);
+    this.magicShieldRingGeo = new THREE.TorusGeometry(1.11, 0.018, 8, 48);
+    this.magicShieldBandGeo = new THREE.TorusGeometry(1.08, 0.012, 8, 48);
+    this.healCoreRingGeo = new THREE.RingGeometry(0.42, 0.58, 36);
+    this.healCoreRingGeo.rotateX(-Math.PI / 2);
+    this.healSparkGeo = new THREE.OctahedronGeometry(0.068, 0);
     this.leafGeo = new THREE.BufferGeometry();
     this.leafGeo.setAttribute(
       'position',
@@ -144,6 +188,7 @@ export class Effects {
       createBloodSplatTexture(2),
     ];
     this.flashTexture = createFlashTexture();
+    this.healTexture = createHealGlowTexture();
 
     // Pre-allocate 2 PointLights so spark flashes never trigger runtime shader recompiles.
     this.flashLights = [];
@@ -928,6 +973,140 @@ export class Effects {
       d.mesh.scale.setScalar(s);
       d.mat.opacity = d.peakOpacity * (1 - t) * (1 - t);
     }
+
+    // Active translucent arcane magic shield orb
+    if (this.magicShield) {
+      const sh = this.magicShield;
+      sh.age += dt;
+      if (sh.duration > 0 && !sh.fadingOut && sh.age >= sh.duration) {
+        sh.fadingOut = true;
+      }
+
+      if (sh.target && typeof sh.target === 'object') {
+        const tx = typeof sh.target.x === 'number' ? sh.target.x : sh.lastX;
+        const ty = typeof sh.target.y === 'number' ? sh.target.y : 0;
+        const tz = typeof sh.target.z === 'number' ? sh.target.z : sh.lastZ;
+        sh.lastX = tx;
+        sh.lastY = ty;
+        sh.lastZ = tz;
+      }
+
+      if (sh.fadingOut) {
+        sh.alpha = Math.max(0, sh.alpha - dt / sh.fadeOutDuration);
+      } else {
+        sh.alpha = Math.min(1, sh.alpha + dt / sh.fadeInDuration);
+      }
+
+      if (sh.hitPulse > 0) {
+        sh.hitPulse = Math.max(0, sh.hitPulse - dt * 3.8);
+      }
+
+      if (sh.fadingOut && sh.alpha <= 0) {
+        this._disposeMagicShieldNow();
+      } else {
+        const breathe = 0.5 + 0.5 * Math.sin(sh.age * 2.8);
+        const bob = Math.sin(sh.age * 2.1) * 0.035;
+        const pulseScale = sh.radius * (1 + breathe * 0.025 + sh.hitPulse * 0.09);
+        const fadeScale = sh.fadingOut ? 0.94 + (1 - sh.alpha) * 0.14 : 0.88 + sh.alpha * 0.12;
+        sh.group.position.set(sh.lastX, sh.lastY + sh.offsetY + bob, sh.lastZ);
+        sh.group.scale.setScalar(pulseScale * fadeScale);
+
+        sh.outerMat.uniforms.uTime.value = sh.age;
+        sh.outerMat.uniforms.uOpacity.value = sh.alpha * (0.66 + breathe * 0.14 + sh.hitPulse * 0.34);
+        sh.outerMat.uniforms.uHitPulse.value = sh.hitPulse;
+
+        sh.goldRing.rotation.z += dt * 0.55;
+        sh.goldRing.rotation.x = Math.PI * 0.48 + Math.sin(sh.age * 1.1) * 0.14;
+        sh.goldRingMat.opacity = sh.alpha * (0.34 + breathe * 0.12 + sh.hitPulse * 0.42);
+
+        sh.cyanRing.rotation.z -= dt * 0.42;
+        sh.cyanRing.rotation.y += dt * 0.28;
+        sh.cyanRingMat.opacity = sh.alpha * (0.28 + breathe * 0.1 + sh.hitPulse * 0.38);
+      }
+    }
+
+    // Expanding emerald-gold healing ground rings
+    for (let i = this.healRings.length - 1; i >= 0; i--) {
+      const hr = this.healRings[i];
+      hr.life += dt;
+      if (hr.life < 0) continue;
+      if (!hr.mesh.visible) hr.mesh.visible = true;
+      if (hr.life >= hr.maxLife) {
+        this.scene.remove(hr.mesh);
+        hr.mat.dispose();
+        this.healRings.splice(i, 1);
+        continue;
+      }
+      if (hr.target && typeof hr.target === 'object') {
+        const tx = typeof hr.target.x === 'number' ? hr.target.x : hr.mesh.position.x;
+        const tz = typeof hr.target.z === 'number' ? hr.target.z : hr.mesh.position.z;
+        hr.mesh.position.x = tx;
+        hr.mesh.position.z = tz;
+      }
+      const t = hr.life / hr.maxLife;
+      const eased = 1 - Math.pow(1 - t, 2.4);
+      const s = hr.startScale + (hr.endScale - hr.startScale) * eased;
+      hr.mesh.scale.setScalar(s);
+      const fadeIn = Math.min(1, t / 0.14);
+      const fadeOut = 1 - t;
+      hr.mat.opacity = hr.peakOpacity * fadeIn * fadeOut * fadeOut;
+    }
+
+    // Soft rising emerald-gold heal glow sprites
+    for (let i = this.healGlows.length - 1; i >= 0; i--) {
+      const hg = this.healGlows[i];
+      hg.life += dt;
+      if (hg.life >= hg.maxLife) {
+        this.scene.remove(hg.sprite);
+        hg.mat.dispose();
+        this.healGlows.splice(i, 1);
+        continue;
+      }
+      if (hg.target && typeof hg.target === 'object') {
+        const tx = typeof hg.target.x === 'number' ? hg.target.x : hg.sprite.position.x;
+        const tz = typeof hg.target.z === 'number' ? hg.target.z : hg.sprite.position.z;
+        hg.sprite.position.x = tx;
+        hg.sprite.position.z = tz;
+      }
+      const t = hg.life / hg.maxLife;
+      hg.sprite.position.y = hg.baseY + t * hg.riseHeight;
+      hg.sprite.scale.setScalar(hg.startScale * (0.85 + t * 0.65));
+      const fadeIn = Math.min(1, t / 0.16);
+      hg.mat.opacity = hg.peakOpacity * fadeIn * (1 - t) * (1 - t);
+    }
+
+    // Rising luminous healing sparkles spiraling gently around target
+    for (let i = this.healParticles.length - 1; i >= 0; i--) {
+      const hp = this.healParticles[i];
+      hp.life += dt;
+      if (hp.life < 0) continue;
+      if (!hp.mesh.visible) hp.mesh.visible = true;
+      if (hp.life >= hp.maxLife) {
+        this.scene.remove(hp.mesh);
+        hp.mat.dispose();
+        this.healParticles.splice(i, 1);
+        continue;
+      }
+      if (hp.target && typeof hp.target === 'object') {
+        if (typeof hp.target.x === 'number') hp.centerX = hp.target.x;
+        if (typeof hp.target.z === 'number') hp.centerZ = hp.target.z;
+      }
+      const t = hp.life / hp.maxLife;
+      hp.angle += hp.orbitSpeed * dt;
+      const rad = hp.orbitRadius * (1 - t * 0.18 + Math.sin(t * Math.PI) * 0.08);
+      hp.mesh.position.set(
+        hp.centerX + Math.cos(hp.angle) * rad,
+        hp.baseY + hp.riseSpeed * hp.life,
+        hp.centerZ + Math.sin(hp.angle) * rad
+      );
+      hp.mesh.rotation.y += hp.spinSpeed * dt;
+      hp.mesh.rotation.x += hp.spinSpeed * 0.6 * dt;
+      const fadeIn = Math.min(1, t / 0.18);
+      const fadeOut = 1 - Math.pow(t, 1.8);
+      const scalePulse = hp.baseScale * (0.55 + Math.sin(t * Math.PI) * 0.65);
+      hp.mesh.scale.setScalar(scalePulse);
+      hp.mat.opacity = hp.peakOpacity * fadeIn * fadeOut;
+    }
   }
 
   spawnLeaves(x, y, z, options = {}) {
@@ -978,5 +1157,454 @@ export class Effects {
         maxLife: 0.65 + Math.random() * 0.45,
       });
     }
+  }
+
+  _disposeMagicShieldNow() {
+    if (!this.magicShield) return;
+    const sh = this.magicShield;
+    this.scene.remove(sh.group);
+    sh.outerMat.dispose();
+    sh.goldRingMat.dispose();
+    sh.cyanRingMat.dispose();
+    this.magicShield = null;
+  }
+
+  spawnMagicShield(target, duration = 0, options = {}) {
+    if (!target || typeof target !== 'object') return null;
+
+    const tx = typeof target.x === 'number' ? target.x : 0;
+    const ty = typeof target.y === 'number' ? target.y : 0;
+    const tz = typeof target.z === 'number' ? target.z : 0;
+    const offsetY = options.offsetY ?? 0.92;
+    const radius = options.radius ?? 1.0;
+
+    if (this.magicShield && this.magicShield.target === target) {
+      this.magicShield.duration = duration;
+      this.magicShield.age = 0;
+      this.magicShield.fadingOut = false;
+      this.magicShield.offsetY = offsetY;
+      this.magicShield.radius = radius;
+      return this.magicShield.handle;
+    }
+
+    this._disposeMagicShieldNow();
+
+    const group = new THREE.Group();
+    group.position.set(tx, ty + offsetY, tz);
+
+    const outerMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uHitPulse: { value: 0 },
+        uCoreColor: { value: new THREE.Color(ORIANNA_RUNE_GLOW) },
+        uRimColor: { value: new THREE.Color(ORIANNA_RUNE_CORE) },
+        uGoldColor: { value: new THREE.Color(ORIANNA_GOLD_LIGHT) },
+      },
+      vertexShader: `
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPosition.xyz;
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uHitPulse;
+        uniform vec3 uCoreColor;
+        uniform vec3 uRimColor;
+        uniform vec3 uGoldColor;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+        void main() {
+          vec3 N = normalize(vNormalView);
+          vec3 V = normalize(vViewPos);
+          float fresnel = pow(1.0 - max(0.0, abs(dot(N, V))), 2.35);
+          float band = 0.5 + 0.5 * sin(vLocalPos.y * 8.0 - uTime * 3.0);
+          float subtleFill = 0.085 + 0.03 * band;
+          vec3 tint = mix(uCoreColor, uGoldColor, 0.28 * band + 0.42 * uHitPulse);
+          vec3 col = mix(tint, uRimColor, fresnel * 0.65);
+          float alpha = (subtleFill + fresnel * 0.58 + uHitPulse * 0.24) * uOpacity;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
+    });
+
+    const orb = new THREE.Mesh(this.magicShieldGeo, outerMat);
+    group.add(orb);
+
+    const goldRingMat = new THREE.MeshBasicMaterial({
+      color: ORIANNA_GOLD_LIGHT,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const goldRing = new THREE.Mesh(this.magicShieldRingGeo, goldRingMat);
+    goldRing.rotation.x = Math.PI * 0.48;
+    group.add(goldRing);
+
+    const cyanRingMat = new THREE.MeshBasicMaterial({
+      color: ORIANNA_RUNE_CORE,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const cyanRing = new THREE.Mesh(this.magicShieldBandGeo, cyanRingMat);
+    cyanRing.rotation.x = Math.PI * 0.22;
+    cyanRing.rotation.z = Math.PI * 0.18;
+    group.add(cyanRing);
+
+    group.scale.setScalar(radius * 0.88);
+    this.scene.add(group);
+
+    const handle = {
+      group,
+      stop: (immediate = false) => this.clearMagicShield(immediate),
+      hit: (opts) => this.triggerMagicShieldHit(opts),
+      break: () => this.breakMagicShield(),
+    };
+
+    this.magicShield = {
+      target,
+      group,
+      orb,
+      outerMat,
+      goldRing,
+      goldRingMat,
+      cyanRing,
+      cyanRingMat,
+      lastX: tx,
+      lastY: ty,
+      lastZ: tz,
+      offsetY,
+      radius,
+      duration,
+      age: 0,
+      alpha: 0,
+      fadeInDuration: 0.26,
+      fadeOutDuration: 0.36,
+      fadingOut: false,
+      hitPulse: 0,
+      handle,
+    };
+
+    return handle;
+  }
+
+  setMagicShield(active, target = null, duration = 0, options = {}) {
+    if (active) {
+      const resolvedTarget = target || this.magicShield?.target;
+      if (!resolvedTarget) return null;
+      return this.spawnMagicShield(resolvedTarget, duration, options);
+    }
+    this.clearMagicShield(false);
+    return null;
+  }
+
+  clearMagicShield(immediate = false) {
+    if (!this.magicShield) return;
+    if (immediate) {
+      this._disposeMagicShieldNow();
+    } else {
+      this.magicShield.fadingOut = true;
+    }
+  }
+
+  triggerMagicShieldHit(options = {}) {
+    if (!this.magicShield) return;
+    const sh = this.magicShield;
+    sh.hitPulse = 1.0;
+
+    const sparkCount = options.count ?? 6;
+    const cx = sh.lastX;
+    const cy = sh.lastY + sh.offsetY;
+    const cz = sh.lastZ;
+    for (let i = 0; i < sparkCount; i++) {
+      const color = i % 2 === 0 ? ORIANNA_RUNE_CORE : ORIANNA_GOLD_LIGHT;
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.healSparkGeo, mat);
+      const angle = Math.random() * Math.PI * 2;
+      const elev = (Math.random() - 0.5) * 0.9;
+      mesh.position.set(
+        cx + Math.cos(angle) * 0.72 * sh.radius,
+        cy + elev * 0.55,
+        cz + Math.sin(angle) * 0.72 * sh.radius
+      );
+      mesh.scale.setScalar(0.65 + Math.random() * 0.55);
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        mat,
+        vx: Math.cos(angle) * (2.6 + Math.random() * 2.2),
+        vy: 1.4 + Math.random() * 2.4,
+        vz: Math.sin(angle) * (2.6 + Math.random() * 2.2),
+        life: 0,
+        maxLife: 0.28 + Math.random() * 0.2,
+        rotSpeed: (Math.random() - 0.5) * 10,
+      });
+    }
+  }
+
+  breakMagicShield(target = null) {
+    const cx = this.magicShield ? this.magicShield.lastX : (target?.x ?? 0);
+    const cy = this.magicShield
+      ? this.magicShield.lastY + this.magicShield.offsetY
+      : ((target?.y ?? 0) + 0.92);
+    const cz = this.magicShield ? this.magicShield.lastZ : (target?.z ?? 0);
+    const rad = this.magicShield ? this.magicShield.radius : 1.0;
+
+    for (let i = 0; i < 14; i++) {
+      const color = i % 3 === 0 ? ORIANNA_GOLD_LIGHT : ORIANNA_RUNE_GLOW;
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.healSparkGeo, mat);
+      const angle = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      mesh.position.set(
+        cx + Math.cos(angle) * 0.6 * rad,
+        cy + (Math.random() - 0.5) * 0.8,
+        cz + Math.sin(angle) * 0.6 * rad
+      );
+      mesh.scale.setScalar(0.8 + Math.random() * 0.7);
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        mat,
+        vx: Math.cos(angle) * (3.2 + Math.random() * 2.6),
+        vy: 1.8 + Math.random() * 3.0,
+        vz: Math.sin(angle) * (3.2 + Math.random() * 2.6),
+        life: 0,
+        maxLife: 0.42 + Math.random() * 0.25,
+        rotSpeed: (Math.random() - 0.5) * 12,
+      });
+    }
+
+    if (this.magicShield) {
+      this._disposeMagicShieldNow();
+    }
+  }
+
+  spawnHealEffect(target, options = {}) {
+    let followTarget = null;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let opts = options;
+
+    if (target && typeof target === 'object') {
+      followTarget = target;
+      x = typeof target.x === 'number' ? target.x : 0;
+      y = typeof target.y === 'number' ? target.y : 0;
+      z = typeof target.z === 'number' ? target.z : 0;
+    } else if (typeof target === 'number') {
+      x = target;
+      y = typeof options === 'number' ? options : 0;
+      z = typeof arguments[2] === 'number' ? arguments[2] : 0;
+      opts = typeof arguments[3] === 'object' && arguments[3] ? arguments[3] : {};
+    }
+
+    const duration = opts.duration ?? 1.05;
+    const radius = opts.radius ?? 1.05;
+    const particleCount = opts.count ?? 16;
+
+    // Two staggered expanding translucent emerald-gold ground rings
+    for (let ring = 0; ring < 2; ring++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: ring === 0 ? ORIANNA_RUNE_GLOW : ORIANNA_GOLD_LIGHT,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.healCoreRingGeo, mat);
+      mesh.position.set(x, y + 0.045 + ring * 0.008, z);
+      mesh.scale.setScalar(0.55);
+      mesh.visible = ring === 0;
+      this.scene.add(mesh);
+      this.healRings.push({
+        target: followTarget,
+        mesh,
+        mat,
+        life: ring === 0 ? 0 : -0.14,
+        maxLife: duration * (ring === 0 ? 0.88 : 0.96),
+        startScale: ring === 0 ? 0.55 : 0.42,
+        endScale: (ring === 0 ? 2.65 : 2.15) * radius,
+        peakOpacity: ring === 0 ? 0.72 : 0.56,
+      });
+    }
+
+    // Soft rising emerald-gold luminous aura sprite
+    const glowMat = new THREE.SpriteMaterial({
+      map: this.healTexture,
+      color: ORIANNA_RUNE_CORE,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const glowSprite = new THREE.Sprite(glowMat);
+    glowSprite.position.set(x, y + 0.48, z);
+    glowSprite.scale.setScalar(1.45 * radius);
+    this.scene.add(glowSprite);
+    this.healGlows.push({
+      target: followTarget,
+      sprite: glowSprite,
+      mat: glowMat,
+      baseY: y + 0.48,
+      riseHeight: 0.95,
+      startScale: 1.45 * radius,
+      peakOpacity: 0.52,
+      life: 0,
+      maxLife: duration * 0.9,
+    });
+
+    // Soft luminous sparkles spiraling upward around the target
+    for (let i = 0; i < particleCount; i++) {
+      const color = HEAL_PARTICLE_COLORS[i % HEAL_PARTICLE_COLORS.length];
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.healSparkGeo, mat);
+      const angle = (i / particleCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const orbitRadius = (0.42 + Math.random() * 0.54) * radius;
+      const baseY = y + 0.14 + Math.random() * 0.28;
+      const delay = Math.random() * 0.2;
+      mesh.position.set(
+        x + Math.cos(angle) * orbitRadius,
+        baseY,
+        z + Math.sin(angle) * orbitRadius
+      );
+      mesh.visible = delay === 0;
+      this.scene.add(mesh);
+
+      this.healParticles.push({
+        target: followTarget,
+        centerX: x,
+        centerZ: z,
+        mesh,
+        mat,
+        angle,
+        orbitRadius,
+        orbitSpeed: (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 1.1),
+        baseY,
+        riseSpeed: 1.25 + Math.random() * 0.78,
+        spinSpeed: 3.5 + Math.random() * 4.5,
+        baseScale: 0.65 + Math.random() * 0.72,
+        peakOpacity: 0.88,
+        life: -delay,
+        maxLife: duration * (0.78 + Math.random() * 0.3),
+      });
+    }
+  }
+
+  clear() {
+    this._disposeMagicShieldNow();
+
+    const removePool = (list, meshKey = 'mesh', matKey = 'mat', disposeGeo = false) => {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const item = list[i];
+        if (item[meshKey]) this.scene.remove(item[meshKey]);
+        if (item[matKey]) item[matKey].dispose();
+        if (disposeGeo && item.isClashRing && item[meshKey]?.geometry) {
+          item[meshKey].geometry.dispose();
+        }
+      }
+      list.length = 0;
+    };
+
+    removePool(this.particles);
+    removePool(this.bloodDrops);
+    removePool(this.bloodDecals);
+    removePool(this.sparks);
+    removePool(this.flashes, 'sprite', 'mat');
+    removePool(this.ghosts, 'mesh', 'mat', true);
+    removePool(this.ripples);
+    removePool(this.leaves);
+    removePool(this.earthClods);
+    removePool(this.earthDust);
+    removePool(this.healRings);
+    removePool(this.healParticles);
+    removePool(this.healGlows, 'sprite', 'mat');
+
+    for (let i = this.phantomSlashes.length - 1; i >= 0; i--) {
+      const ps = this.phantomSlashes[i];
+      this.scene.remove(ps.root);
+      ps.bladeMat.dispose();
+      ps.arcMat.dispose();
+    }
+    this.phantomSlashes.length = 0;
+
+    for (let i = 0; i < this.flashLights.length; i++) {
+      const slot = this.flashLights[i];
+      slot.light.intensity = 0;
+      slot.light.position.set(0, -100, 0);
+      slot.life = 0;
+    }
+  }
+
+  dispose() {
+    this.clear();
+
+    for (let i = 0; i < this.flashLights.length; i++) {
+      this.scene.remove(this.flashLights[i].light);
+    }
+    this.flashLights.length = 0;
+
+    const geos = [
+      this.boxGeo,
+      this.earthClodGeo,
+      this.earthDustGeo,
+      this.bloodDropGeo,
+      this.bloodDecalGeo,
+      this.sparkGeo,
+      this.ghostGeo,
+      this.rippleGeo,
+      this.phantomBladeGeo,
+      this.phantomArcGeo,
+      this.magicShieldGeo,
+      this.magicShieldRingGeo,
+      this.magicShieldBandGeo,
+      this.healCoreRingGeo,
+      this.healSparkGeo,
+      this.leafGeo,
+    ];
+    for (let i = 0; i < geos.length; i++) {
+      geos[i]?.dispose();
+    }
+
+    for (let i = 0; i < this.bloodTextures.length; i++) {
+      this.bloodTextures[i]?.dispose();
+    }
+    this.bloodTextures.length = 0;
+    this.flashTexture?.dispose();
+    this.healTexture?.dispose();
   }
 }

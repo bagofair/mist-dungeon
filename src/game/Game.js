@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA, CHEST, CLASH, FILIK, FORK, GOBLIN, PLAYER, TROLL, WEATHER, WORLD } from './config.js';
+import { CAMERA, CASTLE, CHEST, CLASH, FILIK, FORK, GOBLIN, ORIANNA, PLAYER, TROLL, WEATHER, WORLD } from './config.js';
 import {
   getTextureAssetCount,
   getUiImageAssetCount,
@@ -10,6 +10,7 @@ import { getAudioAssetCount, GothicAudio } from './audio.js';
 import { ForestWorld } from './world/ForestWorld.js';
 import { Player } from './entities/Player.js';
 import { Filik } from './entities/Filik.js';
+import { Orianna } from './entities/Orianna.js';
 import { Arrow } from './entities/Arrow.js';
 import { BottomControls } from './input/BottomControls.js';
 import { Effects } from './systems/Effects.js';
@@ -55,6 +56,8 @@ export class Game {
     this.pendingChestLoot = null;
     this.statusMenuOpen = false;
     this.debugLevelOpen = false;
+    this.immortalMode = false;
+    this.oneHitKill = false;
     this._debugLevelPrevControlsEnabled = false;
     this._pendingNextLevel = null;
     this.seenFirstBonfire = false;
@@ -70,14 +73,21 @@ export class Game {
     this.seenSixthBonfireAfterRest = false;
     this.seenSeventhBonfire = false;
     this.seenSeventhBonfireAfterRest = false;
+    this.seenEighthBonfire = false;
+    this.seenEighthBonfireAfterRest = false;
     this.seenFirstReviveWithFilik = false;
     this._pendingAfterRestDialogue = null;
     this._pendingFilikJoin = false;
+    this._pendingOriannaJoin = false;
     this._pendingBetaEnd = false;
     this.seenIntro = false;
     this.hasDiedOnce = false;
     this.filikJoined = false;
     this.filik = null;
+    this.oriannaJoined = false;
+    this.orianna = null;
+    this.playerShieldHp = 0;
+    this._lastPlayerHpDecrease = 0;
     this._deathFocusActive = false;
     this._deathOrbitAngle = 0;
     this._deathOrbitRadius = 0;
@@ -184,6 +194,24 @@ export class Game {
 
     // Core Player
     this.player = new Player(this.textures);
+    const basePlayerDamage = this.player.damage.bind(this.player);
+    this.player.damage = (amount, ...rest) => {
+      const prevHp = this.player.hp;
+      this._lastPlayerHpDecrease = 0;
+      const remaining = this._absorbWithPlayerShield(amount);
+      if (remaining <= 0) return false;
+      if (this.immortalMode) {
+        return false;
+      }
+      const killed = basePlayerDamage(remaining, ...rest);
+      this._lastPlayerHpDecrease = Math.max(0, prevHp - this.player.hp);
+      return killed;
+    };
+    const baseInstantKillChance = this.player.getInstantKillChance?.bind(this.player);
+    this.player.getInstantKillChance = () => {
+      if (this.oneHitKill) return 1.0;
+      return baseInstantKillChance ? baseInstantKillChance() : 0;
+    };
     this.scene.add(this.player.model.root);
     this._wirePlayerHooks();
 
@@ -256,6 +284,14 @@ export class Game {
         ? { object3D: bonfireWithFilik.filik.root, offsetY: 1.78 }
         : null;
     });
+    this.dialogue.registerSpeaker('orianna', () => {
+      if (this.orianna?.model?.root) {
+        return { object3D: this.orianna.model.root, offsetY: 1.82 };
+      }
+      return this.levelDirector?.orianna?.model?.root
+        ? { object3D: this.levelDirector.orianna.model.root, offsetY: 1.82 }
+        : null;
+    });
 
     this.levelDirector = new LevelDirector({
       scene: this.scene,
@@ -286,6 +322,8 @@ export class Game {
     this.seenSixthBonfireAfterRest = prefs.seenSixthBonfireAfterRest;
     this.seenSeventhBonfire = prefs.seenSeventhBonfire;
     this.seenSeventhBonfireAfterRest = prefs.seenSeventhBonfireAfterRest;
+    this.seenEighthBonfire = Boolean(prefs.seenEighthBonfire);
+    this.seenEighthBonfireAfterRest = Boolean(prefs.seenEighthBonfireAfterRest);
     this.seenFirstReviveWithFilik = prefs.seenFirstReviveWithFilik;
     this.seenFirstRevive = prefs.seenFirstRevive;
     this.seenFirstFork = prefs.seenFirstFork;
@@ -344,7 +382,7 @@ export class Game {
       this._saveProgress();
     }
 
-    if (isContinue && this.fireCount >= 6) {
+    if (isContinue && this.fireCount >= CASTLE.betaEndFireNumber) {
       window.setTimeout(() => {
         this._openBetaEndModal();
       }, 650);
@@ -404,6 +442,113 @@ export class Game {
     this.filik = null;
   }
 
+  _ensureOriannaCompanion(x = null, z = null) {
+    if (!this.orianna) {
+      this.orianna = new Orianna(this.textures);
+      this.scene.add(this.orianna.model.root);
+    }
+    this.orianna.setJoined(true);
+    const targetX = x ?? this.player.x + ORIANNA.followOffsetX;
+    const targetZ = z ?? this.player.z + ORIANNA.followOffsetZ;
+    this.orianna.resetAt(targetX, targetZ, this.player.facing);
+  }
+
+  _removeOriannaCompanion() {
+    if (!this.orianna) return;
+    if (this.orianna.model?.root) {
+      this.scene.remove(this.orianna.model.root);
+    }
+    this.orianna.dispose();
+    this.orianna = null;
+  }
+
+  _clearPlayerShield(immediate = true) {
+    this.playerShieldHp = 0;
+    this.effects?.clearMagicShield?.(immediate);
+  }
+
+  _absorbWithPlayerShield(amount) {
+    if (this.playerShieldHp <= 0 || amount <= 0) return amount;
+    const absorbed = Math.min(this.playerShieldHp, amount);
+    this.playerShieldHp = Math.max(0, this.playerShieldHp - absorbed);
+    const remaining = amount - absorbed;
+
+    const rect = this.dom.frame?.getBoundingClientRect();
+    if (this.playerShieldHp <= 0) {
+      this.effects?.breakMagicShield?.(this.player);
+      if (rect) {
+        this.effects?.spawnFloatingText?.(
+          this.camera,
+          rect,
+          this.player.x,
+          2.08,
+          this.player.z,
+          'SHIELD BREAK',
+          'callout'
+        );
+      }
+    } else {
+      this.effects?.triggerMagicShieldHit?.();
+      if (rect) {
+        this.effects?.spawnFloatingText?.(
+          this.camera,
+          rect,
+          this.player.x,
+          2.08,
+          this.player.z,
+          `SHIELD -${Math.round(absorbed)}`,
+          'callout'
+        );
+      }
+    }
+    return remaining;
+  }
+
+  _maybeTriggerOriannaSupport() {
+    if (!this.oriannaJoined || !this.orianna || !this.player?.alive) return false;
+    if (Math.random() >= ORIANNA.supportChance) return false;
+
+    const rect = this.dom.frame?.getBoundingClientRect();
+    if (Math.random() < 0.5) {
+      // Magic Shield (30 HP)
+      this.playerShieldHp = Math.max(this.playerShieldHp, ORIANNA.shieldHp);
+      this.effects?.spawnMagicShield?.(this.player, 0);
+      this.orianna.triggerCast(1.1);
+      if (rect) {
+        this.effects?.spawnFloatingText?.(
+          this.camera,
+          rect,
+          this.player.x,
+          2.22,
+          this.player.z,
+          `SHIELD +${ORIANNA.shieldHp}`,
+          'callout'
+        );
+      }
+      return 'shield';
+    }
+
+    // Small Healing (20 HP)
+    const before = this.player.hp;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + ORIANNA.healHp);
+    const actualHeal = Math.round(this.player.hp - before);
+    this.effects?.spawnHealEffect?.(this.player);
+    this.orianna.triggerCast(1.1);
+    if (rect && actualHeal > 0) {
+      this.effects?.spawnFloatingText?.(
+        this.camera,
+        rect,
+        this.player.x,
+        2.22,
+        this.player.z,
+        `+${actualHeal} HP`,
+        'heal'
+      );
+    }
+    this.menu.updateHud(this.player);
+    return 'heal';
+  }
+
   _savePrefs() {
     writePrefs({
       muted: this.audio.muted,
@@ -424,6 +569,8 @@ export class Game {
       seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
       seenSeventhBonfire: this.seenSeventhBonfire,
       seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
+      seenEighthBonfire: this.seenEighthBonfire,
+      seenEighthBonfireAfterRest: this.seenEighthBonfireAfterRest,
       seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
       seenFirstRevive: this.seenFirstRevive,
       seenFirstFork: this.seenFirstFork,
@@ -455,8 +602,11 @@ export class Game {
       seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
       seenSeventhBonfire: this.seenSeventhBonfire,
       seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
+      seenEighthBonfire: this.seenEighthBonfire,
+      seenEighthBonfireAfterRest: this.seenEighthBonfireAfterRest,
       seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
       filikJoined: this.filikJoined,
+      oriannaJoined: this.oriannaJoined,
       seenIntro: this.seenIntro,
       seenFirstClear: this.seenFirstClear,
       seenFirstRevive: this.seenFirstRevive,
@@ -517,6 +667,15 @@ export class Game {
         ? this.player.maxHp
         : Math.max(1, Math.min(this.player.maxHp, saved.hp));
 
+    const restoredBiome = this._getBiomeForLevel(this.level);
+    if (restoredBiome === 'castle_interior') {
+      this.rainLevelsRemaining = 0;
+      this.world.setRaining(false);
+    }
+    if (restoredBiome !== 'forest') {
+      this.world.setBiome(restoredBiome);
+    }
+
     if (this.fireCount > 0 || this.diaryEntries.length > 0) {
       this.levelDirector.spawnReviveBonfire(
         1.6,
@@ -544,11 +703,18 @@ export class Game {
     this.seenSeventhBonfire = this.seenSeventhBonfire || Boolean(saved.seenSeventhBonfire);
     this.seenSeventhBonfireAfterRest =
       this.seenSeventhBonfireAfterRest || Boolean(saved.seenSeventhBonfireAfterRest);
+    this.seenEighthBonfire = this.seenEighthBonfire || Boolean(saved.seenEighthBonfire);
+    this.seenEighthBonfireAfterRest =
+      this.seenEighthBonfireAfterRest || Boolean(saved.seenEighthBonfireAfterRest);
     this.seenFirstReviveWithFilik =
       this.seenFirstReviveWithFilik || Boolean(saved.seenFirstReviveWithFilik);
     this.filikJoined = Boolean(saved.filikJoined) || this.fireCount >= 5;
     if (this.filikJoined) {
       this._ensureFilikCompanion();
+    }
+    this.oriannaJoined = Boolean(saved.oriannaJoined) || this.fireCount >= 8;
+    if (this.oriannaJoined) {
+      this._ensureOriannaCompanion();
     }
     this.seenIntro = this.seenIntro || Boolean(saved.seenIntro);
     this.seenFirstClear = this.seenFirstClear || Boolean(saved.seenFirstClear);
@@ -634,6 +800,32 @@ export class Game {
     this.menu.closeStatusMenu(this.controls);
   }
 
+  _getBiomeForLevel(level) {
+    if (level >= CASTLE.interiorStartLevel) return 'castle_interior';
+    if (level >= CASTLE.townStartLevel) return 'castle_town';
+    return 'forest';
+  }
+
+  _isTownActive() {
+    return this.world?.biome === 'castle_town' || this.world?.townStartChunk !== null;
+  }
+
+  _syncDebugImmortalButton() {
+    const btn = this.dom.btnDebugImmortal;
+    if (!btn) return;
+    btn.classList.toggle('is-on', this.immortalMode);
+    btn.setAttribute('aria-pressed', this.immortalMode ? 'true' : 'false');
+    btn.textContent = `Immortal Mode: ${this.immortalMode ? 'ON' : 'OFF'}`;
+  }
+
+  _syncDebugOneHitButton() {
+    const btn = this.dom.btnDebugOneHit;
+    if (!btn) return;
+    btn.classList.toggle('is-on', this.oneHitKill);
+    btn.setAttribute('aria-pressed', this.oneHitKill ? 'true' : 'false');
+    btn.textContent = `One-Hit Kill: ${this.oneHitKill ? 'ON' : 'OFF'}`;
+  }
+
   _getNextLevelToGenerate() {
     if (this._pendingNextLevel != null) return this._pendingNextLevel;
     return this.levelState === 'travel' ? this.level : this.level + 1;
@@ -657,6 +849,8 @@ export class Game {
     if (this.dom.debugLevelInfo) {
       this.dom.debugLevelInfo.textContent = `Current: Lv ${this.level} (${this.levelState})`;
     }
+    this._syncDebugImmortalButton();
+    this._syncDebugOneHitButton();
     menu.classList.remove('hidden');
     window.setTimeout(() => {
       input.focus();
@@ -745,14 +939,22 @@ export class Game {
         this._savePrefs();
         this._pendingAfterRestDialogue = 'sixthBonfireAfterRest';
       }
-      this._pendingBetaEnd = true;
     } else if (fireNumber === 7) {
       if (!this.seenSeventhBonfireAfterRest) {
         this.seenSeventhBonfireAfterRest = true;
         this._savePrefs();
         this._pendingAfterRestDialogue = 'seventhBonfireAfterRest';
       }
-    } else if (this.fireCount >= 6) {
+    } else if (fireNumber === 8) {
+      if (!this.seenEighthBonfireAfterRest) {
+        this.seenEighthBonfireAfterRest = true;
+        this._savePrefs();
+        this._pendingAfterRestDialogue = 'eighthBonfireAfterRest';
+      }
+      if (!this.oriannaJoined) {
+        this._pendingOriannaJoin = true;
+      }
+    } else if (fireNumber === CASTLE.betaEndFireNumber || this.fireCount >= CASTLE.betaEndFireNumber) {
       this._pendingBetaEnd = true;
     }
 
@@ -770,9 +972,58 @@ export class Game {
         this._ensureFilikCompanion();
       }
 
+      if (this._pendingOriannaJoin) {
+        this._pendingOriannaJoin = false;
+        this.levelDirector.removeOrianna();
+        this.oriannaJoined = true;
+        this._ensureOriannaCompanion();
+        this.orianna?.triggerCast(1.1);
+        this.effects?.spawnHealEffect?.(this.player);
+      }
+
       this.level += 1;
       this.levelState = 'travel';
-      this.levelTriggerZ = Math.min(this.progressZ, b ? b.z : this.progressZ) - WORLD.levelGap;
+      const nextBiome = this._getBiomeForLevel(this.level);
+      const needsHardBiomeReset =
+        nextBiome !== this.world.biome &&
+        !(nextBiome === 'castle_town' && this.world.biome === 'forest');
+      if (nextBiome === 'castle_town' && this.world.biome === 'forest') {
+        // Seamless 70 -> 71: queue castle_town rubble immediately after bridge/gate (zero grass, no fade)
+        this.world.startTownAhead?.(b?.townStartZ ?? b?.gateZ ?? (b ? b.z - 7.5 : null));
+      }
+      if (needsHardBiomeReset) {
+        this.levelDirector.clearAll();
+        this._clearArrows();
+        this._puddleState.clear();
+        this._bushState.clear();
+        if (nextBiome === 'castle_interior') {
+          this.rainLevelsRemaining = 0;
+          this.world.setRaining(false);
+          this.audio.stopRain();
+        }
+        this.player.x = 0;
+        this.player.z = 0;
+        this.player.vx = 0;
+        this.player.vz = 0;
+        this.player.facing = 0;
+        this.player.syncTransform();
+        if (this.filikJoined && this.filik) {
+          this.filik.resetAt(FILIK.followOffsetX, FILIK.followOffsetZ, this.player.facing);
+        }
+        if (this.oriannaJoined && this.orianna) {
+          this.orianna.resetAt(ORIANNA.followOffsetX, ORIANNA.followOffsetZ, this.player.facing);
+        }
+        this.progressZ = 0;
+        this.forwardLimitZ = -Infinity;
+        this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
+        this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+        this.world.reset(Date.now() & 0xffffffff, { biome: nextBiome });
+        this.world.update(0, this.elapsed, this.camTarget, this.player, this.player.getLanternFraction());
+        this._syncAtmosphere();
+        this.levelTriggerZ = WORLD.firstTriggerZ;
+      } else {
+        this.levelTriggerZ = Math.min(this.progressZ, b ? b.z : this.progressZ) - WORLD.levelGap;
+      }
       this.bonfireCheckpoint = {
         level: this.level,
         boons: { ...this.player.boons },
@@ -796,8 +1047,11 @@ export class Game {
         seenSixthBonfireAfterRest: this.seenSixthBonfireAfterRest,
         seenSeventhBonfire: this.seenSeventhBonfire,
         seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
+        seenEighthBonfire: this.seenEighthBonfire,
+        seenEighthBonfireAfterRest: this.seenEighthBonfireAfterRest,
         seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
         filikJoined: this.filikJoined,
+        oriannaJoined: this.oriannaJoined,
         seenIntro: this.seenIntro,
       };
       this.showToast(toastMsg, 2.2);
@@ -999,6 +1253,9 @@ export class Game {
         if (killed) {
           this._handlePlayerDeath();
         } else {
+          if (this._lastPlayerHpDecrease > 0) {
+            this._maybeTriggerOriannaSupport();
+          }
           this._saveProgress();
         }
       },
@@ -1105,7 +1362,9 @@ export class Game {
       this.player.boons.counter > 0 &&
       Math.random() < 0.15 * this.player.boons.counter
     ) {
-      const counterDmg = Math.round(this.player.getAttackDamage() * 1.15);
+      const counterDmg = this.oneHitKill
+        ? Math.max(9999, Math.ceil(enemy.maxHp ?? enemy.hp))
+        : Math.round(this.player.getAttackDamage() * 1.15);
       const killed = enemy.damage(counterDmg, true);
       this.audio.playHit(true);
       this.effects.spawnBlood(enemy.x, 0.92, enemy.z, {
@@ -1365,60 +1624,135 @@ export class Game {
         this.level = this._pendingNextLevel;
         this._pendingNextLevel = null;
       }
-      this._rollRainForLevel();
-      if (this.level % WORLD.bonfireEvery === 0) {
-        const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
-        const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
-        const hasFilik = fireNumber === 5 && !this.seenFifthBonfire && !this.filikJoined;
-        const hasCityWall = fireNumber === 6;
-        const hasCastleGate = fireNumber === 7;
-        this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik, {
-          hasCityWall,
-          hasCastleGate,
-        });
-        this.levelState = 'rest';
-        this.forwardLimitZ = -Infinity;
-        this.levelDirector.maybeSpawnChest(this.level, this.player.z, this.player.z - WORLD.bonfireAhead);
-        this.levelDirector.maybeSpawnDeadBody(
-          this.level,
-          this.player.z,
-          this.player.z - WORLD.bonfireAhead,
-          this.interactedBodyIds,
-          { allowRecognized: this.fireCount >= 3 }
-        );
-      } else if (
-        this.level !== TROLL.spawnLevel &&
-        this.level !== 68 &&
-        this.level !== 69 &&
-        this.level >= FORK.startLevel &&
-        Math.random() < FORK.spawnChance
-      ) {
-        this.levelDirector.spawnForkEvent(this.level, this.player.z);
-        this.levelState = 'fork';
-        this.forwardLimitZ = -Infinity;
-      } else {
-        if (this.level === 68 || this.level === 69) {
-          this.levelDirector.ensureBridgeAhead(this.player.z, this.level);
+      const desiredBiome = this._getBiomeForLevel(this.level);
+      const biomeMismatch =
+        desiredBiome === 'castle_town'
+          ? !this._isTownActive()
+          : desiredBiome !== this.world.biome;
+      if (this.level === CASTLE.gateApproachLevel) {
+        if (!this._isTownActive()) {
+          this._transitionToBiome('castle_town', {
+            toast: 'Castle Town',
+            onReady: () => {
+              this.levelDirector.spawnCastleGateOnly(this.player.z);
+              this.levelState = 'castle_gate';
+              this.forwardLimitZ = -Infinity;
+            },
+          });
+        } else {
+          this.levelDirector.spawnCastleGateOnly(this.player.z);
+          this.levelState = 'castle_gate';
+          this.forwardLimitZ = -Infinity;
         }
-        const enemyCount = this.levelDirector.spawnEncounter(this.level, this.player.z);
-        this.levelState = 'combat';
-        this.forwardLimitZ = -Infinity;
-        const chestChance = enemyCount >= 5 ? CHEST.largePackSpawnChance : CHEST.spawnChance;
-        this.levelDirector.maybeSpawnChest(
-          this.level,
-          this.player.z,
-          this.player.z - WORLD.encounterSpawnAhead,
-          chestChance
-        );
-        this.levelDirector.maybeSpawnDeadBody(
-          this.level,
-          this.player.z,
-          this.player.z - WORLD.encounterSpawnAhead,
-          this.interactedBodyIds,
-          { allowRecognized: this.fireCount >= 3 }
-        );
+      } else if (this.level === CASTLE.interiorStartLevel) {
+        this._transitionToCastleInterior();
+      } else if (biomeMismatch) {
+        this._transitionToBiome(desiredBiome, {
+          toast: desiredBiome === 'castle_town' ? 'Castle Town' : null,
+          onReady: () => {
+            this._rollRainForLevel();
+            if (this.level % WORLD.bonfireEvery === 0) {
+              const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
+              const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
+              const hasFilik = fireNumber === 5 && !this.seenFifthBonfire && !this.filikJoined;
+              const hasCityWall = fireNumber === 6;
+              const hasCastleGate = fireNumber === 7;
+              const bonfire = this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik, {
+                hasCityWall,
+                hasCastleGate,
+              });
+              if (hasCastleGate) {
+                this.world.startTownAhead?.(bonfire.townStartZ ?? bonfire.gateZ ?? (bonfire.z - 7.5));
+              }
+              this.levelState = 'rest';
+              this.forwardLimitZ = -Infinity;
+            } else {
+              const enemyCount = this.levelDirector.spawnEncounter(this.level, this.player.z);
+              this.levelState = 'combat';
+              this.forwardLimitZ = -Infinity;
+              const chestChance = enemyCount >= 5 ? CHEST.largePackSpawnChance : CHEST.spawnChance;
+              this.levelDirector.maybeSpawnChest(
+                this.level,
+                this.player.z,
+                this.player.z - WORLD.encounterSpawnAhead,
+                chestChance
+              );
+              this.levelDirector.maybeSpawnDeadBody(
+                this.level,
+                this.player.z,
+                this.player.z - WORLD.encounterSpawnAhead,
+                this.interactedBodyIds,
+                { allowRecognized: this.fireCount >= 3 }
+              );
+            }
+          },
+        });
+      } else {
+        this._rollRainForLevel();
+        if (this.level % WORLD.bonfireEvery === 0) {
+          const fireNumber = getFireNumberForLevel(this.level, WORLD.bonfireEvery);
+          const hasWoundedMan = fireNumber === 3 && !this.seenThirdBonfire;
+          const hasFilik = fireNumber === 5 && !this.seenFifthBonfire && !this.filikJoined;
+          const hasCityWall = fireNumber === 6;
+          const hasCastleGate = fireNumber === 7;
+          const bonfire = this.levelDirector.spawnBonfire(this.player.z, hasWoundedMan, hasFilik, {
+            hasCityWall,
+            hasCastleGate,
+          });
+          if (hasCastleGate) {
+            // Stream castle_town rubble immediately after bridge/gate (zero grass, no fade out/in)
+            this.world.startTownAhead?.(bonfire.townStartZ ?? bonfire.gateZ ?? (bonfire.z - 7.5));
+          }
+          this.levelState = 'rest';
+          this.forwardLimitZ = -Infinity;
+          this.levelDirector.maybeSpawnChest(this.level, this.player.z, this.player.z - WORLD.bonfireAhead);
+          this.levelDirector.maybeSpawnDeadBody(
+            this.level,
+            this.player.z,
+            this.player.z - WORLD.bonfireAhead,
+            this.interactedBodyIds,
+            { allowRecognized: this.fireCount >= 3 }
+          );
+        } else if (
+          this.level !== TROLL.spawnLevel &&
+          this.level !== 68 &&
+          this.level !== 69 &&
+          this.level >= FORK.startLevel &&
+          Math.random() < FORK.spawnChance
+        ) {
+          this.levelDirector.spawnForkEvent(this.level, this.player.z);
+          this.levelState = 'fork';
+          this.forwardLimitZ = -Infinity;
+        } else {
+          if (this.level === 68 || this.level === 69) {
+            this.levelDirector.ensureBridgeAhead(this.player.z, this.level);
+          }
+          const enemyCount = this.levelDirector.spawnEncounter(this.level, this.player.z);
+          this.levelState = 'combat';
+          this.forwardLimitZ = -Infinity;
+          const chestChance = enemyCount >= 5 ? CHEST.largePackSpawnChance : CHEST.spawnChance;
+          this.levelDirector.maybeSpawnChest(
+            this.level,
+            this.player.z,
+            this.player.z - WORLD.encounterSpawnAhead,
+            chestChance
+          );
+          this.levelDirector.maybeSpawnDeadBody(
+            this.level,
+            this.player.z,
+            this.player.z - WORLD.encounterSpawnAhead,
+            this.interactedBodyIds,
+            { allowRecognized: this.fireCount >= 3 }
+          );
+        }
       }
       this.menu.updateHud(this.player);
+    } else if (this.levelState === 'castle_gate' && this.levelDirector.castleGatePortal) {
+      const portal = this.levelDirector.castleGatePortal;
+      if (!portal.triggered && this.player.z <= portal.triggerZ) {
+        portal.triggered = true;
+        this._transitionToCastleInterior();
+      }
     } else if (this.levelState === 'rest' && this.levelDirector.activeBonfire) {
       const b = this.levelDirector.activeBonfire;
       const dist = Math.hypot(this.player.x - b.x, this.player.z - b.z);
@@ -1459,6 +1793,10 @@ export class Game {
           this.seenSeventhBonfire = true;
           this._savePrefs();
           this.dialogue.play('seventhBonfire', () => this.menu.openBonfireMenu(this.controls));
+        } else if (fireNumber === 8 && !this.seenEighthBonfire) {
+          this.seenEighthBonfire = true;
+          this._savePrefs();
+          this.dialogue.play('eighthBonfire', () => this.menu.openBonfireMenu(this.controls));
         } else {
           this.menu.openBonfireMenu(this.controls);
         }
@@ -1509,13 +1847,18 @@ export class Game {
       if (this.filikJoined && this.filik) {
         this.filik.resetAt(FILIK.followOffsetX, FILIK.followOffsetZ, this.player.facing);
       }
+      if (this.oriannaJoined && this.orianna) {
+        this.orianna.resetAt(ORIANNA.followOffsetX, ORIANNA.followOffsetZ, this.player.facing);
+      }
 
       this.progressZ = 0;
       this.forwardLimitZ = -Infinity;
       this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
       this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
 
-      this.world.reset(Date.now() & 0xffffffff);
+      this.world.reset(Date.now() & 0xffffffff, {
+        biome: this._getBiomeForLevel(this.level),
+      });
       const lanternFrac = this.player.getLanternFraction();
       this.world.update(0, this.elapsed, this.camTarget, this.player, lanternFrac);
       this._syncAtmosphere();
@@ -1524,6 +1867,128 @@ export class Game {
       this.levelState = outcome === 'chest' ? 'fork_chest' : 'combat';
 
       this.menu.updateHud(this.player);
+      this.dom.introFade?.classList.add('fade-out');
+
+      window.setTimeout(() => {
+        if (!this.player.alive) return;
+        this.controls.setEnabled(true);
+      }, 360);
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(applyAndFadeIn, 660);
+    } else {
+      applyAndFadeIn();
+    }
+  }
+
+  _transitionToBiome(biome, { toast = null, onReady = null } = {}) {
+    this.controls.setEnabled(false);
+
+    const applyAndFadeIn = () => {
+      if (!this.player.alive) return;
+
+      this.levelDirector.clearAll();
+      this._clearArrows();
+      this._puddleState.clear();
+      this._bushState.clear();
+
+      if (biome === 'castle_interior') {
+        this.rainLevelsRemaining = 0;
+        this.world.setRaining(false);
+        this.audio.stopRain();
+      }
+
+      this.player.x = 0;
+      this.player.z = 0;
+      this.player.vx = 0;
+      this.player.vz = 0;
+      this.player.facing = 0;
+      this.player.syncTransform();
+      if (this.filikJoined && this.filik) {
+        this.filik.resetAt(FILIK.followOffsetX, FILIK.followOffsetZ, this.player.facing);
+      }
+      if (this.oriannaJoined && this.orianna) {
+        this.orianna.resetAt(ORIANNA.followOffsetX, ORIANNA.followOffsetZ, this.player.facing);
+      }
+
+      this.progressZ = 0;
+      this.forwardLimitZ = -Infinity;
+      this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
+      this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+
+      this.world.reset(Date.now() & 0xffffffff, { biome });
+      const lanternFrac = this.player.getLanternFraction();
+      this.world.update(0, this.elapsed, this.camTarget, this.player, lanternFrac);
+      this._syncAtmosphere();
+
+      this.levelTriggerZ = WORLD.firstTriggerZ;
+      onReady?.();
+
+      this.menu.updateHud(this.player);
+      if (toast) {
+        this.showToast(toast, 1.8);
+      }
+      this.dom.introFade?.classList.add('fade-out');
+
+      window.setTimeout(() => {
+        if (!this.player.alive) return;
+        this.controls.setEnabled(true);
+      }, 360);
+    };
+
+    if (this.dom.introFade) {
+      this.dom.introFade.classList.remove('fade-out');
+      window.setTimeout(applyAndFadeIn, 660);
+    } else {
+      applyAndFadeIn();
+    }
+  }
+
+  _transitionToCastleInterior() {
+    this.controls.setEnabled(false);
+
+    const applyAndFadeIn = () => {
+      if (!this.player.alive) return;
+
+      this.levelDirector.clearAll();
+      this._clearArrows();
+      this._puddleState.clear();
+      this._bushState.clear();
+
+      this.level = CASTLE.interiorStartLevel;
+      this.levelState = 'rest';
+      this.rainLevelsRemaining = 0;
+      this.world.setRaining(false);
+      this.audio.stopRain();
+
+      this.player.x = 0;
+      this.player.z = 0;
+      this.player.vx = 0;
+      this.player.vz = 0;
+      this.player.facing = 0;
+      this.player.syncTransform();
+      if (this.filikJoined && this.filik) {
+        this.filik.resetAt(FILIK.followOffsetX, FILIK.followOffsetZ, this.player.facing);
+      }
+
+      this.progressZ = 0;
+      this.forwardLimitZ = -Infinity;
+      this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
+      this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
+
+      this.world.reset(Date.now() & 0xffffffff, { biome: 'castle_interior' });
+      const lanternFrac = this.player.getLanternFraction();
+      this.world.update(0, this.elapsed, this.camTarget, this.player, lanternFrac);
+      this._syncAtmosphere();
+
+      this.levelDirector.spawnCastleInteriorScene(this.player.z, {
+        hasOrianna: !this.oriannaJoined,
+      });
+
+      this.menu.updateHud(this.player);
+      this.showToast('Grand Hall', 1.8);
       this.dom.introFade?.classList.add('fade-out');
 
       window.setTimeout(() => {
@@ -1602,6 +2067,7 @@ export class Game {
   }
 
   _handlePlayerDeath() {
+    this._clearPlayerShield(true);
     this.controls.setEnabled(false);
     this.pendingChestLoot = null;
     this.statusMenuOpen = false;
@@ -1762,7 +2228,10 @@ export class Game {
 
       this.camTarget.set(0, 0.8, CAMERA.lookAheadZ);
       this.camPos.set(0, CAMERA.offsetY, CAMERA.offsetZ + CAMERA.lookAheadZ);
-      this.world.reset(Date.now() & 0xffffffff);
+      this.world.reset(Date.now() & 0xffffffff, {
+        biome: this._getBiomeForLevel(this.level),
+      });
+      this._clearPlayerShield(true);
 
       // Show the lit bonfire physically next to the player when revived at a bonfire checkpoint
       if (cp) {
@@ -1775,6 +2244,13 @@ export class Game {
         this._ensureFilikCompanion();
       } else {
         this._removeFilikCompanion();
+      }
+
+      this.oriannaJoined = Boolean(cp?.oriannaJoined) || this.fireCount >= 8;
+      if (this.oriannaJoined) {
+        this._ensureOriannaCompanion();
+      } else {
+        this._removeOriannaCompanion();
       }
 
       this.menu.updateHud(this.player);
@@ -1897,9 +2373,13 @@ export class Game {
     this.pendingChestLoot = null;
     this._pendingAfterRestDialogue = null;
     this._pendingFilikJoin = false;
+    this._pendingOriannaJoin = false;
     this._pendingBetaEnd = false;
     this.filikJoined = false;
     this._removeFilikCompanion();
+    this.oriannaJoined = false;
+    this._removeOriannaCompanion();
+    this._clearPlayerShield(true);
     this._forkCutscene = null;
     this.diaryEntries = [];
     this.interactedBodyIds.clear();
@@ -1984,6 +2464,8 @@ export class Game {
       this.seenSixthBonfireAfterRest = false;
       this.seenSeventhBonfire = false;
       this.seenSeventhBonfireAfterRest = false;
+      this.seenEighthBonfire = false;
+      this.seenEighthBonfireAfterRest = false;
       this.seenFirstReviveWithFilik = false;
       this.seenFirstRevive = false;
       this.seenFirstFork = false;
@@ -2067,6 +2549,16 @@ export class Game {
     });
     this.dom.btnDebugLevelApply?.addEventListener('click', () => {
       this._applyDebugLevel();
+    });
+    this.dom.btnDebugImmortal?.addEventListener('click', () => {
+      this.immortalMode = !this.immortalMode;
+      this._syncDebugImmortalButton();
+      this.showToast(`Immortal Mode ${this.immortalMode ? 'ON' : 'OFF'}`, 1.4);
+    });
+    this.dom.btnDebugOneHit?.addEventListener('click', () => {
+      this.oneHitKill = !this.oneHitKill;
+      this._syncDebugOneHitButton();
+      this.showToast(`One-Hit Kill ${this.oneHitKill ? 'ON' : 'OFF'}`, 1.4);
     });
     this.dom.debugLevelInput?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -2404,7 +2896,7 @@ export class Game {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
       this.world.update(rawDt * 0.4, this.elapsed, this.camTarget, this.player, lanternFrac, maxGenZ);
       this._syncAtmosphere();
-      this.levelDirector.updateVisuals(rawDt * 0.4, this.elapsed);
+      this.levelDirector.updateVisuals(rawDt * 0.4, this.elapsed, this.player);
       this._updateCamera(rawDt * 0.4);
       this._updateEnemyHpBars();
       this._updateToastPosition();
@@ -2416,7 +2908,7 @@ export class Game {
     if (this.pendingChestLoot || this.statusMenuOpen || this.debugLevelOpen) {
       this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac, maxGenZ);
       this._syncAtmosphere();
-      this.levelDirector.updateVisuals(rawDt, this.elapsed);
+      this.levelDirector.updateVisuals(rawDt, this.elapsed, this.player);
       this.effects.update(rawDt);
       this._updateCamera(rawDt);
       this._updateEnemyHpBars();
@@ -2430,7 +2922,7 @@ export class Game {
 
     this.world.update(rawDt, this.elapsed, this.camTarget, this.player, lanternFrac, maxGenZ);
     this._syncAtmosphere();
-    this.levelDirector.updateVisuals(null, this.elapsed);
+    this.levelDirector.updateVisuals(null, this.elapsed, this.player);
     this._updateToastPosition();
 
     this.player.update(rawDt, moveVec, this.enemies, this.controls.enabled);
@@ -2451,7 +2943,9 @@ export class Game {
           if (d <= this.player.radius + enemy.radius + 0.55) {
             this.player.dashHitIds.add(enemy.id);
             const mult = [0, 0.25, 0.3, 0.4][this.player.boons.dashAttack] || 0.4;
-            const dmg = Math.max(1, Math.round(this.player.getAttackDamage() * mult));
+            const dmg = this.oneHitKill
+              ? Math.max(9999, Math.ceil(enemy.maxHp ?? enemy.hp))
+              : Math.max(1, Math.round(this.player.getAttackDamage() * mult));
             const killed = enemy.damage(dmg, false);
             this.audio.playHit(false);
             const isTroll = enemy.kind === 'troll';
@@ -2549,6 +3043,25 @@ export class Game {
         backLimitZ + 4.0
       );
       this.filik.syncTransform();
+    }
+
+    if (this.orianna) {
+      const oriannaHalfW = this.levelDirector.getWalkHalfWidthAtZ(this.orianna.z);
+      this.orianna.update(rawDt, this.player, this.enemies, obstacles, oriannaHalfW);
+      resolveEntityPair(this.player, this.orianna, 0.2, 0.8);
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        const isTroll = enemy.kind === 'troll';
+        resolveEntityPair(this.orianna, enemy, isTroll ? 0.85 : 0.65, isTroll ? 0.15 : 0.35);
+      }
+      resolveWorldBounds(
+        this.orianna,
+        obstacles,
+        this.levelDirector.getWalkHalfWidthAtZ(this.orianna.z),
+        this.forwardLimitZ,
+        backLimitZ + 4.0
+      );
+      this.orianna.syncTransform();
     }
 
     // Track upward-only progress
@@ -2768,6 +3281,9 @@ export class Game {
             if (killed) {
               this._handlePlayerDeath();
             } else {
+              if (this._lastPlayerHpDecrease > 0) {
+                this._maybeTriggerOriannaSupport();
+              }
               this._saveProgress();
             }
           }

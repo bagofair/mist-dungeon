@@ -715,3 +715,24 @@ export const WEATHER = {
   rainMinLevels: 4, // Keep rain active for at least 4 levels once started
   rainDropCount: 160, // Falling rain streaks around the camera/player
 };
+
+export const CASTLE = {
+  townStartLevel: 71,
+  gateApproachLevel: 79,
+  interiorStartLevel: 80,
+  betaEndFireNumber: 9,
+  gateAhead: 14.5, // Z offset ahead of player when spawning level 79 gate-only approach
+  gateTriggerOffset: 1.8, // Distance south of gate center where player triggers fade into level 80
+  bonfireAhead: 7.5, // Fire position ahead of player inside the castle on level 80
+  oriannaOffsetX: 1.25, // Mage Orianna stands beside the fire on the right
+  oriannaOffsetZ: -0.15,
+};
+
+export const ORIANNA = {
+  followOffsetX: 0.95, // follow behind and to the right of the Captain (mirrors Filik)
+  followOffsetZ: 1.55,
+  supportChance: 0.3, // 30% chance to trigger shield or small heal when enemy hits player
+  shieldHp: 30,
+  healHp: 20,
+};
+

@@ -180,6 +180,35 @@ export const DIALOGUES = {
     "Yeah. Let's see what's inside.",
   ],
 
+  // Act II — Scene 11: Plays once when approaching the eighth bonfire (Grand Hall with Orianna) before resting
+  eighthBonfire: [
+    "You're...",
+    { text: '...Finally. You made it to the Grand Hall, Captain.', speaker: 'orianna' },
+    "That voice... it's you?",
+    { text: 'Greetings. My name is Orianna. Once, I was the royal mage of this kingdom.', speaker: 'orianna' },
+    { text: "Royal mage? And you've been stuck right here this whole time?", speaker: 'filik' },
+    { text: 'Long enough to watch my home turn into ruins.', speaker: 'orianna' },
+    { text: 'An evil mage, Malchor, cursed this castle out of spite. Anyone caught inside was twisted into a mindless beast.', speaker: 'orianna' },
+    'You mean... the goblins?',
+    { text: 'They were our people. Soldiers, servants, families.', speaker: 'orianna' },
+    { text: "Wait... so those goblins we've been fighting...?", speaker: 'filik' },
+    '...',
+    { text: 'Since you have already made it inside, I no longer need to maintain the fire pedestals on the outer perimeter.', speaker: 'orianna' },
+    { text: 'I can use the energy to protect you directly', speaker: 'orianna' },
+    "Wait... you're saying you can push forward with us now?",
+    { text: 'Yes, I am betting every last drop of my power on this one chance.', speaker: 'orianna' },
+    { text: 'Just know that somehow, my magic cannot hurt the goblins.', speaker: 'orianna' },
+    { text: 'That is why I could never cut my way through them myself.', speaker: 'orianna' },
+    { text: 'Still, it can protect you from their attacks. I can heal your wounds and cast shields to keep you standing.', speaker: 'orianna' },
+    { text: "Having a royal mage watching our backs? I'll take it.", speaker: 'filik' },
+  ],
+
+  // Act II — Scene 11: Plays once after resting at the eighth bonfire
+  eighthBonfireAfterRest: [
+    "Alright, Orianna. Stay behind us, and we'll get you to the end.",
+    { text: 'After you...', speaker: 'orianna' },
+  ],
+
   // Plays once when encountering a forked road for the first time
   firstFork: [
     'huh... a forked road?',

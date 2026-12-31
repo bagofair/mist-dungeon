@@ -1,4 +1,4 @@
-import { CHEST, DEAD_BODY, FORK, GOBLIN, rollChestLoot, TROLL, WORLD } from '../config.js';
+import { CASTLE, CHEST, DEAD_BODY, FORK, GOBLIN, rollChestLoot, TROLL, WORLD } from '../config.js';
 import { Bonfire } from '../world/Bonfire.js';
 import { CampBonfire } from '../world/CampBonfire.js';
 import { Chest } from '../world/Chest.js';
@@ -10,6 +10,7 @@ import { createBridgeModel } from '../models/bridgeModel.js';
 import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
 import { Troll } from '../entities/Troll.js';
+import { Orianna } from '../entities/Orianna.js';
 
 export class LevelDirector {
   constructor({ scene, world, textures, createGoblinHooks, createTrollHooks }) {
@@ -33,6 +34,8 @@ export class LevelDirector {
     this.bridges = [];
     this.activeFork = null;
     this.activeBonfire = null;
+    this.castleGatePortal = null;
+    this.orianna = null;
   }
 
   getOrCreateGoblin(slotIndex) {
@@ -173,7 +176,10 @@ export class LevelDirector {
 
     // If 5 or more enemies spawn at once, place a real wood & red-fire camp bonfire
     // Skip on bridge levels (68 & 69) so the bridge deck stays clear
-    if (enemyCount >= 5 && !isBridge) {
+    // From level 60 onwards, only spawn encounter camp bonfires 50% of the time
+    const shouldSpawnCampFire =
+      enemyCount >= 5 && !isBridge && (level < 60 || Math.random() < 0.5);
+    if (shouldSpawnCampFire) {
       const fireZ = baseZ - 0.65;
       this.world.clearArea(0, fireZ, 1.5);
       const campFire = new CampBonfire(this.textures, 0, fireZ);
@@ -259,7 +265,10 @@ export class LevelDirector {
       const chestZ = playerZ - 8.5;
       this.world.clearArea(0, chestZ, 2.8);
       const loot = rollChestLoot(level);
-      const chest = new Chest(this.textures, 0, chestZ, loot, 'lantern_pole');
+      const onBridge = level === 68 || level === 69 || Boolean(this._getBridgeAtZ(chestZ, CHEST.radius + 0.3));
+      const chestX = this._clampChestXForZ(0, chestZ, level);
+      const variety = level >= CASTLE.townStartLevel || onBridge ? 'standalone' : 'lantern_pole';
+      const chest = new Chest(this.textures, chestX, chestZ, loot, variety);
       chest.isForkChest = true;
       this.scene.add(chest.group);
       this.chests.push(chest);
@@ -292,8 +301,79 @@ export class LevelDirector {
     return { outcome: 'camp', enemyCount, campFire };
   }
 
+  pruneBridgesAheadOf(playerZ, keepBridge = null) {
+    let removed = false;
+    for (let i = this.bridges.length - 1; i >= 0; i--) {
+      const br = this.bridges[i];
+      if (keepBridge) {
+        // Keep the target bridge (and contiguous bridges behind it); prune only bridges strictly north of it
+        if (br !== keepBridge && br.z < keepBridge.z - 0.5) {
+          this.scene.remove(br.model.root);
+          br.model.dispose();
+          this.bridges.splice(i, 1);
+          removed = true;
+        }
+      } else {
+        const halfLen = br.model.length * 0.5;
+        const southZ = br.z + halfLen;
+        // Remove any bridge strictly ahead (north) of the player so it cannot stick past the lv 70 gate
+        if (southZ < playerZ - 0.5) {
+          this.scene.remove(br.model.root);
+          br.model.dispose();
+          this.bridges.splice(i, 1);
+          removed = true;
+        }
+      }
+    }
+    if (removed) {
+      this.world.setBridgeRanges?.(
+        this.bridges.map((br) => {
+          const h = br.model.length * 0.5;
+          return { zMin: br.z - h, zMax: br.z + h };
+        })
+      );
+    }
+    // Return northernmost edge of any surviving bridge (or Infinity if none)
+    let northmostEdge = Infinity;
+    for (const br of this.bridges) {
+      const n = br.z - br.model.length * 0.5;
+      if (n < northmostEdge) northmostEdge = n;
+    }
+    return northmostEdge;
+  }
+
   spawnBonfire(playerZ, hasWoundedMan = false, hasFilik = false, options = {}) {
-    const bonfireZ = playerZ - WORLD.bonfireAhead;
+    let bonfireZ = playerZ - WORLD.bonfireAhead;
+    let northmostBridgeEdge = Infinity;
+    let hasBridgeForGate = false;
+
+    if (options.hasCastleGate && this.bridges.length > 0) {
+      const idealBonfireZ = bonfireZ;
+      // Prefer a bridge strictly ahead of the player that covers idealBonfireZ, else closest bridge ahead
+      const aheadBridges = this.bridges.filter((br) => {
+        const h = br.model.length * 0.5;
+        return br.z - h < playerZ - 2.0;
+      });
+      const pool = aheadBridges.length > 0 ? aheadBridges : this.bridges;
+      let targetBridge = pool.find((br) => {
+        const h = br.model.length * 0.5;
+        return br.z - h <= idealBonfireZ && br.z + h >= idealBonfireZ;
+      });
+      if (!targetBridge) {
+        targetBridge = pool.reduce((best, br) => {
+          if (!best) return br;
+          return Math.abs(br.z - idealBonfireZ) < Math.abs(best.z - idealBonfireZ) ? br : best;
+        }, null);
+      }
+
+      northmostBridgeEdge = this.pruneBridgesAheadOf(playerZ, targetBridge);
+      if (northmostBridgeEdge !== Infinity) {
+        hasBridgeForGate = true;
+        // Put the 7th fire ON TOP of the surviving bridge deck near its north end (26m deck, centered x=0, y=0)
+        bonfireZ = northmostBridgeEdge + 5.5;
+      }
+    }
+
     this.world.clearArea(0, bonfireZ, 2.8);
     const bonfire = new Bonfire(this.textures, 0, bonfireZ, { hasWoundedMan, hasFilik });
     this.scene.add(bonfire.group);
@@ -318,7 +398,9 @@ export class LevelDirector {
     }
 
     if (options.hasCastleGate) {
-      const gateZ = bonfireZ - 7.5;
+      // With a bridge: gate sits immediately north of the bridge's north edge (flush against the deck)
+      // Without a bridge (e.g., direct debug jump to lv 70): gate sits 7.5m north of the fire
+      const gateZ = hasBridgeForGate ? northmostBridgeEdge - 0.5 : bonfireZ - 7.5;
       // Clear forest props around the central archway
       this.world.clearArea(0, gateZ, 5.5);
       const model = createCastleGateModel(this.textures);
@@ -332,12 +414,80 @@ export class LevelDirector {
         obstacles.push({ x, z: gateZ, radius: 1.15 });
       }
       this.castleGates.push({ z: gateZ, model, obstacles });
+      bonfire.gateZ = gateZ;
+      bonfire.bridgeNorthEdge = northmostBridgeEdge;
+      // Start castle_town cobblestone immediately at bridge north edge (or bonfireZ with no bridge): ZERO grass gap
+      bonfire.townStartZ = hasBridgeForGate ? northmostBridgeEdge : bonfireZ;
     }
 
     return bonfire;
   }
 
+  // Level 79: spawn no enemies and display only the castle gate ahead of the player
+  spawnCastleGateOnly(playerZ) {
+    this._hideAllPooledEnemies();
+    this.enemies = [];
+    this.activeBonfire = null;
+    this.activeFork = null;
+
+    const gateZ = playerZ - CASTLE.gateAhead;
+    this.world.clearArea(0, gateZ, 5.5);
+    const model = createCastleGateModel(this.textures);
+    model.root.position.set(0, 0, gateZ);
+    this.scene.add(model.root);
+
+    // Collision circles along left & right wings, leaving central 4.2m archway open
+    const obstacles = [];
+    for (let x = 3.2; x <= 16.4; x += 1.8) {
+      obstacles.push({ x: -x, z: gateZ, radius: 1.15 });
+      obstacles.push({ x, z: gateZ, radius: 1.15 });
+    }
+    this.castleGates.push({ z: gateZ, model, obstacles });
+
+    this.castleGatePortal = {
+      z: gateZ,
+      triggerZ: gateZ + CASTLE.gateTriggerOffset,
+      triggered: false,
+    };
+
+    return this.castleGatePortal;
+  }
+
+  removeOrianna() {
+    if (!this.orianna) return;
+    if (this.orianna.model?.root) {
+      this.scene.remove(this.orianna.model.root);
+    }
+    this.orianna.dispose();
+    this.orianna = null;
+  }
+
+  // Level 80: inside the castle Grand Hall with an interactive bonfire and mage Orianna beside it
+  spawnCastleInteriorScene(playerZ, { hasOrianna = true } = {}) {
+    this._hideAllPooledEnemies();
+    this.enemies = [];
+    this.activeFork = null;
+
+    const fireZ = playerZ - CASTLE.bonfireAhead;
+    const bonfire = new Bonfire(this.textures, 0, fireZ);
+    this.scene.add(bonfire.group);
+    this.bonfires.push(bonfire);
+    this.activeBonfire = bonfire;
+
+    this.removeOrianna();
+    let orianna = null;
+    if (hasOrianna) {
+      orianna = new Orianna(this.textures);
+      orianna.resetAt(CASTLE.oriannaOffsetX, fireZ + CASTLE.oriannaOffsetZ, -0.45);
+      this.scene.add(orianna.model.root);
+      this.orianna = orianna;
+    }
+
+    return { bonfire, orianna };
+  }
+
   spawnBridge(playerZ, level) {
+    if (level !== 68 && level !== 69) return null;
     const model = createBridgeModel(this.textures, {
       length: 26,
       deckWidth: 7.0,
@@ -379,6 +529,7 @@ export class LevelDirector {
   }
 
   ensureBridgeAhead(playerZ, level) {
+    if (level !== 68 && level !== 69) return;
     if (this.bridges.length === 0) {
       this.spawnBridge(playerZ, level);
     }
@@ -398,17 +549,49 @@ export class LevelDirector {
     return bonfire;
   }
 
+  _getBridgeAtZ(z, padZ = 0) {
+    for (const br of this.bridges) {
+      const halfLen = br.model.length * 0.5;
+      if (z >= br.z - halfLen - padZ && z <= br.z + halfLen + padZ) {
+        return br;
+      }
+    }
+    return null;
+  }
+
+  _clampChestXForZ(x, z, level) {
+    const br = this._getBridgeAtZ(z, CHEST.radius + 0.3);
+    if (br || level === 68 || level === 69) {
+      // bridgeModel.js: deckWidth = 7.0 (halfW = 3.5), curb at ±3.32, parapet inner face at ±3.45
+      // Keep chest center within ±(halfW - CHEST.radius - 0.55) = ±2.49m so full chest sits inside deck
+      const deckHalfW = (br?.model?.deckWidth ?? 7.0) * 0.5;
+      const safeBridgeMaxX = Math.max(0.8, deckHalfW - CHEST.radius - 0.55);
+      return Math.max(-safeBridgeMaxX, Math.min(safeBridgeMaxX, x));
+    }
+    return x;
+  }
+
   maybeSpawnChest(level, playerZ, targetZ, chance = CHEST.spawnChance) {
     if (level < CHEST.startLevel) return;
     if (Math.random() >= chance) return;
 
     const worldObs = this.world.getObstacles();
     const maxX = WORLD.halfWidth - CHEST.radius - 0.45;
+    const isBridgeLevel = level === 68 || level === 69;
 
     const isClearSpot = (cx, cz, ignoreObs = null) => {
       if (
         worldObs.some(
           (obs) => obs !== ignoreObs && Math.hypot(obs.x - cx, obs.z - cz) < obs.radius + CHEST.radius + 0.45
+        )
+      ) {
+        return false;
+      }
+      if (
+        this.bridges.some((br) =>
+          br.obstacles.some(
+            (obs) => Math.hypot(obs.x - cx, obs.z - cz) < obs.radius + CHEST.radius + 0.35
+          )
         )
       ) {
         return false;
@@ -442,6 +625,31 @@ export class LevelDirector {
       return [...list].sort(() => Math.random() - 0.5);
     };
 
+    const bridgeAtTarget = this._getBridgeAtZ(targetZ, 2.0);
+    if (level >= CASTLE.townStartLevel || isBridgeLevel || bridgeAtTarget) {
+      // Inside city (lv 71+) and on bridges (lv 68-69 or overlapping a bridge),
+      // chests only appear standalone and strictly inside the walkable deck/road width
+      const bridgeHalfW = (bridgeAtTarget?.model?.deckWidth ?? 7.0) * 0.5;
+      const safeMaxX =
+        isBridgeLevel || bridgeAtTarget
+          ? Math.max(0.8, bridgeHalfW - CHEST.radius - 0.55)
+          : Math.max(1.2, maxX - 0.6);
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const cz = targetZ + (Math.random() - 0.5) * 10;
+        if (cz > playerZ - 12) continue;
+        const rawX = (Math.random() - 0.5) * 2 * safeMaxX;
+        const cx = this._clampChestXForZ(rawX, cz, level);
+        if (!isClearSpot(cx, cz)) continue;
+
+        const loot = rollChestLoot(level);
+        const chest = new Chest(this.textures, cx, cz, loot, 'standalone');
+        this.scene.add(chest.group);
+        this.chests.push(chest);
+        return;
+      }
+      return;
+    }
+
     const varieties = ['tree', 'rock', 'lantern_pole'].sort(() => Math.random() - 0.5);
 
     for (const variety of varieties) {
@@ -450,12 +658,13 @@ export class LevelDirector {
         for (const landmark of candidates) {
           const nudgeX =
             variety === 'tree' ? (landmark.x >= 0 ? -0.22 : 0.22) : (Math.random() - 0.5) * 0.28;
-          const cx = Math.max(-maxX, Math.min(maxX, landmark.x + nudgeX));
           const cz = landmark.z + landmark.radius + CHEST.radius + 0.14;
+          const onBridge = Boolean(this._getBridgeAtZ(cz, CHEST.radius + 0.3));
+          const cx = this._clampChestXForZ(Math.max(-maxX, Math.min(maxX, landmark.x + nudgeX)), cz, level);
           if (!isClearSpot(cx, cz, landmark)) continue;
 
           const loot = rollChestLoot(level);
-          const chest = new Chest(this.textures, cx, cz, loot, variety);
+          const chest = new Chest(this.textures, cx, cz, loot, onBridge ? 'standalone' : variety);
           this.scene.add(chest.group);
           this.chests.push(chest);
           return;
@@ -463,13 +672,15 @@ export class LevelDirector {
       } else {
         // Wooden lantern pole with chest underneath
         for (let attempt = 0; attempt < 12; attempt++) {
-          const cx = (Math.random() - 0.5) * 2 * (maxX - 0.3);
           const cz = targetZ + (Math.random() - 0.5) * 10;
           if (cz > playerZ - 12) continue;
+          const onBridge = Boolean(this._getBridgeAtZ(cz, CHEST.radius + 0.3));
+          const rawX = (Math.random() - 0.5) * 2 * (maxX - 0.3);
+          const cx = this._clampChestXForZ(rawX, cz, level);
           if (!isClearSpot(cx, cz)) continue;
 
           const loot = rollChestLoot(level);
-          const chest = new Chest(this.textures, cx, cz, loot, 'lantern_pole');
+          const chest = new Chest(this.textures, cx, cz, loot, onBridge ? 'standalone' : 'lantern_pole');
           this.scene.add(chest.group);
           this.chests.push(chest);
           return;
@@ -581,7 +792,8 @@ export class LevelDirector {
       this.forkDividers.length === 0 &&
       this.cityWalls.length === 0 &&
       this.castleGates.length === 0 &&
-      this.bridges.length === 0
+      this.bridges.length === 0 &&
+      !this.orianna
     ) {
       return worldObs;
     }
@@ -601,6 +813,9 @@ export class LevelDirector {
     for (const br of this.bridges) {
       for (const o of br.obstacles) bridgeObs.push(o);
     }
+    const npcObs = this.orianna
+      ? [{ x: this.orianna.x, z: this.orianna.z, radius: this.orianna.radius }]
+      : [];
     return [
       ...worldObs,
       ...dividerObs,
@@ -611,16 +826,20 @@ export class LevelDirector {
       ...this.campBonfires,
       ...this.chests,
       ...this.lanternPosts,
+      ...npcObs,
     ];
   }
 
-  updateVisuals(dt, elapsed) {
+  updateVisuals(dt, elapsed, player = null) {
     for (const b of this.bonfires) b.update(elapsed);
     for (const cb of this.campBonfires) cb.update(elapsed);
     for (const lp of this.lanternPosts) lp.update(elapsed);
     for (const cw of this.cityWalls) cw.model.update(elapsed);
     for (const cg of this.castleGates) cg.model.update(elapsed);
     for (const br of this.bridges) br.model.update(elapsed);
+    if (this.orianna) {
+      this.orianna.update(dt ?? 0.016, player);
+    }
     if (dt !== null) {
       for (const c of this.chests) c.update(dt, elapsed);
       for (const d of this.deadBodies) d.update(dt, elapsed);
@@ -692,6 +911,13 @@ export class LevelDirector {
         this.bridges.splice(i, 1);
       }
     }
+    if (this.orianna && this.orianna.z > progressZ + maxDist) {
+      if (this.orianna.model?.root) {
+        this.scene.remove(this.orianna.model.root);
+      }
+      this.orianna.dispose();
+      this.orianna = null;
+    }
   }
 
   clearAll() {
@@ -709,6 +935,15 @@ export class LevelDirector {
       cg.model.dispose();
     }
     this.castleGates = [];
+    this.castleGatePortal = null;
+
+    if (this.orianna) {
+      if (this.orianna.model?.root) {
+        this.scene.remove(this.orianna.model.root);
+      }
+      this.orianna.dispose();
+      this.orianna = null;
+    }
 
     for (const br of this.bridges) {
       this.scene.remove(br.model.root);
