@@ -1294,6 +1294,10 @@ export class Game {
       this.arrows.push(arrow);
       this.audio.playSwordSwing(1);
     };
+
+    goblin.onEliteGrowl = () => {
+      this.audio.playEliteGrowl();
+    };
   }
 
   _wireTrollHooks(troll) {

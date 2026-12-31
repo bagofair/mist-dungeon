@@ -7,6 +7,7 @@ import {
   createArmoredGoblinModel,
   createArcherGoblinModel,
 } from './game/models/goblinModel.js';
+import { createEliteArmoredGoblinModel } from './game/models/eliteArmoredGoblinModel.js';
 import { createTrollModel } from './game/models/trollModel.js';
 import { createWoundedManModel } from './game/models/woundedManModel.js';
 import { createFilikModel, animateFilik, FILIK_ANIMATIONS } from './game/models/filikModel.js';
@@ -103,6 +104,7 @@ let playerModel = null;
 let goblinModel = null;
 let redGoblinModel = null;
 let armoredGoblinModel = null;
+let eliteArmoredGoblinModel = null;
 let archerGoblinModel = null;
 let trollModel = null;
 let bolganModel = null;
@@ -134,6 +136,7 @@ function applyModelLayout() {
     !goblinModel ||
     !redGoblinModel ||
     !armoredGoblinModel ||
+    !eliteArmoredGoblinModel ||
     !archerGoblinModel ||
     !trollModel ||
     !bolganModel ||
@@ -159,6 +162,8 @@ function applyModelLayout() {
   goblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'goblin';
   redGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'redGoblin';
   armoredGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'armoredGoblin';
+  eliteArmoredGoblinModel.root.visible =
+    activeModelMode === 'all' || activeModelMode === 'eliteArmoredGoblin';
   archerGoblinModel.root.visible = activeModelMode === 'all' || activeModelMode === 'archerGoblin';
   trollModel.root.visible = activeModelMode === 'all' || activeModelMode === 'troll';
   bolganModel.root.visible = activeModelMode === 'all' || activeModelMode === 'bolgan';
@@ -193,19 +198,21 @@ function applyModelLayout() {
   goblinModel.hpBarGroup.visible = false;
   redGoblinModel.hpBarGroup.visible = false;
   armoredGoblinModel.hpBarGroup.visible = false;
+  eliteArmoredGoblinModel.hpBarGroup.visible = false;
   archerGoblinModel.hpBarGroup.visible = false;
   trollModel.hpBarGroup.visible = false;
 
   if (activeModelMode === 'all') {
-    playerModel.root.position.set(-3.7, 0, -0.5);
-    filikModel.root.position.set(-2.65, 0, -0.5);
+    playerModel.root.position.set(-4.3, 0, -0.5);
+    filikModel.root.position.set(-3.2, 0, -0.5);
     oriannaModel.root.position.set(-2.65, 0, -2.5);
-    goblinModel.root.position.set(-1.6, 0, -0.5);
-    redGoblinModel.root.position.set(-0.55, 0, -0.5);
-    armoredGoblinModel.root.position.set(0.5, 0, -0.5);
-    archerGoblinModel.root.position.set(1.55, 0, -0.5);
-    trollModel.root.position.set(2.75, 0, -0.5);
-    bolganModel.root.position.set(4.0, 0, -0.4);
+    goblinModel.root.position.set(-2.1, 0, -0.5);
+    redGoblinModel.root.position.set(-1.05, 0, -0.5);
+    armoredGoblinModel.root.position.set(0.0, 0, -0.5);
+    eliteArmoredGoblinModel.root.position.set(1.15, 0, -0.5);
+    archerGoblinModel.root.position.set(2.25, 0, -0.5);
+    trollModel.root.position.set(3.45, 0, -0.5);
+    bolganModel.root.position.set(4.7, 0, -0.4);
     deadSoldierAModel.root.position.set(-2.8, 0, 1.6);
     deadSoldierBModel.root.position.set(-1.3, 0, 1.6);
     deadScoutAModel.root.position.set(0.25, 0, 1.6);
@@ -220,6 +227,7 @@ function applyModelLayout() {
     goblinModel.root.position.set(0, 0, 0);
     redGoblinModel.root.position.set(0, 0, 0);
     armoredGoblinModel.root.position.set(0, 0, 0);
+    eliteArmoredGoblinModel.root.position.set(0, 0, 0);
     archerGoblinModel.root.position.set(0, 0, 0);
     trollModel.root.position.set(0, 0, 0);
     bolganModel.root.position.set(0, 0, 0);
@@ -345,6 +353,7 @@ function updateWireframe() {
     goblinModel,
     redGoblinModel,
     armoredGoblinModel,
+    eliteArmoredGoblinModel,
     archerGoblinModel,
     trollModel,
     bolganModel,
@@ -388,6 +397,7 @@ const ANIM_DEFS = {
   dash: 'Dash',
   recoil: 'Clash Recoil',
   leap: 'Leap Strike',
+  dashAttack: 'Dash Attack',
   evade: 'Evade Jump',
   block: 'Shield Block',
   cheer: 'Cheer',
@@ -434,6 +444,17 @@ const MODEL_ANIMATIONS = {
     'evade',
     'block',
     'cheer',
+    'stagger',
+    'stunned',
+    'death',
+  ],
+  eliteArmoredGoblin: [
+    'idle',
+    'walk',
+    'attack',
+    'dashAttack',
+    'evade',
+    'block',
     'stagger',
     'stunned',
     'death',
@@ -509,12 +530,14 @@ function resetModelPoses() {
     [goblinModel, 0xffa62b],
     [redGoblinModel, 0xff4524],
     [armoredGoblinModel, 0xff4524],
+    [eliteArmoredGoblinModel, 0xffb336],
     [archerGoblinModel, 0xd9ff42],
   ];
   for (const [g, eyeHex] of goblinSpecs) {
     if (!g) continue;
     g.body.position.set(0, 0, 0);
     g.body.rotation.set(0, 0, 0);
+    g.pelvis?.position.set(0, g === eliteArmoredGoblinModel ? 0.59 : 0.36, 0);
     g.pelvis?.rotation.set(0, 0, 0);
     g.spine?.rotation.set(0, 0, 0);
     g.head?.rotation.set(0, 0, 0);
@@ -1474,12 +1497,226 @@ function animateTroll(t) {
   }
 }
 
+function animateEliteArmoredGoblin(g, t) {
+  const anim = MODEL_ANIMATIONS.eliteArmoredGoblin.includes(activeAnim) ? activeAnim : 'idle';
+  const resetPauldrons = () => {
+    if (!g.pauldrons) return;
+    for (const p of g.pauldrons) {
+      p.group.position.y = p.baseY;
+      p.group.rotation.z = p.baseRotZ;
+    }
+  };
+  if (anim === 'walk') {
+    const stride = t * 7.2;
+    const s = Math.sin(stride);
+    const c = Math.cos(stride);
+    const stepImpact = Math.pow(Math.abs(s), 1.6);
+    const bodyDrop = (1 - stepImpact) * 0.045;
+
+    g.body.position.set(0, stepImpact * 0.065, 0);
+    g.body.rotation.x = 0.14 + bodyDrop * 0.5;
+    g.body.rotation.z = c * 0.035;
+    g.pelvis.position.y = 0.59 - bodyDrop * 0.7;
+    g.pelvis.rotation.set(0.08, s * 0.12, c * 0.06);
+    g.spine.rotation.set(0.16 + stepImpact * 0.04, -s * 0.16, -c * 0.075);
+    g.head.rotation.set(-0.18, s * 0.1, c * 0.04);
+
+    const leftSwing = Math.max(0, -s);
+    const rightSwing = Math.max(0, s);
+    g.leftLegPivot.rotation.x = s * 0.54;
+    g.rightLegPivot.rotation.x = -s * 0.54;
+    g.leftKneePivot.rotation.x = 0.14 + leftSwing * 0.68;
+    g.rightKneePivot.rotation.x = 0.14 + rightSwing * 0.68;
+
+    g.leftArmPivot.rotation.set(-s * 0.36, 0, 0);
+    g.leftElbowPivot.rotation.x = -0.62 - Math.max(0, s) * 0.25;
+    g.weaponPivot.rotation.set(-0.18 + s * 0.2, -0.28, 0);
+    g.rightElbowPivot.rotation.x = -0.78 - Math.max(0, -s) * 0.2;
+    g.eyeMat.color.setHex(0xffb336);
+
+    if (g.pauldrons) {
+      for (const p of g.pauldrons) {
+        p.group.position.y = p.baseY + stepImpact * 0.025;
+        p.group.rotation.z = p.baseRotZ - p.side * stepImpact * 0.06;
+      }
+    }
+    return;
+  }
+  if (anim === 'attack') {
+    const cycleLen = 1.2;
+    const cycleIdx = Math.floor(t / cycleLen);
+    const side = cycleIdx % 2 === 0 ? 1 : -1;
+    const cycle = t % cycleLen;
+    g.weaponPivot.rotation.order = 'YXZ';
+    if (cycle < 0.38) {
+      const progress = cycle / 0.38;
+      const ease = 1 - Math.pow(1 - Math.min(1, progress * 1.45), 2);
+      g.body.position.set(0, 0, 0);
+      g.body.rotation.x = 0.06 * ease;
+      g.pelvis.position.y = 0.59 - 0.025 * ease;
+      g.pelvis.rotation.set(0.06 * ease, -0.28 * side * ease, 0);
+      g.spine.rotation.set(0.08 * ease, -0.55 * side * ease, -0.06 * side * ease);
+      g.head.rotation.set(-0.08 * ease, 0.46 * side * ease, 0.04 * side * ease);
+      g.leftLegPivot.rotation.x = -0.24 * ease;
+      g.rightLegPivot.rotation.x = 0.2 * ease;
+      g.leftKneePivot.rotation.x = 0.38 * ease;
+      g.rightKneePivot.rotation.x = 0.26 * ease;
+      g.weaponPivot.rotation.set(-1.32 * ease, -0.95 * side * ease, 0.06 * side * ease);
+      g.rightElbowPivot.rotation.x = -0.42 * ease;
+      g.rightHandPivot.rotation.set(1.48 * ease, 0, 0);
+      g.leftArmPivot.rotation.set(-0.55 * ease, 0.25 * side * ease, -0.38 * ease);
+      g.leftElbowPivot.rotation.x = -1.05;
+      g.eyeMat.color.setHex(progress > 0.7 ? 0xffdf7a : 0xff5a24);
+      if (g.pauldrons) {
+        for (const p of g.pauldrons) {
+          p.group.position.y = p.baseY + 0.015 * ease;
+          p.group.rotation.z = p.baseRotZ - p.side * 0.04 * ease;
+        }
+      }
+    } else if (cycle < 0.72) {
+      const progress = (cycle - 0.38) / 0.34;
+      const sweepEase = 1 - Math.pow(1 - progress, 2.2);
+      const whipArc = Math.sin(progress * Math.PI);
+      g.body.position.set(0, 0, 0);
+      g.body.rotation.x = 0.06 + 0.14 * whipArc;
+      g.pelvis.position.y = 0.59 - 0.025 * whipArc;
+      g.pelvis.rotation.set(0.08 * whipArc, (-0.28 + 0.68 * sweepEase) * side, 0);
+      g.spine.rotation.set(0.08 + 0.1 * whipArc, (-0.55 + 1.32 * sweepEase) * side, 0.06 * side * whipArc);
+      g.head.rotation.set(-0.08 - 0.06 * whipArc, -0.44 * side * sweepEase, 0);
+      g.leftLegPivot.rotation.x = -0.24 + 0.42 * sweepEase;
+      g.rightLegPivot.rotation.x = 0.2 - 0.42 * sweepEase;
+      g.leftKneePivot.rotation.x = 0.38 - 0.14 * sweepEase;
+      g.rightKneePivot.rotation.x = 0.26 + 0.24 * sweepEase;
+      g.weaponPivot.rotation.set(-1.36 - 0.05 * whipArc, (-0.95 + 2.02 * sweepEase) * side, 0.06 * side * (1 - sweepEase));
+      g.rightElbowPivot.rotation.x = -0.42 + 0.22 * sweepEase;
+      g.rightHandPivot.rotation.set(1.52, 0, 0);
+      g.leftArmPivot.rotation.set(-0.55 + 0.42 * sweepEase, 0.25 * side, -0.38);
+      g.leftElbowPivot.rotation.x = -1.05 + 0.32 * sweepEase;
+      g.eyeMat.color.setHex(0xff3b24);
+      if (g.pauldrons) {
+        for (const p of g.pauldrons) {
+          p.group.position.y = p.baseY + 0.025 * whipArc;
+          p.group.rotation.z = p.baseRotZ - p.side * 0.06 * whipArc;
+        }
+      }
+    } else {
+      const k = Math.min(1, (cycle - 0.72) / 0.44);
+      const damp = 1 - k;
+      g.body.position.set(0, 0, 0);
+      g.body.rotation.x = 0.06 * damp;
+      g.pelvis.position.y = 0.59;
+      g.pelvis.rotation.set(0, 0.4 * side * damp, 0);
+      g.spine.rotation.set(0.08 * damp, 0.77 * side * damp, 0);
+      g.head.rotation.set(-0.08 * damp, -0.44 * side * damp, 0);
+      g.leftLegPivot.rotation.x = 0.18 * damp;
+      g.rightLegPivot.rotation.x = -0.22 * damp;
+      g.leftKneePivot.rotation.x = 0.24 * damp;
+      g.rightKneePivot.rotation.x = 0.5 * damp;
+      g.weaponPivot.rotation.set(-1.36 * damp, 1.07 * side * damp, 0);
+      g.rightElbowPivot.rotation.x = -0.2 + -0.42 * k;
+      g.rightHandPivot.rotation.set(1.52 * damp, 0, 0);
+      g.leftArmPivot.rotation.set(-0.13 * damp, 0.25 * side * damp, -0.38 * damp);
+      g.leftElbowPivot.rotation.x = -0.73;
+      g.eyeMat.color.setHex(0xffb336);
+      resetPauldrons();
+    }
+    return;
+  }
+  if (anim === 'dashAttack') {
+    const cycleLen = 1.35;
+    const side = Math.floor(t / cycleLen) % 2 === 0 ? 1 : -1;
+    const cycle = t % cycleLen;
+    g.weaponPivot.rotation.order = 'YXZ';
+    if (cycle < 0.36) {
+      const progress = cycle / 0.36;
+      const ease = 1 - Math.pow(1 - Math.min(1, progress * 1.4), 2);
+      g.body.position.set(0, -0.05 * ease, -0.25 * ease);
+      g.body.rotation.x = 0.22 * ease;
+      g.pelvis.position.y = 0.59 - 0.04 * ease;
+      g.pelvis.rotation.set(0.14 * ease, -0.35 * side * ease, 0);
+      g.spine.rotation.set(0.18 * ease, -0.62 * side * ease, -0.06 * side * ease);
+      g.head.rotation.set(-0.22 * ease, 0.52 * side * ease, 0);
+      g.leftLegPivot.rotation.x = -0.42 * ease;
+      g.rightLegPivot.rotation.x = 0.36 * ease;
+      g.leftKneePivot.rotation.x = 0.62 * ease;
+      g.rightKneePivot.rotation.x = 0.38 * ease;
+      g.weaponPivot.rotation.set(-1.32 * ease, -0.95 * side * ease, 0.06 * side * ease);
+      g.rightElbowPivot.rotation.x = -0.42 * ease;
+      g.rightHandPivot.rotation.set(1.48 * ease, 0, 0);
+      g.leftArmPivot.rotation.set(-0.55 * ease, 0.25 * side * ease, -0.38 * ease);
+      g.leftElbowPivot.rotation.x = -1.05 * ease;
+      g.eyeMat.color.setHex(0xffdf7a);
+      if (g.pauldrons) {
+        for (const p of g.pauldrons) {
+          p.group.position.y = p.baseY + 0.015 * ease;
+          p.group.rotation.z = p.baseRotZ - p.side * 0.04 * ease;
+        }
+      }
+    } else if (cycle < 0.68) {
+      const progress = (cycle - 0.36) / 0.32;
+      const sweepEase = 1 - Math.pow(1 - progress, 2.2);
+      const leanPulse = Math.sin(progress * Math.PI);
+      g.body.position.set(0, 0, -0.25 + 1.05 * sweepEase);
+      g.body.rotation.x = 0.26 + 0.08 * leanPulse;
+      g.pelvis.position.y = 0.59 - 0.03 * leanPulse;
+      g.pelvis.rotation.set(0.12, (-0.35 + 0.85 * sweepEase) * side, 0);
+      g.spine.rotation.set(0.2 + 0.06 * leanPulse, (-0.62 + 1.42 * sweepEase) * side, 0.06 * side * leanPulse);
+      g.head.rotation.set(-0.2, -0.48 * side * sweepEase, 0);
+      g.leftLegPivot.rotation.x = -0.42 + 0.72 * sweepEase;
+      g.rightLegPivot.rotation.x = 0.36 - 0.76 * sweepEase;
+      g.leftKneePivot.rotation.x = 0.55 - 0.22 * sweepEase;
+      g.rightKneePivot.rotation.x = 0.35 + 0.35 * sweepEase;
+      g.weaponPivot.rotation.set(-1.36 - 0.06 * leanPulse, (-0.95 + 2.02 * sweepEase) * side, 0.06 * side * (1 - sweepEase));
+      g.rightElbowPivot.rotation.x = -0.42 + 0.22 * sweepEase;
+      g.rightHandPivot.rotation.set(1.52, 0, 0);
+      g.leftArmPivot.rotation.set(-0.55 + 0.42 * sweepEase, 0.25 * side, -0.38);
+      g.leftElbowPivot.rotation.x = -1.05 + 0.32 * sweepEase;
+      g.eyeMat.color.setHex(0xff2a1a);
+      if (g.pauldrons) {
+        for (const p of g.pauldrons) {
+          p.group.position.y = p.baseY + 0.025 * leanPulse;
+          p.group.rotation.z = p.baseRotZ - p.side * 0.06 * leanPulse;
+        }
+      }
+    } else {
+      const k = Math.min(1, (cycle - 0.68) / 0.55);
+      const damp = 1 - k;
+      g.body.position.set(0, 0, 0.8 * damp);
+      g.body.rotation.x = 0.26 * damp;
+      g.pelvis.position.y = 0.59;
+      g.pelvis.rotation.set(0.12 * damp, 0.5 * side * damp, 0);
+      g.spine.rotation.set(0.2 * damp, 0.8 * side * damp, 0);
+      g.head.rotation.set(-0.2 * damp, -0.48 * side * damp, 0);
+      g.leftLegPivot.rotation.x = 0.3 * damp;
+      g.rightLegPivot.rotation.x = -0.4 * damp;
+      g.leftKneePivot.rotation.x = 0.33 * damp;
+      g.rightKneePivot.rotation.x = 0.7 * damp;
+      g.weaponPivot.rotation.set(-1.36 * damp, 1.07 * side * damp, 0);
+      g.rightElbowPivot.rotation.x = -0.2 + -0.42 * k;
+      g.rightHandPivot.rotation.set(1.52 * damp, 0, 0);
+      g.leftArmPivot.rotation.set(-0.13 * damp, 0.25 * side * damp, -0.38 * damp);
+      g.leftElbowPivot.rotation.x = -0.73;
+      g.eyeMat.color.setHex(0xffb336);
+      resetPauldrons();
+    }
+    return;
+  }
+  g.weaponPivot.rotation.order = 'XYZ';
+  resetPauldrons();
+  animateMeleeGoblin(g, 'armored', t);
+  // Keep elite pelvis at player height (0.59) when using shared melee goblin animations
+  if (activeAnim !== 'death' && g.pelvis.position.y < 0.5) {
+    g.pelvis.position.y += 0.23;
+  }
+}
+
 function animateModels(t) {
   if (
     !playerModel ||
     !goblinModel ||
     !redGoblinModel ||
     !armoredGoblinModel ||
+    !eliteArmoredGoblinModel ||
     !archerGoblinModel ||
     !trollModel ||
     !filikModel
@@ -1490,6 +1727,7 @@ function animateModels(t) {
   animateMeleeGoblin(goblinModel, 'normal', t);
   animateMeleeGoblin(redGoblinModel, 'red', t);
   animateMeleeGoblin(armoredGoblinModel, 'armored', t);
+  animateEliteArmoredGoblin(eliteArmoredGoblinModel, t);
   animateArcherGoblin(archerGoblinModel, t);
   animateTroll(t);
 
@@ -1676,6 +1914,8 @@ async function init() {
   armoredGoblinModel = createArmoredGoblinModel(textures);
   armoredGoblinModel.root.scale.setScalar(1.12);
 
+  eliteArmoredGoblinModel = createEliteArmoredGoblinModel(textures);
+
   archerGoblinModel = createArcherGoblinModel(textures);
   trollModel = createTrollModel(textures);
   bolganModel = createWoundedManModel(textures);
@@ -1700,6 +1940,7 @@ async function init() {
     goblinModel.root,
     redGoblinModel.root,
     armoredGoblinModel.root,
+    eliteArmoredGoblinModel.root,
     archerGoblinModel.root,
     trollModel.root,
     bolganModel.root,

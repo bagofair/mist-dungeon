@@ -168,9 +168,12 @@ export class LevelDirector {
 
     this._hideAllPooledEnemies();
 
+    let eliteCount = 0;
     this.enemies = coords.map((pos, idx) => {
       const g = this.getOrCreateGoblin(idx);
-      g.reset(pos.x, pos.z, this._pickGoblinVariant(level));
+      const variant = this._pickGoblinVariant(level, eliteCount);
+      if (variant === 'eliteArmored') eliteCount += 1;
+      g.reset(pos.x, pos.z, variant);
       return g;
     });
 
@@ -190,14 +193,26 @@ export class LevelDirector {
     return enemyCount;
   }
 
-  _pickGoblinVariant(level) {
-    if (level >= GOBLIN.archerStartLevel && Math.random() < GOBLIN.archerSpawnChance) {
+  _pickGoblinVariant(level, eliteCount = 0) {
+    if (
+      level >= GOBLIN.eliteArmoredStartLevel &&
+      eliteCount < GOBLIN.eliteArmoredMaxPerLevel &&
+      Math.random() < GOBLIN.eliteArmoredSpawnChance
+    ) {
+      return 'eliteArmored';
+    }
+    const isLateShift = level >= GOBLIN.lateVariantShiftLevel;
+    const archerChance = isLateShift ? GOBLIN.lateArcherSpawnChance : GOBLIN.archerSpawnChance;
+    const armoredChance = isLateShift ? GOBLIN.lateArmoredSpawnChance : GOBLIN.armoredSpawnChance;
+    const redChance = isLateShift ? GOBLIN.lateRedSpawnChance : GOBLIN.redSpawnChance;
+
+    if (level >= GOBLIN.archerStartLevel && Math.random() < archerChance) {
       return 'archer';
     }
-    if (level >= GOBLIN.armoredStartLevel && Math.random() < GOBLIN.armoredSpawnChance) {
+    if (level >= GOBLIN.armoredStartLevel && Math.random() < armoredChance) {
       return 'armored';
     }
-    if (level >= GOBLIN.redStartLevel && Math.random() < GOBLIN.redSpawnChance) {
+    if (level >= GOBLIN.redStartLevel && Math.random() < redChance) {
       return 'red';
     }
     return 'normal';

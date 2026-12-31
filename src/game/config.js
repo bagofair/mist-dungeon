@@ -130,6 +130,19 @@ export const GOBLIN = {
   armoredDeflectRecoilPlayer: 7.5,
   armoredDeflectRecoilGoblin: 6.8,
 
+  // Elite Armored Goblin variant (spawns from level 71 onwards, max 2 per level)
+  eliteArmoredStartLevel: 71,
+  eliteArmoredSpawnChance: 0.24,
+  eliteArmoredMaxPerLevel: 2,
+  eliteArmoredMaxHp: 280,
+  eliteArmoredGrowlChance: 0.42,
+
+  // Level 81+: decrease green (normal) goblin occurrence by favoring stronger variants
+  lateVariantShiftLevel: 81,
+  lateArcherSpawnChance: 0.3,
+  lateArmoredSpawnChance: 0.36,
+  lateRedSpawnChance: 0.56,
+
   // Goblin Archer variant (spawns from level 11 onwards)
   archerStartLevel: 11,
   archerSpawnChance: 0.25,

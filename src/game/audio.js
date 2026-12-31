@@ -804,6 +804,12 @@ export class GothicAudio {
     src.start(now);
   }
 
+  playEliteGrowl() {
+    if (this.muted || !this.ctx) return;
+    const growlPitch = 0.85 + Math.random() * 0.25;
+    this._playBuffer('trollGrowl', 0.72, growlPitch);
+  }
+
   playTrollSwing() {
     if (this.muted || !this.ctx) return;
 
