@@ -121,6 +121,7 @@ export class Game {
     this._bushState = new Map();
     this.immersiveMode = false;
     this._enemyHpBars = new Map();
+    this._interactTooltips = new Map();
     this._hpProjVec = new THREE.Vector3();
 
     // Camera target smoothing
@@ -2507,6 +2508,7 @@ export class Game {
         this.effects.immersiveMode = this.immersiveMode;
         this._savePrefs();
         this._updateEnemyHpBars();
+        this._updateInteractTooltips();
       });
     }
 
@@ -2915,6 +2917,7 @@ export class Game {
       this.levelDirector.updateVisuals(rawDt * 0.4, this.elapsed, this.player);
       this._updateCamera(rawDt * 0.4);
       this._updateEnemyHpBars();
+      this._updateInteractTooltips();
       this._updateToastPosition();
       this._renderFrame();
       return;
@@ -2928,6 +2931,7 @@ export class Game {
       this.effects.update(rawDt);
       this._updateCamera(rawDt);
       this._updateEnemyHpBars();
+      this._updateInteractTooltips();
       this._updateToastPosition();
       this.menu.updateHud(this.player);
       this._renderFrame();
@@ -3097,6 +3101,7 @@ export class Game {
     this.effects.update(rawDt);
     this._updateCamera(rawDt);
     this._updateEnemyHpBars();
+    this._updateInteractTooltips();
     this.dialogue.update();
     this.menu.updateHud(this.player);
 
@@ -3146,6 +3151,71 @@ export class Game {
       if (!activeEnemies.has(enemy)) {
         entry.wrap.remove();
         this._enemyHpBars.delete(enemy);
+      }
+    }
+  }
+
+  _updateInteractTooltips() {
+    if (!this.dom.fxLayer || !this.camera || !this.levelDirector) return;
+
+    const activeTargets = new Set();
+    const targetedByEnemy = this.enemies.some((enemy) => enemy.alive && enemy.aggroed);
+    const canShow =
+      !this.immersiveMode &&
+      this.player?.alive &&
+      !this.pendingChestLoot &&
+      !this.pendingBonfire &&
+      !this.statusMenuOpen &&
+      !this.debugLevelOpen &&
+      !this.dialogue?.isActive;
+
+    if (canShow) {
+      const rect = this.dom.frame.getBoundingClientRect();
+      if (rect.width && rect.height) {
+        const placeTooltip = (target, anchorY, isBody) => {
+          this._hpProjVec.set(target.x, anchorY, target.z).project(this.camera);
+          if (this._hpProjVec.z > 1) return;
+
+          const px = (this._hpProjVec.x * 0.5 + 0.5) * rect.width;
+          const py = (-this._hpProjVec.y * 0.5 + 0.5) * rect.height;
+          if (px < -30 || px > rect.width + 30 || py < -30 || py > rect.height + 30) {
+            return;
+          }
+
+          activeTargets.add(target);
+          let el = this._interactTooltips.get(target);
+          if (!el) {
+            el = document.createElement('div');
+            el.className = isBody ? 'interact-tooltip is-body' : 'interact-tooltip';
+            el.textContent = '?';
+            const phase = Math.abs(Math.sin(target.x * 1.7 + target.z * 0.9)) * 1.2;
+            el.style.animationDelay = `-${phase.toFixed(2)}s`;
+            this.dom.fxLayer.appendChild(el);
+            this._interactTooltips.set(target, el);
+          }
+
+          el.classList.toggle('is-blocked', targetedByEnemy);
+          el.style.left = `${px.toFixed(1)}px`;
+          el.style.top = `${py.toFixed(1)}px`;
+        };
+
+        for (const chest of this.levelDirector.chests) {
+          if (chest.opened) continue;
+          placeTooltip(chest, 1.05, false);
+        }
+
+        for (const body of this.levelDirector.deadBodies) {
+          if (body.interacted) continue;
+          const anchorY = body.poseVariant === 1 && body.modelType === 'scout' ? 1.05 : 0.9;
+          placeTooltip(body, anchorY, true);
+        }
+      }
+    }
+
+    for (const [target, el] of this._interactTooltips.entries()) {
+      if (!activeTargets.has(target)) {
+        el.remove();
+        this._interactTooltips.delete(target);
       }
     }
   }

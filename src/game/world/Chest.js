@@ -566,18 +566,6 @@ export class Chest {
       this._buildLanternPole(textures, ironMat);
     }
 
-    // Subtle golden glint beacon so the chest stands out beneath the pine canopy
-    const glintGeo = new THREE.OctahedronGeometry(0.08, 0);
-    const glintMat = new THREE.MeshBasicMaterial({
-      color: 0xffd27a,
-      transparent: true,
-      opacity: 0.78,
-    });
-    this.glint = new THREE.Mesh(glintGeo, glintMat);
-    this.glint.position.set(0, 0.94, 0);
-    this.group.add(this.glint);
-    this._track(glintGeo, glintMat);
-
     this.light = new THREE.PointLight(0xffbe5c, 2.2, 5.2, 1.6);
     this.light.position.set(0, 0.78, 0.2);
     this.group.add(this.light);
@@ -682,12 +670,8 @@ export class Chest {
         this.shackleGroup.position.y = 0.028 * eased;
         this.shackleGroup.rotation.y = 0.35 * eased;
       }
-      this.glint.visible = false;
       this.light.intensity = Math.max(0, 2.2 * (1 - eased));
     } else {
-      const bob = Math.sin(time * 3.4 + this.x) * 0.07;
-      this.glint.position.y = 0.94 + bob;
-      this.glint.rotation.y = time * 1.8;
       this.light.intensity = 2.0 + Math.sin(time * 4.2 + this.z) * 0.35;
     }
 

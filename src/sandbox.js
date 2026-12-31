@@ -1866,7 +1866,6 @@ function animateModels(t) {
         chestModel.shackleGroup.position.y = 0.028 * eased;
         chestModel.shackleGroup.rotation.y = 0.35 * eased;
       }
-      chestModel.glint.visible = false;
       chestModel.light.intensity = Math.max(0, 2.2 * (1 - eased));
     } else {
       chestModel.opened = false;
@@ -1879,7 +1878,6 @@ function animateModels(t) {
         chestModel.shackleGroup.position.y = 0;
         chestModel.shackleGroup.rotation.y = 0;
       }
-      chestModel.glint.visible = activeModelMode !== 'chest';
       chestModel.update(0.016, t);
     }
   }

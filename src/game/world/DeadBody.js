@@ -27,18 +27,6 @@ export class DeadBody {
 
     this._disposables = [];
 
-    // Subtle pale glint so players can recognize an unexamined body in the mist
-    const glintGeo = new THREE.OctahedronGeometry(0.068, 0);
-    const glintMat = new THREE.MeshBasicMaterial({
-      color: 0xd8d2c5,
-      transparent: true,
-      opacity: 0.72,
-    });
-    this.glint = new THREE.Mesh(glintGeo, glintMat);
-    this.glint.position.set(0, 0.78, 0);
-    this.group.add(this.glint);
-    this._disposables.push(glintGeo, glintMat);
-
     this.light = new THREE.PointLight(0xc2c8d8, 0.85, 3.6, 1.8);
     this.light.position.set(0, 0.65, 0);
     this.group.add(this.light);
@@ -47,16 +35,12 @@ export class DeadBody {
   interact() {
     if (this.interacted) return false;
     this.interacted = true;
-    this.glint.visible = false;
     this.light.intensity = 0;
     return true;
   }
 
   update(_dt, time) {
     if (this.interacted) return;
-    const bob = Math.sin(time * 2.4 + this.x) * 0.065;
-    this.glint.position.y = (this.poseVariant === 1 && this.modelType === 'scout' ? 0.92 : 0.74) + bob;
-    this.glint.rotation.y = time * 1.4;
     this.light.intensity = 0.75 + Math.sin(time * 2.8 + this.z) * 0.16;
   }
 

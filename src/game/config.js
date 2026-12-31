@@ -298,7 +298,7 @@ export const EQUIPMENT = {
     {
       rank: 1,
       label: 'Rank 1',
-      color: '#cd8b4a', // Bronze
+      color: '#ffffff', // White
       weight: 35,
       swordNames: [
         'Worn Greatsword',
