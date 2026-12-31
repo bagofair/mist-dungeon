@@ -464,6 +464,26 @@ export class Game {
     this.orianna = null;
   }
 
+  _rescueCompanionIfTooFar(companion, offsetX, offsetZ, maxDist, obstacles, backLimitZ) {
+    if (!companion || !companion.alive || !this.player?.alive) return false;
+    const dist = Math.hypot(companion.x - this.player.x, companion.z - this.player.z);
+    if (dist <= maxDist) return false;
+
+    const halfW = this.levelDirector.getWalkHalfWidthAtZ(this.player.z);
+    const targetX = Math.max(-halfW + 0.8, Math.min(halfW - 0.8, this.player.x + offsetX));
+    const targetZ = this.player.z + offsetZ;
+    companion.resetAt(targetX, targetZ, this.player.facing);
+    resolveWorldBounds(
+      companion,
+      obstacles,
+      this.levelDirector.getWalkHalfWidthAtZ(companion.z),
+      this.forwardLimitZ,
+      backLimitZ + 4.0
+    );
+    companion.syncTransform();
+    return true;
+  }
+
   _clearPlayerShield(immediate = true) {
     this.playerShieldHp = 0;
     this.playerShieldTimer = 0;
@@ -3073,6 +3093,14 @@ export class Game {
         backLimitZ + 4.0
       );
       this.filik.syncTransform();
+      this._rescueCompanionIfTooFar(
+        this.filik,
+        FILIK.followOffsetX,
+        FILIK.followOffsetZ,
+        FILIK.teleportDist,
+        obstacles,
+        backLimitZ
+      );
     }
 
     if (this.orianna) {
@@ -3092,6 +3120,16 @@ export class Game {
         backLimitZ + 4.0
       );
       this.orianna.syncTransform();
+      if (this.oriannaJoined && this.orianna.joined) {
+        this._rescueCompanionIfTooFar(
+          this.orianna,
+          ORIANNA.followOffsetX,
+          ORIANNA.followOffsetZ,
+          ORIANNA.teleportDist,
+          obstacles,
+          backLimitZ
+        );
+      }
     }
 
     if (this.playerShieldHp > 0 && this.playerShieldTimer > 0) {

@@ -232,6 +232,7 @@ export const FILIK = {
   followOffsetZ: 1.55, // behind player (+Z is south/behind on the vertical trail)
   followStopDist: 0.35,
   followRunDist: 3.1,
+  teleportDist: 10.0, // teleport back behind player if stuck/too far away
   paceRunThreshold: 3.4, // player speed threshold to switch from walk to run
   paceWalkThreshold: 2.8, // lower hysteresis threshold to switch back to walk
   walkSpeed: 3.1,
@@ -754,6 +755,7 @@ export const CASTLE = {
 export const ORIANNA = {
   followOffsetX: 0.95, // follow behind and to the right of the Captain (mirrors Filik)
   followOffsetZ: 1.55,
+  teleportDist: 10.0, // teleport back behind player if stuck/too far away
   supportChance: 0.3, // 30% chance to trigger shield or small heal when enemy hits player
   shieldHp: 30,
   shieldDuration: 4.0, // Shield auto-expires after 4 seconds
