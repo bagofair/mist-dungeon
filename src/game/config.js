@@ -135,7 +135,7 @@ export const GOBLIN = {
   eliteArmoredSpawnChance: 0.24,
   eliteArmoredEarlyMaxPerLevel: 1,
   eliteArmoredMaxPerLevel: 2,
-  eliteArmoredMaxHp: 420,
+  eliteArmoredMaxHp: 650,
   eliteArmoredGrowlChance: 0.42,
 
   // Level 81+: decrease green (normal) goblin occurrence by favoring stronger variants
@@ -285,8 +285,12 @@ export const EQUIPMENT = {
   startingRank: 2,
   // Defense mitigation constant: finalDmg = round(rawDmg * defMitigationScale / (defMitigationScale + def))
   defMitigationScale: 30,
-  // Each Rank 4 or Rank 5 equipment piece has a 10% chance to roll 1 bonus skill
-  skillChance: 0.1,
+  // Bonus skill roll chance by equipment rank (20% for Rank 4, 60% for Rank 5)
+  skillChance: 0.2,
+  skillChanceByRank: {
+    4: 0.2,
+    5: 0.6,
+  },
   // Rarity tiers 1..5 with color styling, roll weight, and ATK/DEF ranges.
   // Starting equipment (new game) uses the static average of Rank 2 (ATK 20, DEF 10).
   // Rank 4 and Rank 5 have wide, overlapping stat ranges; higher-tier skills differentiate them.
@@ -567,7 +571,8 @@ export function getSkillPool(rank, slot) {
 export function rollEquipmentSkill(rank, slot) {
   const pool = getSkillPool(rank, slot);
   if (pool.length === 0) return null;
-  if (Math.random() >= EQUIPMENT.skillChance) return null;
+  const chance = EQUIPMENT.skillChanceByRank?.[rank] ?? EQUIPMENT.skillChance;
+  if (Math.random() >= chance) return null;
   const chosen = pool[Math.floor(Math.random() * pool.length)];
   return { ...chosen };
 }
