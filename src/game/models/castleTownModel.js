@@ -307,6 +307,8 @@ function buildRuinedWallSegmentGeometry(width, height, depth, seed, trackGeo) {
  * - Walkable cobblestone surface strictly at `y = 0.0`.
  * - Chunk extends along Z from `-length / 2` to `+length / 2` (`-6` to `+6`).
  */
+const _townPaletteCache = new Map();
+
 export function createCastleTownChunkModel(textures = {}, options = {}) {
   const root = new THREE.Group();
   const group = root;

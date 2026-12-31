@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createLoftedMeshGeometry, createRoundedJointGeometry } from './lowPolyMesh.js';
+import { createPooledPointLight } from '../systems/LightPool.js';
 
 // Matched to filikModel.js vertical landmarks (ground = 0, neck = 1.15, head = 1.29, hood peak ≈ 1.56)
 const THIGH_LEN = 0.34;
@@ -791,7 +792,7 @@ function createMagicStaff(steelMat, darkSteelMat, leatherMat) {
   }
 
   // Subtle localized cyan-gold crystal glow light
-  const staffLight = new THREE.PointLight(0x7fe0d0, 0.55, 3.2, 2);
+  const staffLight = createPooledPointLight(0x7fe0d0, 0.55, 3.2, 2);
   staffLight.position.set(0, 0.73, 0.08);
   staffGroup.add(staffLight);
 

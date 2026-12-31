@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createStylizedFire } from './fireEffect.js';
+import { createPooledPointLight } from '../systems/LightPool.js';
 
 // Real camp bonfire with firewood logs, glowing coal bed, and realistic flickering fire for large 5+ enemy packs.
 export class CampBonfire {
@@ -141,7 +142,7 @@ export class CampBonfire {
     this.group.add(this.fire.group);
 
     // Warm red-orange firelight (emits infinitely)
-    this.light = new THREE.PointLight(0xff4c24, 9.8, 12.5, 1.4);
+    this.light = createPooledPointLight(0xff4c24, 9.8, 12.5, 1.4);
     this.light.position.set(0, 0.95, 0);
     this.group.add(this.light);
   }
@@ -154,6 +155,7 @@ export class CampBonfire {
 
   dispose() {
     this.fire?.dispose();
+    this.light?.dispose?.();
     for (const item of this._disposables) {
       item.dispose?.();
     }

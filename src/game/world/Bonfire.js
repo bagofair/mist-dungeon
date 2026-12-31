@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createWoundedManModel } from '../models/woundedManModel.js';
 import { animateFilik, createFilikModel } from '../models/filikModel.js';
+import { createPooledPointLight } from '../systems/LightPool.js';
 import { createStylizedFire } from './fireEffect.js';
 
 export class Bonfire {
@@ -197,7 +198,7 @@ export class Bonfire {
     this.fire.group.position.y = 1.17;
     this.group.add(this.fire.group);
 
-    this.light = new THREE.PointLight(0x38a6ff, 7.8, 13.5, 1.38);
+    this.light = createPooledPointLight(0x38a6ff, 7.8, 13.5, 1.38);
     this.light.position.set(0, 1.8, 0);
     this.group.add(this.light);
   }
@@ -224,6 +225,7 @@ export class Bonfire {
 
   dispose() {
     this.fire?.dispose();
+    this.light?.dispose?.();
     for (const item of this._disposables) {
       item.dispose?.();
     }

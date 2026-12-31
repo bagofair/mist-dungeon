@@ -22,6 +22,8 @@ import {
   resolveTrollAttack,
 } from './systems/Combat.js';
 import { LevelDirector } from './systems/LevelDirector.js';
+import { PointLightPool } from './systems/LightPool.js';
+import { prewarmSceneAssets } from './systems/warmup.js';
 import { clearSave, loadPrefs, loadSave, writePrefs, writeSave } from './save.js';
 import {
   BOON_POOL,
@@ -343,6 +345,21 @@ export class Game {
 
     this.menu.updateHud(this.player);
     this.controls.setEnabled(false);
+
+    // Fixed PointLight pool keeps NUM_POINT_LIGHTS strictly constant (zero mid-game shader recompiles)
+    this.lightPool = new PointLightPool(this.scene, 8);
+    // Pre-populate 6 goblin pool slots so Level 21+ packs never construct rigs mid-run
+    this.levelDirector.prewarmPools(6);
+
+    // Pre-compile shaders and run one off-reveal render pass covering all models, props, and biomes
+    await prewarmSceneAssets({
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      textures: this.textures,
+      world: this.world,
+    });
+
     this.dom.introFade?.classList.add('fade-out');
     await this.onBeforeRevealTitle?.();
     window.setTimeout(() => {
@@ -2888,6 +2905,7 @@ export class Game {
   }
 
   _renderFrame() {
+    this.lightPool?.update(this.camTarget);
     if (this._deathBlackout <= 0.001 || !this._fadeScene || !this._fadeMat) {
       this.renderer.render(this.scene, this.camera);
       return;

@@ -73,6 +73,14 @@ export class LevelDirector {
     }
   }
 
+  prewarmPools(goblinCount = 6) {
+    for (let i = 0; i < goblinCount; i++) {
+      const g = this.getOrCreateGoblin(i);
+      g.alive = false;
+      g.model.root.visible = false;
+    }
+  }
+
   spawnTrollEncounter(level, playerZ) {
     this._hideAllPooledEnemies();
 

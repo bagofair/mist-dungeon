@@ -106,10 +106,137 @@ export class ForestWorld {
     this.rainIntensity = 0;
     this.onRavenFly = null;
 
+    this._maxGrassBlades = 4200;
+    this._grassBufferPool = [];
+    this._dummy = new THREE.Object3D();
+    this._tempColor = new THREE.Color();
+    this._grassJobId = 0;
+    this._pendingGrassJobs = new Map();
+    this._grassWorker = null;
+    this._initGrassWorker();
+
     this._initSharedAssets();
     this._initLighting();
     this._initMist();
     this._initRain();
+  }
+
+  _initGrassWorker() {
+    if (typeof Worker === 'undefined') return;
+    try {
+      const worker = new Worker(new URL('./grassScatterWorker.js', import.meta.url), {
+        type: 'module',
+      });
+      worker.onmessage = (event) => this._handleGrassWorkerResult(event.data);
+      worker.onerror = () => {
+        // Gracefully disable worker on error and keep synchronous fallback working
+        this._grassWorker = null;
+        this._pendingGrassJobs.clear();
+      };
+      this._grassWorker = worker;
+    } catch {
+      this._grassWorker = null;
+    }
+  }
+
+  _acquireGrassPoolEntry() {
+    let entry = this._grassBufferPool.pop();
+    if (!entry) {
+      const maxBlades = this._maxGrassBlades;
+      const offsets = new Float32Array(maxBlades * 3);
+      const angles = new Float32Array(maxBlades);
+      const scales = new Float32Array(maxBlades);
+      const tints = new Float32Array(maxBlades);
+      const instGeo = new THREE.InstancedBufferGeometry();
+      instGeo.index = this.grassBaseGeo.index;
+      instGeo.attributes.position = this.grassBaseGeo.attributes.position;
+      instGeo.attributes.uv = this.grassBaseGeo.attributes.uv;
+      instGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 3));
+      instGeo.setAttribute('aAngle', new THREE.InstancedBufferAttribute(angles, 1));
+      instGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 1));
+      instGeo.setAttribute('aTint', new THREE.InstancedBufferAttribute(tints, 1));
+      instGeo.boundingSphere = new THREE.Sphere();
+      entry = { geo: instGeo, offsets, angles, scales, tints };
+    }
+    return entry;
+  }
+
+  _applyGrassEntryData(entry, bladeCount, zMin, zMax, C, offsets, angles, scales, tints) {
+    if (offsets) {
+      entry.offsets = offsets;
+      entry.geo.attributes.aOffset.array = offsets;
+    }
+    if (angles) {
+      entry.angles = angles;
+      entry.geo.attributes.aAngle.array = angles;
+    }
+    if (scales) {
+      entry.scales = scales;
+      entry.geo.attributes.aScale.array = scales;
+    }
+    if (tints) {
+      entry.tints = tints;
+      entry.geo.attributes.aTint.array = tints;
+    }
+    entry.geo.instanceCount = bladeCount;
+    entry.geo.attributes.aOffset.needsUpdate = true;
+    entry.geo.attributes.aAngle.needsUpdate = true;
+    entry.geo.attributes.aScale.needsUpdate = true;
+    entry.geo.attributes.aTint.needsUpdate = true;
+    entry.geo.boundingSphere.center.set(0, 0.3, (zMin + zMax) * 0.5);
+    entry.geo.boundingSphere.radius = Math.hypot(WORLD.halfWidth + 2, C * 0.5 + 1);
+  }
+
+  _handleGrassWorkerResult(data) {
+    const { jobId, chunkIdx, bladeCount, offsets, angles, scales, tints } = data;
+    const job = this._pendingGrassJobs.get(jobId);
+    this._pendingGrassJobs.delete(jobId);
+
+    // If chunk was already disposed before worker finished, return buffers straight to pool
+    if (!job || this.chunks.get(chunkIdx) !== job.chunk) {
+      if (job?.entry) {
+        job.entry.offsets = offsets;
+        job.entry.angles = angles;
+        job.entry.scales = scales;
+        job.entry.tints = tints;
+        job.entry.geo.attributes.aOffset.array = offsets;
+        job.entry.geo.attributes.aAngle.array = angles;
+        job.entry.geo.attributes.aScale.array = scales;
+        job.entry.geo.attributes.aTint.array = tints;
+        this._grassBufferPool.push(job.entry);
+      }
+      return;
+    }
+
+    job.chunk.grassJobId = null;
+    if (bladeCount > 0) {
+      this._applyGrassEntryData(
+        job.entry,
+        bladeCount,
+        job.zMin,
+        job.zMax,
+        job.C,
+        offsets,
+        angles,
+        scales,
+        tints
+      );
+      const grassField = new THREE.Mesh(job.entry.geo, this.grassMat);
+      grassField.castShadow = false;
+      grassField.receiveShadow = false;
+      job.chunk.group.add(grassField);
+      job.chunk.grassPoolEntry = job.entry;
+    } else {
+      job.entry.offsets = offsets;
+      job.entry.angles = angles;
+      job.entry.scales = scales;
+      job.entry.tints = tints;
+      job.entry.geo.attributes.aOffset.array = offsets;
+      job.entry.geo.attributes.aAngle.array = angles;
+      job.entry.geo.attributes.aScale.array = scales;
+      job.entry.geo.attributes.aTint.array = tints;
+      this._grassBufferPool.push(job.entry);
+    }
   }
 
   _initSharedAssets() {
@@ -1519,7 +1646,7 @@ export class ForestWorld {
     };
   }
 
-  _buildChunk(idx) {
+  _buildChunk(idx, asyncGrass = false) {
     const C = WORLD.chunkLength;
     const zMax = WORLD.chunkOriginZ - idx * C;
     const zMin = zMax - C;
@@ -1978,54 +2105,80 @@ export class ForestWorld {
       }
     }
 
-    // Dense field of ~4,200 individual curved grass blades using InstancedBufferGeometry (1 draw call per chunk)
-    const maxBlades = 4200;
-    const offsets = [];
-    const angles = [];
-    const scales = [];
-    const tints = [];
-    const spanX = (WORLD.halfWidth + 1.1) * 2;
+    // Dense field of ~4,200 individual curved grass blades using pooled InstancedBufferGeometry (1 draw call per chunk)
+    const maxBlades = this._maxGrassBlades;
+    const grassEntry = this._acquireGrassPoolEntry();
+    let grassPoolEntry = null;
+    let pendingGrassDispatch = null;
+    const dummy = this._dummy;
+    const color = this._tempColor;
 
-    for (let i = 0; i < maxBlades; i++) {
-      const gx = -(WORLD.halfWidth + 1.1) + rng() * spanX;
-      const gz = zMin + rng() * C;
-      const inPuddle = puddles.some((p) => Math.hypot(p.x - gx, p.z - gz) < p.r * 1.02);
-      if (inPuddle) continue;
-      const inClear = clearZones.some((c) => Math.hypot(c.x - gx, c.z - gz) < c.r);
-      if (inClear) continue;
+    if (asyncGrass && this._grassWorker) {
+      const grassSeed = (rng() * 0xffffffff) >>> 0;
+      const { offsets, angles, scales, tints } = grassEntry;
+      pendingGrassDispatch = {
+        grassSeed,
+        grassEntry,
+        offsets,
+        angles,
+        scales,
+        tints,
+      };
+    } else {
+      const { offsets, angles, scales, tints } = grassEntry;
+      const spanX = (WORLD.halfWidth + 1.1) * 2;
+      const puddlesLen = puddles.length;
+      const clearLen = clearZones.length;
+      let bladeCount = 0;
 
-      offsets.push(gx, -0.01, gz);
-      angles.push(rng() * Math.PI * 2);
-      scales.push(0.72 + rng() * 0.62);
-      tints.push(rng());
-    }
+      for (let i = 0; i < maxBlades; i++) {
+        const gx = -(WORLD.halfWidth + 1.1) + rng() * spanX;
+        const gz = zMin + rng() * C;
 
-    const dummy = new THREE.Object3D();
-    const color = new THREE.Color();
+        let blocked = false;
+        for (let pi = 0; pi < puddlesLen; pi++) {
+          const p = puddles[pi];
+          const dx = p.x - gx;
+          const dz = p.z - gz;
+          const r = p.r * 1.02;
+          if (dx * dx + dz * dz < r * r) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
 
-    if (angles.length > 0) {
-      const instGeo = new THREE.InstancedBufferGeometry();
-      instGeo.index = this.grassBaseGeo.index;
-      instGeo.attributes.position = this.grassBaseGeo.attributes.position;
-      instGeo.attributes.uv = this.grassBaseGeo.attributes.uv;
-      instGeo.instanceCount = angles.length;
+        for (let ci = 0; ci < clearLen; ci++) {
+          const c = clearZones[ci];
+          const dx = c.x - gx;
+          const dz = c.z - gz;
+          if (dx * dx + dz * dz < c.r * c.r) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
 
-      instGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(new Float32Array(offsets), 3));
-      instGeo.setAttribute('aAngle', new THREE.InstancedBufferAttribute(new Float32Array(angles), 1));
-      instGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(new Float32Array(scales), 1));
-      instGeo.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(tints), 1));
+        const o3 = bladeCount * 3;
+        offsets[o3] = gx;
+        offsets[o3 + 1] = -0.01;
+        offsets[o3 + 2] = gz;
+        angles[bladeCount] = rng() * Math.PI * 2;
+        scales[bladeCount] = 0.72 + rng() * 0.62;
+        tints[bladeCount] = rng();
+        bladeCount++;
+      }
 
-      // Explicit bounding sphere so frustum culling works accurately per chunk
-      instGeo.boundingSphere = new THREE.Sphere(
-        new THREE.Vector3(0, 0.3, (zMin + zMax) * 0.5),
-        Math.hypot(WORLD.halfWidth + 2, C * 0.5 + 1)
-      );
-
-      const grassField = new THREE.Mesh(instGeo, this.grassMat);
-      grassField.castShadow = false;
-      grassField.receiveShadow = false;
-      chunkGroup.add(grassField);
-      disposables.push(instGeo);
+      if (bladeCount > 0) {
+        this._applyGrassEntryData(grassEntry, bladeCount, zMin, zMax, C);
+        const grassField = new THREE.Mesh(grassEntry.geo, this.grassMat);
+        grassField.castShadow = false;
+        grassField.receiveShadow = false;
+        chunkGroup.add(grassField);
+        grassPoolEntry = grassEntry;
+      } else {
+        this._grassBufferPool.push(grassEntry);
+      }
     }
 
     // Build instanced trees
@@ -2041,7 +2194,8 @@ export class ForestWorld {
       chunkGroup.add(inst);
     }
 
-    treeTransforms.forEach((t, i) => {
+    for (let i = 0; i < treeCount; i++) {
+      const t = treeTransforms[i];
       dummy.position.set(t.x, 0, t.z);
       dummy.rotation.set(0, t.rotY, 0);
       dummy.scale.setScalar(t.scale);
@@ -2055,7 +2209,7 @@ export class ForestWorld {
       cone1Inst.setColorAt(i, color);
       cone2Inst.setColorAt(i, color);
       cone3Inst.setColorAt(i, color);
-    });
+    }
     trunkInst.instanceMatrix.needsUpdate = true;
     cone1Inst.instanceMatrix.needsUpdate = true;
     cone2Inst.instanceMatrix.needsUpdate = true;
@@ -2071,20 +2225,21 @@ export class ForestWorld {
       rockInst = new THREE.InstancedMesh(this.rockGeo, this.rockMat, rockObs.length);
       rockInst.castShadow = true;
       rockInst.receiveShadow = true;
-      rockObs.forEach((ro, i) => {
+      for (let i = 0; i < rockObs.length; i++) {
+        const ro = rockObs[i];
         ro.instanceIdx = i;
         dummy.position.set(ro.x, ro.scale * 0.25, ro.z);
         dummy.rotation.set(ro.rotX, ro.rotY, 0);
         dummy.scale.set(ro.scale * 1.05, ro.scale * 0.78, ro.scale);
         dummy.updateMatrix();
         rockInst.setMatrixAt(i, dummy.matrix);
-      });
+      }
       rockInst.instanceMatrix.needsUpdate = true;
       chunkGroup.add(rockInst);
     }
 
     this.group.add(chunkGroup);
-    return {
+    const chunk = {
       idx,
       group: chunkGroup,
       disposables,
@@ -2096,7 +2251,43 @@ export class ForestWorld {
       treeTransforms,
       treeMeshes: [trunkInst, cone1Inst, cone2Inst, cone3Inst],
       rockMesh: rockInst,
+      grassPoolEntry,
+      grassJobId: null,
     };
+
+    if (pendingGrassDispatch && this._grassWorker) {
+      const jobId = ++this._grassJobId;
+      chunk.grassJobId = jobId;
+      const { grassSeed, grassEntry: entry, offsets, angles, scales, tints } = pendingGrassDispatch;
+      this._pendingGrassJobs.set(jobId, {
+        chunkIdx: idx,
+        chunk,
+        entry,
+        zMin,
+        zMax,
+        C,
+      });
+      this._grassWorker.postMessage(
+        {
+          jobId,
+          chunkIdx: idx,
+          seed: grassSeed,
+          zMin,
+          chunkLength: C,
+          halfWidth: WORLD.halfWidth,
+          maxBlades,
+          puddles,
+          clearZones,
+          offsets,
+          angles,
+          scales,
+          tints,
+        },
+        [offsets.buffer, angles.buffer, scales.buffer, tints.buffer]
+      );
+    }
+
+    return chunk;
   }
 
   _disposeChunk(chunk) {
@@ -2104,12 +2295,96 @@ export class ForestWorld {
     for (const item of chunk.disposables) {
       item.dispose();
     }
+    if (chunk.grassPoolEntry) {
+      this._grassBufferPool.push(chunk.grassPoolEntry);
+      chunk.grassPoolEntry = null;
+    }
     for (const inst of chunk.treeMeshes) {
       inst.dispose();
     }
     if (chunk.rockMesh) {
       chunk.rockMesh.dispose();
     }
+  }
+
+  /**
+   * Builds a tiny temporary group exercising every shared forest material and instanced
+   * geometry path (including props not present on the spawn chunk) so startup warmup
+   * compiles all WebGL programs and uploads textures/buffers before gameplay begins.
+   */
+  createWarmupGroup() {
+    const group = new THREE.Group();
+    const disposables = [];
+    const tinyGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    disposables.push(tinyGeo);
+
+    const addMesh = (geo, mat, castShadow = true, receiveShadow = true) => {
+      if (!geo || !mat) return;
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = castShadow;
+      m.receiveShadow = receiveShadow;
+      m.frustumCulled = false;
+      group.add(m);
+    };
+
+    const addInstanced = (geo, mat, withColor = false) => {
+      if (!geo || !mat) return;
+      const inst = new THREE.InstancedMesh(geo, mat, 1);
+      inst.setMatrixAt(0, this._dummy.matrix);
+      if (withColor) {
+        inst.setColorAt(0, this._tempColor.setHex(0xffffff));
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      inst.frustumCulled = false;
+      group.add(inst);
+      disposables.push(inst);
+    };
+
+    this._dummy.position.set(0, 0, 0);
+    this._dummy.rotation.set(0, 0, 0);
+    this._dummy.scale.setScalar(0.01);
+    this._dummy.updateMatrix();
+
+    // Shared standard materials used by non-spawn chunks
+    addMesh(tinyGeo, this.floorMat, false, true);
+    addMesh(tinyGeo, this._getTownTransitionFloorMat(), false, true);
+    addMesh(tinyGeo, this.deadBarkMat, true, true);
+    addMesh(tinyGeo, this.puddleMat, false, true);
+    addMesh(tinyGeo, this.rubbleMat, true, true);
+    addMesh(tinyGeo, this.stakeMat, true, true);
+    addMesh(tinyGeo, this.bushMat, true, true);
+    addMesh(tinyGeo, this.bushTipMat, false, false);
+    addMesh(tinyGeo, this.flowerStemMat, false, false);
+    for (const pm of this.petalMats || []) addMesh(tinyGeo, pm, false, false);
+    addMesh(tinyGeo, this.mushroomStemMat, false, false);
+    for (const mm of this.mushroomCapMats || []) addMesh(tinyGeo, mm, false, false);
+    addMesh(tinyGeo, this.ravenBodyMat, true, true);
+    addMesh(tinyGeo, this.ravenFeatherMat, true, true);
+    addMesh(tinyGeo, this.ravenBeakMat, false, false);
+    addMesh(tinyGeo, this.ravenEyeMat, false, false);
+
+    // Instanced mesh variants (trees with & without instanceColor, rocks)
+    addInstanced(this.trunkGeo, this.trunkMat, false);
+    addInstanced(this.cone1Geo, this.foliageMat, true);
+    addInstanced(this.rockGeo, this.rockMat, false);
+
+    // Grass ShaderMaterial path
+    const grassEntry = this._acquireGrassPoolEntry();
+    this._applyGrassEntryData(grassEntry, 1, -1, 1, 2);
+    const grassMesh = new THREE.Mesh(grassEntry.geo, this.grassMat);
+    grassMesh.frustumCulled = false;
+    group.add(grassMesh);
+
+    return {
+      group,
+      dispose: () => {
+        for (const d of disposables) d.dispose();
+        this._grassBufferPool.push(grassEntry);
+      },
+    };
   }
 
   clearArea(x, z, radius) {
@@ -2423,22 +2698,54 @@ export class ForestWorld {
     const clampedEndZ = maxGenerateZ !== null ? Math.max(rawEndZ, maxGenerateZ) : rawEndZ;
     const endIdx = this._chunkIndexForZ(clampedEndZ);
 
-    for (let idx = startIdx; idx <= endIdx; idx++) {
-      if (!this.chunks.has(idx)) {
-        this.chunks.set(idx, this._buildChunk(idx));
+    const isBootOrSnap = dt === 0 || this.chunks.size === 0;
+    const focusIdx = this._chunkIndexForZ(focusZ);
+    let builtCount = 0;
+
+    if (isBootOrSnap) {
+      for (let idx = startIdx; idx <= endIdx; idx++) {
+        if (!this.chunks.has(idx)) {
+          this.chunks.set(idx, this._buildChunk(idx));
+          this._obstaclesDirty = true;
+          this._puddlesDirty = true;
+          this._bushesDirty = true;
+        }
+      }
+    } else {
+      // Build at most 1 missing chunk per frame, prioritizing closest to the camera focus
+      let nextIdx = null;
+      let bestDist = Infinity;
+      for (let idx = startIdx; idx <= endIdx; idx++) {
+        if (!this.chunks.has(idx)) {
+          const dist = Math.abs(idx - focusIdx);
+          if (dist < bestDist) {
+            bestDist = dist;
+            nextIdx = idx;
+          }
+        }
+      }
+      if (nextIdx !== null) {
+        this.chunks.set(nextIdx, this._buildChunk(nextIdx, true));
         this._obstaclesDirty = true;
         this._puddlesDirty = true;
         this._bushesDirty = true;
+        builtCount = 1;
       }
     }
 
-    for (const [idx, chunk] of this.chunks.entries()) {
-      if (idx < startIdx) {
-        this._disposeChunk(chunk);
-        this.chunks.delete(idx);
-        this._obstaclesDirty = true;
-        this._puddlesDirty = true;
-        this._bushesDirty = true;
+    // Avoid stacking disposal on the exact same frame as a runtime chunk build
+    if (isBootOrSnap || builtCount === 0) {
+      let disposedAny = false;
+      for (const [idx, chunk] of this.chunks.entries()) {
+        if (idx < startIdx) {
+          this._disposeChunk(chunk);
+          this.chunks.delete(idx);
+          this._obstaclesDirty = true;
+          this._puddlesDirty = true;
+          this._bushesDirty = true;
+          disposedAny = true;
+          if (!isBootOrSnap && disposedAny) break;
+        }
       }
     }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPooledPointLight } from '../systems/LightPool.js';
 
 export class LanternPost {
   constructor(textures, x = 0, z = 0) {
@@ -197,7 +198,7 @@ export class LanternPost {
     this.lanternPivot.add(basePlate);
     this._track(basePlateGeo);
 
-    this.light = new THREE.PointLight(0xffbe62, 9.2, 13.5, 1.35);
+    this.light = createPooledPointLight(0xffbe62, 9.2, 13.5, 1.35);
     this.light.position.set(0, -0.44, 0);
     this.lanternPivot.add(this.light);
 
@@ -215,6 +216,7 @@ export class LanternPost {
   }
 
   dispose() {
+    this.light?.dispose?.();
     for (const item of this._disposables) {
       item.dispose?.();
     }

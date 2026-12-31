@@ -1,24 +1,39 @@
 import * as THREE from 'three';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 const BASE = import.meta.env.BASE_URL;
 const VERSION_QS = typeof __APP_VERSION__ !== 'undefined' ? `?v=${encodeURIComponent(__APP_VERSION__)}` : '';
 
-const TEXTURE_PATHS = {
-  forestFloor: `${BASE}textures/forest_floor.jpg${VERSION_QS}`,
-  grassGround: `${BASE}textures/grass_ground.jpg${VERSION_QS}`,
-  treeBark: `${BASE}textures/tree_bark.jpg${VERSION_QS}`,
-  deadBark: `${BASE}textures/dead_bark.jpg${VERSION_QS}`,
-  pineFoliage: `${BASE}textures/pine_foliage.jpg${VERSION_QS}`,
-  bushFoliage: `${BASE}textures/bush_foliage.jpg${VERSION_QS}`,
-  mossyRock: `${BASE}textures/mossy_rock.jpg${VERSION_QS}`,
-  heroArmor: `${BASE}textures/hero_armor.jpg${VERSION_QS}`,
-  goblinSkin: `${BASE}textures/goblin_skin.jpg${VERSION_QS}`,
-  rustedBlade: `${BASE}textures/rusted_blade.jpg${VERSION_QS}`,
-  woodIron: `${BASE}textures/wood_iron.jpg${VERSION_QS}`,
-  cloakCrimson: `${BASE}textures/cloak_crimson.jpg${VERSION_QS}`,
-  cityWallStone: `${BASE}textures/city_wall_stone.jpg${VERSION_QS}`,
-  riverWater: `${BASE}textures/river_water.jpg${VERSION_QS}`,
+const TEXTURE_BASES = {
+  forestFloor: 'forest_floor',
+  grassGround: 'grass_ground',
+  treeBark: 'tree_bark',
+  deadBark: 'dead_bark',
+  pineFoliage: 'pine_foliage',
+  bushFoliage: 'bush_foliage',
+  mossyRock: 'mossy_rock',
+  heroArmor: 'hero_armor',
+  goblinSkin: 'goblin_skin',
+  rustedBlade: 'rusted_blade',
+  woodIron: 'wood_iron',
+  cloakCrimson: 'cloak_crimson',
+  cityWallStone: 'city_wall_stone',
+  riverWater: 'river_water',
 };
+
+const TEXTURE_PATHS = Object.fromEntries(
+  Object.entries(TEXTURE_BASES).map(([key, name]) => [
+    key,
+    `${BASE}textures/${name}.jpg${VERSION_QS}`,
+  ])
+);
+
+const KTX2_TEXTURE_PATHS = Object.fromEntries(
+  Object.entries(TEXTURE_BASES).map(([key, name]) => [
+    key,
+    `${BASE}textures/${name}.ktx2${VERSION_QS}`,
+  ])
+);
 
 const UI_IMAGE_PATHS = [
   `${BASE}textures/title_cover.jpg${VERSION_QS}`,
@@ -61,37 +76,69 @@ function configureTexture(tex, repeatX = 1, repeatY = 1, maxAniso = 4, options =
   tex.repeat.set(repeatX, repeatY);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = crisp ? 1 : Math.min(4, maxAniso);
-  // Slightly gritty retro sampling while avoiding harsh shimmering on top-down stone
-  tex.minFilter = crisp ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  if (crisp) tex.generateMipmaps = false;
+  if (tex.isCompressedTexture) {
+    // KTX2 files ship pre-baked GPU mipmaps; keep them unless crisp sampling is requested
+    tex.minFilter = crisp ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+  } else {
+    // Slightly gritty retro sampling while avoiding harsh shimmering on top-down stone
+    tex.minFilter = crisp ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    if (crisp) tex.generateMipmaps = false;
+  }
   tex.needsUpdate = true;
   return tex;
 }
 
 export async function loadGothicTextures(renderer, onAssetLoaded) {
-  const loader = new THREE.TextureLoader();
+  const jpgLoader = new THREE.TextureLoader();
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-  const entries = Object.entries(TEXTURE_PATHS);
-  const loaded = await Promise.all(
-    entries.map(
-      ([key, url]) =>
-        new Promise((resolve, reject) => {
-          loader.load(
-            url,
-            (tex) => {
-              onAssetLoaded?.();
-              resolve([key, configureTexture(tex, 1, 1, maxAniso)]);
-            },
-            undefined,
-            (err) => reject(new Error(`Failed to load texture ${url}: ${err}`))
-          );
-        })
-    )
-  );
+  let ktx2Loader = null;
+  try {
+    ktx2Loader = new KTX2Loader();
+    ktx2Loader.setTranscoderPath(`${BASE}basis/`);
+    ktx2Loader.detectSupport(renderer);
+  } catch {
+    ktx2Loader = null;
+  }
 
-  return Object.fromEntries(loaded);
+  const loadJpg = (url) =>
+    new Promise((resolve, reject) => {
+      jpgLoader.load(
+        url,
+        (tex) => resolve(tex),
+        undefined,
+        (err) => reject(new Error(`Failed to load texture ${url}: ${err}`))
+      );
+    });
+
+  const loadKtx2WithFallback = async (key) => {
+    const jpgUrl = TEXTURE_PATHS[key];
+    if (!ktx2Loader) {
+      return loadJpg(jpgUrl);
+    }
+    try {
+      return await ktx2Loader.loadAsync(KTX2_TEXTURE_PATHS[key]);
+    } catch {
+      return loadJpg(jpgUrl);
+    }
+  };
+
+  try {
+    const keys = Object.keys(TEXTURE_BASES);
+    const loaded = await Promise.all(
+      keys.map(async (key) => {
+        const tex = await loadKtx2WithFallback(key);
+        onAssetLoaded?.();
+        return [key, configureTexture(tex, 1, 1, maxAniso)];
+      })
+    );
+    return Object.fromEntries(loaded);
+  } finally {
+    ktx2Loader?.dispose();
+  }
 }
 
 export function cloneTiledTexture(baseTex, repeatX, repeatY) {

@@ -282,6 +282,8 @@ function buildBlindArchFrameGeometry(baySpan, wallHeight, depth, archHalfW, spri
  * - High-mounted flickering iron wall sconces, barred lancet windows, and swaying crimson banners
  *   (all kept clear of the walkable corridor)
  */
+const _interiorPaletteCache = new Map();
+
 export function createCastleInteriorModel(textures = {}, options = {}) {
   const root = new THREE.Group();
   const group = root;
@@ -306,106 +308,107 @@ export function createCastleInteriorModel(textures = {}, options = {}) {
   const archRise = 1.55; // Crown at y = 4.20 m
   const nicheRecessDepth = 0.42;
 
-  // --- Textures & Materials ---
-  const brickTex = textures.castleBrick
-    ? configureLowResTexture(textures.castleBrick, 1, 1)
-    : createCastleBrickTexture();
-  const stoneTex = configureLowResTexture(textures.cityWallStone || textures.mossyRock, 1, 1);
-  const trimTex = configureLowResTexture(textures.cityWallStone || textures.mossyRock, 1, 1);
-  const ironTex = textures.rustedBlade ? configureLowResTexture(textures.rustedBlade, 1, 2) : null;
-  const bannerTex = textures.cloakCrimson ? configureLowResTexture(textures.cloakCrimson, 1, 1) : null;
+  // --- Cached Shared Textures & Materials ---
+  const baseStoneTex = textures.cityWallStone || textures.mossyRock;
+  const paletteKey = [
+    textures.castleBrick?.uuid || 'proc',
+    baseStoneTex?.uuid || 'none',
+    textures.rustedBlade?.uuid || 'none',
+    textures.cloakCrimson?.uuid || 'none',
+  ].join('|');
 
-  const brickFloorMat = new THREE.MeshStandardMaterial({
-    map: brickTex,
-    color: new THREE.Color('#c8bdb4'),
-    roughness: 0.92,
-    metalness: 0.05,
-  });
+  let palette = _interiorPaletteCache.get(paletteKey);
+  if (!palette) {
+    const brickTex = textures.castleBrick
+      ? configureLowResTexture(textures.castleBrick, 1, 1)
+      : createCastleBrickTexture();
+    const stoneTex = configureLowResTexture(baseStoneTex, 1, 1);
+    const trimTex = configureLowResTexture(baseStoneTex, 1, 1);
+    const ironTex = textures.rustedBlade ? configureLowResTexture(textures.rustedBlade, 1, 2) : null;
+    const bannerTex = textures.cloakCrimson ? configureLowResTexture(textures.cloakCrimson, 1, 1) : null;
 
-  const inlayStoneMat = new THREE.MeshStandardMaterial({
-    map: trimTex,
-    color: new THREE.Color('#5a5652'),
-    roughness: 0.9,
-    metalness: 0.06,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
+    palette = {
+      brickFloorMat: new THREE.MeshStandardMaterial({
+        map: brickTex,
+        color: new THREE.Color('#c8bdb4'),
+        roughness: 0.92,
+        metalness: 0.05,
+      }),
+      inlayStoneMat: new THREE.MeshStandardMaterial({
+        map: trimTex,
+        color: new THREE.Color('#5a5652'),
+        roughness: 0.9,
+        metalness: 0.06,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+      wallMat: new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        color: new THREE.Color('#b6b2aa'),
+        roughness: 0.91,
+        metalness: 0.06,
+      }),
+      weatheredWallMat: new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        color: new THREE.Color('#96928b'),
+        roughness: 0.94,
+        metalness: 0.05,
+      }),
+      trimStoneMat: new THREE.MeshStandardMaterial({
+        map: trimTex,
+        color: new THREE.Color('#9a968e'),
+        roughness: 0.86,
+        metalness: 0.08,
+      }),
+      darkStoneMat: new THREE.MeshStandardMaterial({
+        map: trimTex,
+        color: new THREE.Color('#625f5a'),
+        roughness: 0.93,
+        metalness: 0.06,
+      }),
+      recessMat: new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        color: new THREE.Color('#343234'),
+        roughness: 0.96,
+        metalness: 0.04,
+      }),
+      slitMat: new THREE.MeshBasicMaterial({
+        color: 0x090a0f,
+      }),
+      slitMoonGlowMat: new THREE.MeshBasicMaterial({
+        color: 0x3b4d66,
+        transparent: true,
+        opacity: 0.32,
+      }),
+      ironMat: new THREE.MeshStandardMaterial({
+        map: ironTex,
+        color: new THREE.Color('#363233'),
+        roughness: 0.5,
+        metalness: 0.74,
+      }),
+      bannerMat: new THREE.MeshStandardMaterial({
+        map: bannerTex,
+        color: bannerTex ? new THREE.Color('#92262d') : new THREE.Color('#741a20'),
+        roughness: 0.88,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      }),
+      flameMat: new THREE.MeshBasicMaterial({
+        color: 0xffc66e,
+        transparent: true,
+        opacity: 0.95,
+      }),
+      emberMat: new THREE.MeshBasicMaterial({
+        color: 0xff7b29,
+        transparent: true,
+        opacity: 0.8,
+      }),
+    };
+    _interiorPaletteCache.set(paletteKey, palette);
+  }
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: stoneTex,
-    color: new THREE.Color('#b6b2aa'),
-    roughness: 0.91,
-    metalness: 0.06,
-  });
-
-  const weatheredWallMat = new THREE.MeshStandardMaterial({
-    map: stoneTex,
-    color: new THREE.Color('#96928b'),
-    roughness: 0.94,
-    metalness: 0.05,
-  });
-
-  const trimStoneMat = new THREE.MeshStandardMaterial({
-    map: trimTex,
-    color: new THREE.Color('#9a968e'),
-    roughness: 0.86,
-    metalness: 0.08,
-  });
-
-  const darkStoneMat = new THREE.MeshStandardMaterial({
-    map: trimTex,
-    color: new THREE.Color('#625f5a'),
-    roughness: 0.93,
-    metalness: 0.06,
-  });
-
-  const recessMat = new THREE.MeshStandardMaterial({
-    map: stoneTex,
-    color: new THREE.Color('#343234'),
-    roughness: 0.96,
-    metalness: 0.04,
-  });
-
-  const slitMat = new THREE.MeshBasicMaterial({
-    color: 0x090a0f,
-  });
-
-  const slitMoonGlowMat = new THREE.MeshBasicMaterial({
-    color: 0x3b4d66,
-    transparent: true,
-    opacity: 0.32,
-  });
-
-  const ironMat = new THREE.MeshStandardMaterial({
-    map: ironTex,
-    color: new THREE.Color('#363233'),
-    roughness: 0.5,
-    metalness: 0.74,
-  });
-
-  const bannerMat = new THREE.MeshStandardMaterial({
-    map: bannerTex,
-    color: bannerTex ? new THREE.Color('#92262d') : new THREE.Color('#741a20'),
-    roughness: 0.88,
-    metalness: 0.04,
-    side: THREE.DoubleSide,
-  });
-
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: 0xffc66e,
-    transparent: true,
-    opacity: 0.95,
-  });
-
-  const emberMat = new THREE.MeshBasicMaterial({
-    color: 0xff7b29,
-    transparent: true,
-    opacity: 0.8,
-  });
-
-  const geometries = [];
-  const materials = [
+  const {
     brickFloorMat,
     inlayStoneMat,
     wallMat,
@@ -419,7 +422,9 @@ export function createCastleInteriorModel(textures = {}, options = {}) {
     bannerMat,
     flameMat,
     emberMat,
-  ];
+  } = palette;
+
+  const geometries = [];
   const trackGeo = (g) => {
     geometries.push(g);
     return g;
@@ -943,12 +948,6 @@ export function createCastleInteriorModel(textures = {}, options = {}) {
 
   function dispose() {
     for (const g of geometries) g.dispose();
-    for (const m of materials) m.dispose();
-    brickTex?.dispose();
-    stoneTex?.dispose();
-    trimTex?.dispose();
-    ironTex?.dispose();
-    bannerTex?.dispose();
   }
 
   return {

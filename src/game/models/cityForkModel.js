@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cloneTiledTexture } from '../textures.js';
+import { createPooledPointLight } from '../systems/LightPool.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -507,7 +508,7 @@ export function createCityForkModel(textures = {}, options = {}) {
 
     let light = null;
     if (withLight) {
-      light = new THREE.PointLight(0xffa44a, 2.1, 7.5, 2);
+      light = createPooledPointLight(0xffa44a, 2.1, 7.5, 2);
       light.position.set(0, 0.55, 0.42);
       sconce.add(light);
       lights.push({ light, baseIntensity: 2.1, phase });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEAD_BODY } from '../config.js';
 import { createDeadSoldierModel } from '../models/deadSoldierModel.js';
+import { createPooledPointLight } from '../systems/LightPool.js';
 import { createDeadScoutModel } from '../models/deadScoutModel.js';
 
 export class DeadBody {
@@ -27,7 +28,7 @@ export class DeadBody {
 
     this._disposables = [];
 
-    this.light = new THREE.PointLight(0xc2c8d8, 0.85, 3.6, 1.8);
+    this.light = createPooledPointLight(0xc2c8d8, 0.85, 3.6, 1.8);
     this.light.position.set(0, 0.65, 0);
     this.group.add(this.light);
   }
@@ -46,6 +47,7 @@ export class DeadBody {
 
   dispose() {
     this.model?.dispose?.();
+    this.light?.dispose?.();
     for (const item of this._disposables) {
       item.dispose?.();
     }

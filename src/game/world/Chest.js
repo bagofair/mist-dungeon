@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CHEST } from '../config.js';
 import { cloneTiledTexture } from '../textures.js';
+import { createPooledPointLight } from '../systems/LightPool.js';
 
 export class Chest {
   constructor(textures, x = 0, z = 0, loot = null, variety = 'tree') {
@@ -566,7 +567,7 @@ export class Chest {
       this._buildLanternPole(textures, ironMat);
     }
 
-    this.light = new THREE.PointLight(0xffbe5c, 2.2, 5.2, 1.6);
+    this.light = createPooledPointLight(0xffbe5c, 2.2, 5.2, 1.6);
     this.light.position.set(0, 0.78, 0.2);
     this.group.add(this.light);
   }
@@ -642,7 +643,7 @@ export class Chest {
     this.lanternPivot.add(basePlate);
     this._track(basePlateGeo);
 
-    this.poleLight = new THREE.PointLight(0xffb85c, 7.2, 10.8, 1.4);
+    this.poleLight = createPooledPointLight(0xffb85c, 7.2, 10.8, 1.4);
     this.poleLight.position.set(0, -0.4, 0);
     this.lanternPivot.add(this.poleLight);
 
@@ -682,6 +683,8 @@ export class Chest {
   }
 
   dispose() {
+    this.light?.dispose?.();
+    this.poleLight?.dispose?.();
     for (const item of this._disposables) {
       item.dispose?.();
     }

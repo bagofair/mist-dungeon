@@ -60,7 +60,7 @@ export default defineConfig({
       },
       workbox: {
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,woff2,m4a}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,woff2,m4a,ktx2,wasm}'],
         globIgnores: ['**/sandbox.html', '**/ui-sandbox.html', '**/version.json'],
         ignoreURLParametersMatching: [/^v$/],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
