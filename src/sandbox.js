@@ -26,6 +26,8 @@ import {
   createCastleTownBlockedChunk,
 } from './game/models/castleTownModel.js';
 import { createCastleInteriorModel } from './game/models/castleInteriorModel.js';
+import { createCityForkModel } from './game/models/cityForkModel.js';
+import { createCastleForkModel } from './game/models/castleForkModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -123,6 +125,8 @@ let castleGateModel = null;
 let castleTownFullModel = null;
 let castleTownBlockedModel = null;
 let castleInteriorModel = null;
+let cityForkModel = null;
+let castleForkModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -154,7 +158,9 @@ function applyModelLayout() {
     !castleGateModel ||
     !castleTownFullModel ||
     !castleTownBlockedModel ||
-    !castleInteriorModel
+    !castleInteriorModel ||
+    !cityForkModel ||
+    !castleForkModel
   )
     return;
 
@@ -183,13 +189,17 @@ function applyModelLayout() {
   castleTownFullModel.root.visible = activeModelMode === 'castleTownFull';
   castleTownBlockedModel.root.visible = activeModelMode === 'castleTownBlocked';
   castleInteriorModel.root.visible = activeModelMode === 'castleInterior';
+  cityForkModel.root.visible = activeModelMode === 'cityFork';
+  castleForkModel.root.visible = activeModelMode === 'castleFork';
 
   // Hide generic pedestal floor & grid when inspecting chunks that provide their own paved/brick ground
   const hasOwnGround =
     activeModelMode === 'bridge' ||
     activeModelMode === 'castleTownFull' ||
     activeModelMode === 'castleTownBlocked' ||
-    activeModelMode === 'castleInterior';
+    activeModelMode === 'castleInterior' ||
+    activeModelMode === 'cityFork' ||
+    activeModelMode === 'castleFork';
   floorMesh.visible = !hasOwnGround;
   grid.visible = !hasOwnGround;
 
@@ -247,6 +257,8 @@ function applyModelLayout() {
     castleTownFullModel.root.position.set(0, 0, 0);
     castleTownBlockedModel.root.position.set(0, 0, 0);
     castleInteriorModel.root.position.set(0, 0, 0);
+    cityForkModel.root.position.set(0, 0, 0);
+    castleForkModel.root.position.set(0, 0, 0);
   }
 }
 
@@ -263,6 +275,9 @@ function setCameraPreset(preset) {
   const isCastleTown = isCastleTownFull || isCastleTownBlocked;
   const isCastleInterior = activeModelMode === 'castleInterior';
   const isCastleChunk = isCastleTown || isCastleInterior;
+  const isCityFork = activeModelMode === 'cityFork';
+  const isCastleFork = activeModelMode === 'castleFork';
+  const isFork = isCityFork || isCastleFork;
   const targetY =
     activeModelMode === 'troll'
       ? 1.05
@@ -284,9 +299,13 @@ function setCameraPreset(preset) {
                       ? 2.0
                       : isCastleInterior
                         ? 2.4
-                        : isCorpse
-                          ? 0.25
-                          : 0.85;
+                        : isCityFork
+                          ? 2.6
+                          : isCastleFork
+                            ? 2.4
+                            : isCorpse
+                              ? 0.25
+                              : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
@@ -309,11 +328,16 @@ function setCameraPreset(preset) {
                       ? 5.0
                       : isCastleInterior
                         ? 3.8
-                        : activeModelMode === 'bolgan' || isCorpse
-                          ? 0.65
-                          : 0.85;
+                        : isFork
+                          ? 5.4
+                          : activeModelMode === 'bolgan' || isCorpse
+                            ? 0.65
+                            : 0.85;
 
-  if (isBridge || isCastleGate || isCastleChunk) {
+  if (isFork) {
+    scene.fog.near = 36;
+    scene.fog.far = 95;
+  } else if (isBridge || isCastleGate || isCastleChunk) {
     scene.fog.near = 28;
     scene.fog.far = 78;
   } else {
@@ -328,18 +352,30 @@ function setCameraPreset(preset) {
       camera.position.set(1.6, 2.9, 12.6);
     } else if (isCastleTown) {
       camera.position.set(2.4, 5.8, 17.2);
+    } else if (isFork) {
+      camera.position.set(11.5, 9.2, 18.5);
     } else {
       camera.position.set(1.8 * distScale, 2.0 * distScale, 3.8 * distScale);
     }
   } else if (preset === 'topdown') {
-    camera.position.set(0, 5.2 * distScale, 3.4 * distScale);
+    if (isFork) {
+      camera.position.set(0, 21.0, 14.5);
+    } else {
+      camera.position.set(0, 5.2 * distScale, 3.4 * distScale);
+    }
   } else if (preset === 'side') {
-    camera.position.set(4.2 * distScale, 1.5 * distScale, 0.2);
+    if (isFork) {
+      camera.position.set(22.0, 7.2, 0.5);
+    } else {
+      camera.position.set(4.2 * distScale, 1.5 * distScale, 0.2);
+    }
   } else if (preset === 'back') {
     if (isCastleInterior) {
       camera.position.set(-1.6, 2.9, -12.6);
     } else if (isCastleTown) {
       camera.position.set(-2.4, 5.8, -17.2);
+    } else if (isFork) {
+      camera.position.set(-10.5, 8.8, -18.5);
     } else {
       camera.position.set(-1.4 * distScale, 1.8 * distScale, -3.8 * distScale);
     }
@@ -372,6 +408,8 @@ function updateWireframe() {
     castleTownFullModel,
     castleTownBlockedModel,
     castleInteriorModel,
+    cityForkModel,
+    castleForkModel,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -486,6 +524,8 @@ const MODEL_ANIMATIONS = {
   castleTownFull: ['idle'],
   castleTownBlocked: ['idle'],
   castleInterior: ['idle'],
+  cityFork: ['idle'],
+  castleFork: ['idle'],
 };
 
 const TROLL_DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
@@ -1878,6 +1918,14 @@ function animateModels(t) {
   if (castleInteriorModel) {
     castleInteriorModel.update(t);
   }
+
+  if (cityForkModel) {
+    cityForkModel.update(t);
+  }
+
+  if (castleForkModel) {
+    castleForkModel.update(t);
+  }
 }
 
 const animButtonsContainer = document.getElementById('anim-buttons');
@@ -2003,6 +2051,8 @@ async function init() {
   castleTownFullModel = createCastleTownFullChunk(textures);
   castleTownBlockedModel = createCastleTownBlockedChunk(textures);
   castleInteriorModel = createCastleInteriorModel(textures);
+  cityForkModel = createCityForkModel(textures, { showGround: true, length: 18 });
+  castleForkModel = createCastleForkModel(textures, { showGround: true, length: 18 });
 
   scene.add(
     playerModel.root,
@@ -2027,7 +2077,9 @@ async function init() {
     castleGateModel.root,
     castleTownFullModel.root,
     castleTownBlockedModel.root,
-    castleInteriorModel.root
+    castleInteriorModel.root,
+    cityForkModel.root,
+    castleForkModel.root
   );
   resetModelPoses();
   applyModelLayout();

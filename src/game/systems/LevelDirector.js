@@ -7,6 +7,8 @@ import { LanternPost } from '../world/LanternPost.js';
 import { createCityWallModel } from '../models/cityWallModel.js';
 import { createCastleGateModel } from '../models/castleGateModel.js';
 import { createBridgeModel } from '../models/bridgeModel.js';
+import { createCityForkModel } from '../models/cityForkModel.js';
+import { createCastleForkModel } from '../models/castleForkModel.js';
 import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
 import { Troll } from '../entities/Troll.js';
@@ -239,20 +241,55 @@ export class LevelDirector {
     }
     this.world.clearArea(0, zStart + 1.4, 2.2);
 
-    // Organic central grove + widened outer forest walls continuing off the top of the screen
-    const divider = this.world.buildTreeWall(
-      0,
-      zStart,
-      visualEndZ,
-      FORK.extraHalfWidth,
-      FORK.taperLength,
-      false
-    );
-    this.scene.add(divider.group);
-    this.forkDividers.push(divider);
+    const isCastleInterior =
+      this.world.biome === 'castle_interior' || level >= CASTLE.interiorStartLevel;
+    const isCity =
+      !isCastleInterior &&
+      (this.world.biome === 'castle_town' ||
+        (this.world.biome === 'forest' && this.world.townStartChunk !== null) ||
+        level >= CASTLE.townStartLevel);
+
+    let lanternOffsetZ = 0.9;
+    if (isCastleInterior || isCity) {
+      const length = Math.abs(visualEndZ - zStart);
+      const centerZ = (zStart + visualEndZ) * 0.5;
+      const model = isCastleInterior
+        ? createCastleForkModel(this.textures, { length, showGround: false })
+        : createCityForkModel(this.textures, { length, showGround: false });
+      model.root.position.set(0, 0, centerZ);
+      this.scene.add(model.root);
+
+      const worldObstacles = (model.obstacles || []).map((o) => ({
+        ...o,
+        z: o.z + centerZ,
+      }));
+      this.forkDividers.push({
+        group: model.root,
+        obstacles: worldObstacles,
+        zStart,
+        zEnd,
+        wideMinZ: visualEndZ,
+        wideMaxZ: zStart,
+        model,
+        dispose: () => model.dispose(),
+      });
+      lanternOffsetZ = 1.4;
+    } else {
+      // Organic central grove + widened outer forest walls continuing off the top of the screen
+      const divider = this.world.buildTreeWall(
+        0,
+        zStart,
+        visualEndZ,
+        FORK.extraHalfWidth,
+        FORK.taperLength,
+        false
+      );
+      this.scene.add(divider.group);
+      this.forkDividers.push(divider);
+    }
 
     // Lantern post standing right in the middle of the fork road entrance
-    const lanternPost = new LanternPost(this.textures, 0, zStart + 0.9);
+    const lanternPost = new LanternPost(this.textures, 0, zStart + lanternOffsetZ);
     this.scene.add(lanternPost.group);
     this.lanternPosts.push(lanternPost);
 
@@ -852,6 +889,7 @@ export class LevelDirector {
     for (const b of this.bonfires) b.update(elapsed);
     for (const cb of this.campBonfires) cb.update(elapsed);
     for (const lp of this.lanternPosts) lp.update(elapsed);
+    for (const d of this.forkDividers) d.model?.update?.(elapsed);
     for (const cw of this.cityWalls) cw.model.update(elapsed);
     for (const cg of this.castleGates) cg.model.update(elapsed);
     for (const br of this.bridges) br.model.update(elapsed);
