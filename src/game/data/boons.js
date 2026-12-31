@@ -2,10 +2,10 @@
 // https://docs.google.com/document/d/1a-211RI1OZTSzM6smS8I33a7_5FNEIUcfvcaz4nYGf8/edit?usp=drivesdk
 
 export const BOON_POOL = [
-  { id: 'atkSpeed', name: 'Swift Blade', max: 10, desc: 'Increase attack speed by 20%' },
+  { id: 'atkSpeed', name: 'Swift Blade', max: 10, desc: 'Increase attack speed by 15%' },
   { id: 'knockback', name: 'Heavy Blow', max: 5, desc: 'Critical hits deal more damage and knock enemies back further' },
   { id: 'counter', name: 'Swift Riposte', max: 5, desc: 'Counterattack immediately after a parry' },
-  { id: 'doubleSwing', name: 'Twin Cleave', max: 5, desc: 'Unleash a follow-up double swing' },
+  { id: 'doubleSwing', name: 'Twin Cleave', max: 3, desc: 'Unleash a follow-up double swing' },
   { id: 'dashAttack', name: 'Phantom Dash', max: 3, desc: 'Dash through enemies to slash them' },
   {
     id: 'blockArrow',

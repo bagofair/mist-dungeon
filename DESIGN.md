@@ -63,10 +63,10 @@
   - **Train:** Pick 1 of 3 random unmaxed boons, then restores **20%** max HP.
   - **UI Rule:** **Never display probability percentages** in the boon UI.
 - **5 Stackable Boons:**
-  1. `atkSpeed` (max 10): +20% attack speed per level.
+  1. `atkSpeed` (max 10): +15% attack speed per level.
   2. `knockback` (max 5): Always triggers on crit; adds +0.05 crit damage multiplier and increases knockback distance per level (up to ~3 steps at level 5).
   3. `counter` (max 5): +15% chance per level to counterattack immediately after a parry/clash.
-  4. `doubleSwing` (max 5): +15% chance per level of an immediate reverse follow-up swing.
+  4. `doubleSwing` (max 3): +10% chance per level of an immediate reverse follow-up swing.
   5. `dashAttack` (max 3): Dash through enemies to deal `25%` / `30%` / `40%` attack damage.
 - **Transition & Diary:** After choosing Rest or a Boon, the screen fades to black and fades back in. After the **1st bonfire**, the **Diary** opens (`1st fire: ...`); closing it animates it toward the top-right `Diary` button. Entries follow [Wylom Forest Diary Entries Reference](https://docs.google.com/document/d/1a-211RI1OZTSzM6smS8I33a7_5FNEIUcfvcaz4nYGf8/edit?usp=drivesdk).
 

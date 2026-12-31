@@ -31,10 +31,10 @@ export class Player extends Entity {
 
     // Bonfire training boons
     this.boons = {
-      atkSpeed: 0, // max 10 (+20% atk speed per level)
+      atkSpeed: 0, // max 10 (+15% atk speed per level)
       knockback: 0, // max 5 (always triggers on crit, +0.05 crit mult and stronger knockback per level up to ~3 steps)
       counter: 0, // max 5 (+15% chance per level)
-      doubleSwing: 0, // max 5 (+15% chance per level)
+      doubleSwing: 0, // max 3 (+10% chance per level)
       dashAttack: 0, // max 3 (25% / 30% / 40% atk when dashing through enemies)
       blockArrow: 0, // max 3 (10% / 20% / 30% chance to block incoming arrows)
     };
@@ -164,7 +164,7 @@ export class Player extends Entity {
 
   getAttackSpeedMultiplier() {
     const skillBonus = this.getSwordSkill()?.atkSpeedBonus || 0;
-    return 1 + 0.2 * this.boons.atkSpeed + skillBonus;
+    return 1 + 0.15 * this.boons.atkSpeed + skillBonus;
   }
 
   getMoveSpeed() {
@@ -393,7 +393,7 @@ export class Player extends Entity {
       // Randomize attack side so each swing starts from either left or right and crosses opposite
       this.swingDirection = Math.random() < 0.5 ? 1 : -1;
       this.queuedDoubleSwing =
-        this.boons.doubleSwing > 0 && Math.random() < 0.15 * this.boons.doubleSwing;
+        this.boons.doubleSwing > 0 && Math.random() < 0.1 * this.boons.doubleSwing;
       this.onSwingStart?.(this.swingDirection);
     }
 
