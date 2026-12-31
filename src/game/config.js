@@ -136,6 +136,7 @@ export const GOBLIN = {
   eliteArmoredEarlyMaxPerLevel: 1,
   eliteArmoredMaxPerLevel: 2,
   eliteArmoredMaxHp: 650,
+  eliteArmoredAttackDamage: 24,
   eliteArmoredGrowlChance: 0.42,
 
   // Level 81+: decrease green (normal) goblin occurrence by favoring stronger variants
@@ -274,6 +275,9 @@ export const CLASH = {
   hitstop: 0.032,
   shake: 0.13,
   recoilDuration: 0.17,
+  staminaCost: 14,
+  eliteStaminaCost: 22,
+  minParryEnergyFraction: 0.1,
 };
 
 export const COLLISION = {
@@ -752,6 +756,7 @@ export const ORIANNA = {
   followOffsetZ: 1.55,
   supportChance: 0.3, // 30% chance to trigger shield or small heal when enemy hits player
   shieldHp: 30,
+  shieldDuration: 4.0, // Shield auto-expires after 4 seconds
   healHp: 20,
 };
 

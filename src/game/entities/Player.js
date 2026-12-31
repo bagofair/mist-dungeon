@@ -263,6 +263,12 @@ export class Player extends Entity {
     return true;
   }
 
+  consumeEnergy(amount) {
+    if (amount <= 0) return;
+    this.energy = Math.max(0, this.energy - amount);
+    this.energyRegenDelayTimer = PLAYER.energyRegenDelay;
+  }
+
   getEnergyFraction() {
     return Math.max(0, Math.min(1, this.energy / PLAYER.maxEnergy));
   }

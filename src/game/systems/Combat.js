@@ -20,6 +20,9 @@ export function checkMeleeArcHit(attacker, target, maxRange, halfArcRad) {
 // Detect simultaneous attacking swings between player & enemy -> steel clash + mutual recoil!
 export function checkSwordClash(player, enemy) {
   if (enemy.canClash === false) return false;
+  if (player.getEnergyFraction && player.getEnergyFraction() < CLASH.minParryEnergyFraction) {
+    return false;
+  }
   if (!player.isSwinging() || !enemy.isAttacking()) return false;
   if (player.swingHitChecked || enemy.strikeHitChecked) return false;
   const dx = enemy.x - player.x;
@@ -115,7 +118,9 @@ export function resolveGoblinAttack(goblin, player, hooks) {
     return;
   }
 
-  const dmg = player.mitigateDamage ? player.mitigateDamage(GOBLIN.attackDamage) : GOBLIN.attackDamage;
+  const rawDamage =
+    goblin.variant === 'eliteArmored' ? GOBLIN.eliteArmoredAttackDamage : GOBLIN.attackDamage;
+  const dmg = player.mitigateDamage ? player.mitigateDamage(rawDamage) : rawDamage;
   const killed = player.damage(dmg);
   player.applyKnockback(player.x - goblin.x, player.z - goblin.z, GOBLIN.knockbackForce);
   hooks.onPlayerHit?.(player, dmg, killed);

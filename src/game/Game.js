@@ -87,6 +87,7 @@ export class Game {
     this.oriannaJoined = false;
     this.orianna = null;
     this.playerShieldHp = 0;
+    this.playerShieldTimer = 0;
     this._lastPlayerHpDecrease = 0;
     this._deathFocusActive = false;
     this._deathOrbitAngle = 0;
@@ -465,6 +466,7 @@ export class Game {
 
   _clearPlayerShield(immediate = true) {
     this.playerShieldHp = 0;
+    this.playerShieldTimer = 0;
     this.effects?.clearMagicShield?.(immediate);
   }
 
@@ -476,6 +478,7 @@ export class Game {
 
     const rect = this.dom.frame?.getBoundingClientRect();
     if (this.playerShieldHp <= 0) {
+      this.playerShieldTimer = 0;
       this.effects?.breakMagicShield?.(this.player);
       if (rect) {
         this.effects?.spawnFloatingText?.(
@@ -511,9 +514,10 @@ export class Game {
 
     const rect = this.dom.frame?.getBoundingClientRect();
     if (Math.random() < 0.5) {
-      // Magic Shield (30 HP)
+      // Magic Shield (30 HP, auto-expires after 4s)
       this.playerShieldHp = Math.max(this.playerShieldHp, ORIANNA.shieldHp);
-      this.effects?.spawnMagicShield?.(this.player, 0);
+      this.playerShieldTimer = ORIANNA.shieldDuration;
+      this.effects?.spawnMagicShield?.(this.player, ORIANNA.shieldDuration);
       this.orianna.triggerCast(1.1);
       if (rect) {
         this.effects?.spawnFloatingText?.(
@@ -1167,6 +1171,9 @@ export class Game {
       }
       resolvePlayerSwordSwing(player, this.enemies, {
         onEnemyDeflect: (enemy) => {
+          this.player.consumeEnergy?.(
+            enemy.variant === 'eliteArmored' ? CLASH.eliteStaminaCost : CLASH.staminaCost
+          );
           if (enemy.variant === 'eliteArmored') {
             this.audio.playSwordClash();
           } else {
@@ -1355,6 +1362,9 @@ export class Game {
   }
 
   _handleSwordClash(enemy) {
+    this.player.consumeEnergy?.(
+      enemy.variant === 'eliteArmored' ? CLASH.eliteStaminaCost : CLASH.staminaCost
+    );
     this.player.triggerClashRecoil(enemy.x, enemy.z);
     const stunned = enemy.triggerClashRecoil(this.player.x, this.player.z);
 
@@ -3082,6 +3092,14 @@ export class Game {
         backLimitZ + 4.0
       );
       this.orianna.syncTransform();
+    }
+
+    if (this.playerShieldHp > 0 && this.playerShieldTimer > 0) {
+      this.playerShieldTimer = Math.max(0, this.playerShieldTimer - rawDt);
+      if (this.playerShieldTimer <= 0) {
+        this.playerShieldHp = 0;
+        this.effects?.clearMagicShield?.(false);
+      }
     }
 
     // Track upward-only progress
