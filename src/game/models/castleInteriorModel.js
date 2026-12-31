@@ -123,25 +123,34 @@ function createCastleBrickTexture() {
       ctx.fillRect(ox, oy + h - 1, w, 1);
       ctx.fillRect(ox + w - 1, oy + 1, 1, h - 1);
 
-      // Low-res pitted stone speckles
-      for (let s = 0; s < 7; s++) {
+      // Heavier pitted stone speckles & dirt grit
+      for (let s = 0; s < 13; s++) {
         const sx = ox + 1 + Math.floor(rand() * Math.max(1, w - 2));
         const sy = oy + 1 + Math.floor(rand() * Math.max(1, h - 2));
-        const delta = rand() > 0.45 ? 10 : -14;
+        const delta = rand() > 0.65 ? 9 : -19;
         ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r + delta))},${Math.max(
           0,
-          Math.min(255, g + delta)
-        )},${Math.max(0, Math.min(255, b + delta))})`;
-        ctx.fillRect(sx, sy, rand() > 0.6 ? 2 : 1, 1);
+          Math.min(255, g + delta - 1)
+        )},${Math.max(0, Math.min(255, b + delta - 2))})`;
+        ctx.fillRect(sx, sy, rand() > 0.5 ? 2 : 1, 1);
       }
 
-      // Occasional hairline crack
-      if (rand() < 0.22) {
+      // Chipped brick corners
+      if (rand() < 0.34) {
+        const corner = Math.floor(rand() * 4);
+        const cx = corner % 2 === 0 ? ox : ox + w - 3;
+        const cy = corner < 2 ? oy : oy + h - 2;
+        ctx.fillStyle = 'rgba(16, 13, 12, 0.85)';
+        ctx.fillRect(cx, cy, 3, 2);
+      }
+
+      // Frequent cracks (some branching)
+      if (rand() < 0.48) {
         const cx = ox + 3 + Math.floor(rand() * Math.max(1, w - 6));
-        ctx.fillStyle = 'rgba(18, 15, 15, 0.65)';
-        ctx.fillRect(cx, oy + 1, 1, Math.max(3, Math.floor(h * 0.55)));
-        if (rand() > 0.5) {
-          ctx.fillRect(cx + 1, oy + Math.floor(h * 0.45), 2, 1);
+        ctx.fillStyle = 'rgba(14, 11, 11, 0.78)';
+        ctx.fillRect(cx, oy + 1, 1, Math.max(4, Math.floor(h * 0.7)));
+        if (rand() > 0.38) {
+          ctx.fillRect(cx + 1, oy + Math.floor(h * 0.45), 2 + (rand() > 0.5 ? 1 : 0), 1);
         }
       }
     };
@@ -162,24 +171,48 @@ function createCastleBrickTexture() {
       if (bx + bw <= 0 || bx >= size) continue;
 
       const base = palette[Math.floor(rand() * palette.length)];
-      const jitter = Math.floor((rand() - 0.5) * 14);
+      const isDarkGrimy = rand() < 0.2;
+      const jitter = Math.floor((rand() - 0.5) * 16) - (isDarkGrimy ? 14 : 4);
       const rgb = [
-        Math.max(24, Math.min(130, base[0] + jitter)),
-        Math.max(22, Math.min(125, base[1] + jitter)),
-        Math.max(22, Math.min(125, base[2] + jitter)),
+        Math.max(18, Math.min(120, base[0] + jitter)),
+        Math.max(16, Math.min(114, base[1] + jitter)),
+        Math.max(16, Math.min(112, base[2] + jitter)),
       ];
       drawWrappedBrick(bx, by, bw, bh, rgb);
     }
   }
 
-  // Subtle ambient grime / foot-traffic wear streaks running seamlessly down Z
-  for (let i = 0; i < 180; i++) {
+  // Layered soot, dust & mud grime blotches wrapping seamlessly across edges
+  for (let i = 0; i < 34; i++) {
     const x = Math.floor(rand() * size);
     const y = Math.floor(rand() * size);
-    const w = 1 + Math.floor(rand() * 3);
-    const h = 4 + Math.floor(rand() * 14);
-    const isDark = rand() > 0.35;
-    ctx.fillStyle = isDark ? 'rgba(14, 12, 14, 0.14)' : 'rgba(110, 98, 88, 0.08)';
+    const w = 14 + Math.floor(rand() * 34);
+    const h = 10 + Math.floor(rand() * 26);
+    const isMud = rand() < 0.45;
+    const alpha = (0.14 + rand() * 0.22).toFixed(2);
+    ctx.fillStyle = isMud ? `rgba(38, 28, 20, ${alpha})` : `rgba(12, 10, 11, ${alpha})`;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox + w > 0 && x + ox < size && y + oy + h > 0 && y + oy < size) {
+          ctx.fillRect(x + ox, y + oy, w, h);
+        }
+      }
+    }
+  }
+
+  // Heavy foot-traffic grime streaks & dusty scuffs running seamlessly down Z
+  for (let i = 0; i < 380; i++) {
+    const x = Math.floor(rand() * size);
+    const y = Math.floor(rand() * size);
+    const w = 1 + Math.floor(rand() * 4);
+    const h = 5 + Math.floor(rand() * 18);
+    const r = rand();
+    ctx.fillStyle =
+      r > 0.72
+        ? 'rgba(104, 88, 72, 0.14)'
+        : r > 0.32
+        ? 'rgba(10, 8, 9, 0.24)'
+        : 'rgba(42, 30, 22, 0.22)';
     ctx.fillRect(x, y, w, h);
     if (y + h > size) ctx.fillRect(x, y - size, w, h);
   }

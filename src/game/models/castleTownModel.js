@@ -85,8 +85,8 @@ function createCobblestoneTexture(repeatX = 1, repeatY = 1) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // Deep damp mortar base
-  ctx.fillStyle = '#1b1d1f';
+  // Deep damp muddy mortar base
+  ctx.fillStyle = '#131312';
   ctx.fillRect(0, 0, size, size);
 
   const rng = mulberry32(91043);
@@ -109,66 +109,99 @@ function createCobblestoneTexture(repeatX = 1, repeatY = 1) {
   };
 
   for (let r = 0; r < rows; r++) {
-    const cols = r % 2 === 0 ? 4 : 4;
+    const cols = 4;
     const offset = r % 2 === 0 ? 0 : size / (cols * 2);
     const colW = size / cols;
     const y = r * rowH;
 
     for (let c = 0; c < cols; c++) {
-      const gap = 2;
-      const jitterX = (rng() - 0.5) * 2.2;
-      const w = colW - gap - 0.5 + (rng() - 0.5) * 1.4;
+      const gap = 2 + (rng() < 0.25 ? 1 : 0);
+      const jitterX = (rng() - 0.5) * 2.6;
+      const w = colW - gap - 0.5 + (rng() - 0.5) * 1.8;
       const h = rowH - gap - 0.3;
       const x = (c * colW + offset + jitterX + size) % size;
 
-      // Stone base shade (muted slate-grey with slight warm/moss variation)
-      const base = 76 + Math.floor(rng() * 34);
-      const warm = Math.floor((rng() - 0.5) * 10);
-      const moss = rng() < 0.2 ? 6 : 0;
-      const sr = Math.max(40, Math.min(138, base + warm - moss));
-      const sg = Math.max(42, Math.min(142, base + Math.floor(warm * 0.4) + moss));
-      const sb = Math.max(42, Math.min(140, base - Math.floor(warm * 0.5) - Math.floor(moss * 0.5)));
+      // Heavily weathered slate/umber cobblestone (darker, dirtier, uneven wear)
+      const isDeeplyWorn = rng() < 0.22;
+      const base = isDeeplyWorn ? 46 + Math.floor(rng() * 24) : 64 + Math.floor(rng() * 34);
+      const warm = Math.floor((rng() - 0.35) * 14); // bias slightly earthy brown
+      const moss = rng() < 0.28 ? 8 : 0;
+      const sr = Math.max(30, Math.min(126, base + warm - moss));
+      const sg = Math.max(30, Math.min(124, base + Math.floor(warm * 0.35) + Math.floor(moss * 0.6)));
+      const sb = Math.max(26, Math.min(118, base - Math.floor(warm * 0.65) - Math.floor(moss * 0.7)));
 
       drawWrappedRect(x + 1, y + 1, w, h, `rgb(${sr},${sg},${sb})`);
 
-      // Top/left worn highlight bevel
-      drawWrappedRect(x + 1, y + 1, w - 1, 2, `rgba(176,180,178,0.22)`);
-      drawWrappedRect(x + 1, y + 1, 2, h - 1, `rgba(168,172,170,0.16)`);
+      // Worn top/left edge highlight (softer/chipped than clean stone)
+      drawWrappedRect(x + 1, y + 1, w - 2, 1, `rgba(154,150,142,0.16)`);
+      drawWrappedRect(x + 1, y + 1, 1, h - 2, `rgba(148,144,136,0.12)`);
 
-      // Bottom/right shadow bevel
-      drawWrappedRect(x + 1, y + h - 1, w, 2, `rgba(12,13,16,0.34)`);
-      drawWrappedRect(x + w - 1, y + 1, 2, h, `rgba(12,13,16,0.26)`);
+      // Deep bottom/right shadow bevel
+      drawWrappedRect(x + 1, y + h - 1, w, 2, `rgba(8,8,10,0.48)`);
+      drawWrappedRect(x + w - 1, y + 1, 2, h, `rgba(8,8,10,0.38)`);
 
-      // Occasional stone crack
-      if (rng() < 0.28) {
-        const cx = x + 4 + rng() * Math.max(4, w - 10);
-        const cy = y + 3 + rng() * Math.max(2, h - 8);
-        drawWrappedRect(cx, cy, 4 + rng() * 5, 1, 'rgba(18,20,22,0.45)');
+      // Chipped corners on worn cobbles
+      if (rng() < 0.35) {
+        const corner = Math.floor(rng() * 4);
+        const cx = corner % 2 === 0 ? x + 1 : x + w - 2;
+        const cy = corner < 2 ? y + 1 : y + h - 2;
+        drawWrappedRect(cx, cy, 3, 2, 'rgba(18,16,14,0.82)');
+      }
+
+      // Frequent stone cracks (some forked)
+      if (rng() < 0.5) {
+        const cx = x + 3 + rng() * Math.max(4, w - 9);
+        const cy = y + 2 + rng() * Math.max(2, h - 7);
+        drawWrappedRect(cx, cy, 5 + rng() * 6, 1, 'rgba(14,13,12,0.62)');
+        if (rng() < 0.5) {
+          drawWrappedRect(cx + 2, cy + 1, 3 + rng() * 3, 1, 'rgba(14,13,12,0.45)');
+        }
       }
     }
   }
 
-  // Sparse damp moss flecks along mortar seams
-  for (let i = 0; i < 48; i++) {
-    const mx = rng() * size;
-    const my = Math.floor(rng() * rows) * rowH + (rng() - 0.5) * 2;
-    const mw = 2 + Math.floor(rng() * 6);
-    const mh = 1 + (rng() > 0.65 ? 1 : 0);
-    drawWrappedRect(mx, my, mw, mh, `rgba(54,74,48,${(0.28 + rng() * 0.3).toFixed(2)})`);
+  // Smeared mud / dirt / grime blotches wrapping seamlessly across tile edges
+  for (let i = 0; i < 22; i++) {
+    const dx = rng() * size;
+    const dy = rng() * size;
+    const dw = 10 + Math.floor(rng() * 20);
+    const dh = 6 + Math.floor(rng() * 14);
+    const alpha = (0.14 + rng() * 0.2).toFixed(2);
+    const col = rng() < 0.55 ? `rgba(38,28,20,${alpha})` : `rgba(18,15,13,${alpha})`;
+    drawWrappedRect(dx, dy, dw, dh, col);
+    drawWrappedRect(dx + 3, dy + 2, Math.max(4, dw - 6), Math.max(3, dh - 4), col);
   }
 
-  // Crisp low-res grit speckles
-  for (let i = 0; i < 180; i++) {
+  // Heavier damp moss & mud streaks along mortar seams
+  for (let i = 0; i < 115; i++) {
+    const mx = rng() * size;
+    const my = Math.floor(rng() * rows) * rowH + (rng() - 0.5) * 2.5;
+    const mw = 2 + Math.floor(rng() * 8);
+    const mh = 1 + (rng() > 0.45 ? 1 : 0);
+    const isMoss = rng() < 0.52;
+    drawWrappedRect(
+      mx,
+      my,
+      mw,
+      mh,
+      isMoss
+        ? `rgba(48,66,38,${(0.32 + rng() * 0.32).toFixed(2)})`
+        : `rgba(42,30,20,${(0.32 + rng() * 0.3).toFixed(2)})`
+    );
+  }
+
+  // Dense low-res grit, scuff & dirt speckles
+  for (let i = 0; i < 360; i++) {
     const gx = rng() * size;
     const gy = rng() * size;
-    const light = rng() > 0.52;
-    drawWrappedRect(
-      gx,
-      gy,
-      2,
-      1,
-      light ? 'rgba(155,160,156,0.14)' : 'rgba(12,13,15,0.22)'
-    );
+    const r = rng();
+    const col =
+      r > 0.78
+        ? 'rgba(146,142,130,0.16)'
+        : r > 0.42
+        ? 'rgba(12,11,10,0.30)'
+        : 'rgba(54,38,26,0.28)';
+    drawWrappedRect(gx, gy, r > 0.6 ? 2 : 1, 1, col);
   }
 
   const tex = new THREE.CanvasTexture(canvas);

@@ -296,10 +296,13 @@ export class LevelDirector {
       this.forkDividers.push(divider);
     }
 
-    // Lantern post standing right in the middle of the fork road entrance
-    const lanternPost = new LanternPost(this.textures, 0, zStart + lanternOffsetZ);
-    this.scene.add(lanternPost.group);
-    this.lanternPosts.push(lanternPost);
+    // Lantern post with signs at the fork entrance (skipped inside castle interior where wall torch lights the center)
+    let lanternPost = null;
+    if (!isCastleInterior) {
+      lanternPost = new LanternPost(this.textures, 0, zStart + lanternOffsetZ);
+      this.scene.add(lanternPost.group);
+      this.lanternPosts.push(lanternPost);
+    }
 
     // Ensure no lingering enemies appear inside the fork lanes
     this._hideAllPooledEnemies();

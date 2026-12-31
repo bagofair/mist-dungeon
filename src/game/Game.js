@@ -666,7 +666,8 @@ export class Game {
     }
 
     if (typeof saved.rainLevelsRemaining === 'number' && Number.isFinite(saved.rainLevelsRemaining)) {
-      this.rainLevelsRemaining = Math.max(0, Math.floor(saved.rainLevelsRemaining));
+      const insideCastle = this.world?.biome === 'castle_interior' || this.level >= CASTLE.interiorStartLevel;
+      this.rainLevelsRemaining = insideCastle ? 0 : Math.max(0, Math.floor(saved.rainLevelsRemaining));
       this.world.setRaining(this.rainLevelsRemaining > 0);
     }
 
@@ -1651,6 +1652,12 @@ export class Game {
   }
 
   _rollRainForLevel() {
+    if (this.world?.biome === 'castle_interior' || this.level >= CASTLE.interiorStartLevel) {
+      this.rainLevelsRemaining = 0;
+      this.world.setRaining(false);
+      this.audio.stopRain();
+      return;
+    }
     if (this.rainLevelsRemaining > 0) {
       this.rainLevelsRemaining -= 1;
     }

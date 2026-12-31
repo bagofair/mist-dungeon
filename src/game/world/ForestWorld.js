@@ -393,6 +393,25 @@ export class ForestWorld {
       flatShading: true,
     });
 
+    this.fallenBrickMat = new THREE.MeshStandardMaterial({
+      color: 0x523e35,
+      roughness: 0.95,
+      metalness: 0.04,
+      flatShading: true,
+    });
+
+    this.dirtPatchMat = new THREE.MeshStandardMaterial({
+      color: 0x231b15,
+      roughness: 0.98,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+
     this.stakeMat = new THREE.MeshStandardMaterial({
       map: this.textures.treeBark,
       color: 0x6c5138,
@@ -512,6 +531,8 @@ export class ForestWorld {
     this.rubbleBlockGeo = new THREE.BoxGeometry(0.62, 0.34, 0.42);
     this.rubblePillarGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.95, 6);
     this.rubbleChunkGeo = new THREE.DodecahedronGeometry(0.2, 0);
+    this.dirtPatchGeo = new THREE.CircleGeometry(0.65, 7);
+    this.dirtPatchGeo.rotateX(-Math.PI * 0.5);
     this.stakeGeo = new THREE.CylinderGeometry(0.032, 0.055, 1.12, 5);
     this.stakeGeo.translate(0, 0.56, 0);
     this.stakeTipGeo = new THREE.ConeGeometry(0.04, 0.26, 5);
@@ -1242,7 +1263,99 @@ export class ForestWorld {
       }
     }
 
+    // Non-blocking ground clutter: messy fallen bricks, scattered small stones, and dirt patches
+    this._populateCastleFloorScatter(rng, zMin, zMax, walkableHalfWidth, chunkGroup);
+
     return rockInst;
+  }
+
+  _populateCastleFloorScatter(rng, zMin, zMax, walkableHalfWidth, chunkGroup) {
+    const C = zMax - zMin;
+    const maxScatterX = Math.max(1.2, walkableHalfWidth - 0.55);
+    const dummy = new THREE.Object3D();
+
+    // 1. Irregular dirt / dust patches hugging the road & sides (non-blocking)
+    const dirtCount = 5 + Math.floor(rng() * 5);
+    const dirtInst = new THREE.InstancedMesh(this.dirtPatchGeo, this.dirtPatchMat, dirtCount);
+    dirtInst.receiveShadow = true;
+    for (let i = 0; i < dirtCount; i++) {
+      const biasSide = rng() < 0.72;
+      const side = rng() < 0.5 ? -1 : 1;
+      const x = biasSide
+        ? side * (walkableHalfWidth * (0.35 + rng() * 0.55))
+        : (rng() - 0.5) * 2 * (maxScatterX * 0.65);
+      const z = zMin + 0.6 + rng() * Math.max(1.0, C - 1.2);
+      const sx = 0.7 + rng() * 1.45;
+      const sz = 0.65 + rng() * 1.35;
+      dummy.position.set(x, 0.008 + i * 0.0005, z);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      dummy.scale.set(sx, 1, sz);
+      dummy.updateMatrix();
+      dirtInst.setMatrixAt(i, dummy.matrix);
+    }
+    dirtInst.instanceMatrix.needsUpdate = true;
+    chunkGroup.add(dirtInst);
+
+    // 2. Messy broken bricks lying flat/askew on the floor (non-blocking)
+    const brickItems = [];
+    const brickClusters = 2 + Math.floor(rng() * 3);
+    for (let c = 0; c < brickClusters; c++) {
+      const side = rng() < 0.5 ? -1 : 1;
+      const cx =
+        rng() < 0.78
+          ? side * (walkableHalfWidth * (0.4 + rng() * 0.52))
+          : (rng() - 0.5) * 2 * (maxScatterX * 0.55);
+      const cz = zMin + 0.9 + rng() * Math.max(1.0, C - 1.8);
+      const n = 3 + Math.floor(rng() * 4);
+      for (let b = 0; b < n; b++) {
+        brickItems.push({
+          x: Math.max(-maxScatterX, Math.min(maxScatterX, cx + (rng() - 0.5) * 1.1)),
+          z: cz + (rng() - 0.5) * 1.1,
+          sx: 0.28 + rng() * 0.22,
+          sy: 0.14 + rng() * 0.1,
+          sz: 0.26 + rng() * 0.22,
+          rx: (rng() - 0.5) * 0.22,
+          ry: rng() * Math.PI * 2,
+          rz: (rng() - 0.5) * 0.22,
+        });
+      }
+    }
+    if (brickItems.length > 0) {
+      const brickInst = new THREE.InstancedMesh(this.rubbleBlockGeo, this.fallenBrickMat, brickItems.length);
+      brickInst.castShadow = false;
+      brickInst.receiveShadow = true;
+      brickItems.forEach((b, i) => {
+        dummy.position.set(b.x, b.sy * 0.17, b.z);
+        dummy.rotation.set(b.rx, b.ry, b.rz);
+        dummy.scale.set(b.sx, b.sy, b.sz);
+        dummy.updateMatrix();
+        brickInst.setMatrixAt(i, dummy.matrix);
+      });
+      brickInst.instanceMatrix.needsUpdate = true;
+      chunkGroup.add(brickInst);
+    }
+
+    // 3. Small scattered stone chips & pebbles across the floor (non-blocking)
+    const stoneCount = 14 + Math.floor(rng() * 12);
+    const stoneInst = new THREE.InstancedMesh(this.rubbleChunkGeo, this.rubbleMat, stoneCount);
+    stoneInst.castShadow = false;
+    stoneInst.receiveShadow = true;
+    for (let i = 0; i < stoneCount; i++) {
+      const side = rng() < 0.5 ? -1 : 1;
+      const x =
+        rng() < 0.68
+          ? side * (walkableHalfWidth * (0.28 + rng() * 0.66))
+          : (rng() - 0.5) * 2 * (maxScatterX * 0.72);
+      const z = zMin + 0.5 + rng() * Math.max(1.0, C - 1.0);
+      const s = 0.22 + rng() * 0.42;
+      dummy.position.set(x, s * 0.09, z);
+      dummy.rotation.set(rng() * 0.8, rng() * Math.PI * 2, rng() * 0.8);
+      dummy.scale.set(s * (0.9 + rng() * 0.4), s * 0.55, s * (0.85 + rng() * 0.4));
+      dummy.updateMatrix();
+      stoneInst.setMatrixAt(i, dummy.matrix);
+    }
+    stoneInst.instanceMatrix.needsUpdate = true;
+    chunkGroup.add(stoneInst);
   }
 
   _buildSpikeFence(rng, x, z, angle, length, chunkGroup) {
