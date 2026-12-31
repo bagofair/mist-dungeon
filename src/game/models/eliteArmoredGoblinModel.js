@@ -863,6 +863,72 @@ export function createEliteArmoredGoblinModel(textures = {}) {
   hpBarGroup.add(hpBorder, hpBg, hpFill);
   root.add(hpBarGroup);
 
+  // Directional tapered crescent sword trail matching playerModel.js
+  const slashCanvas = document.createElement('canvas');
+  slashCanvas.width = 128;
+  slashCanvas.height = 32;
+  const sCtx = slashCanvas.getContext('2d');
+  const sGrad = sCtx.createLinearGradient(0, 0, 128, 0);
+  sGrad.addColorStop(0.0, 'rgba(255, 224, 192, 0.0)');
+  sGrad.addColorStop(0.35, 'rgba(255, 212, 168, 0.25)');
+  sGrad.addColorStop(0.82, 'rgba(255, 232, 198, 0.95)');
+  sGrad.addColorStop(0.95, 'rgba(255, 248, 232, 1.0)');
+  sGrad.addColorStop(1.0, 'rgba(255, 248, 232, 0.0)');
+  sCtx.fillStyle = sGrad;
+  sCtx.fillRect(0, 0, 128, 32);
+
+  sCtx.globalCompositeOperation = 'destination-in';
+  const rGrad = sCtx.createLinearGradient(0, 32, 0, 0);
+  rGrad.addColorStop(0.0, 'rgba(255,255,255,0.05)');
+  rGrad.addColorStop(0.75, 'rgba(255,255,255,0.85)');
+  rGrad.addColorStop(0.92, 'rgba(255,255,255,1.0)');
+  rGrad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  sCtx.fillStyle = rGrad;
+  sCtx.fillRect(0, 0, 128, 32);
+
+  const slashTex = new THREE.CanvasTexture(slashCanvas);
+  slashTex.needsUpdate = true;
+
+  const segs = 28;
+  const arcPositions = [];
+  const arcUvs = [];
+  const arcIndices = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const angle = -1.18 + t * 2.36;
+    const outerR = 2.05 * (0.86 + 0.12 * Math.sin(t * Math.PI * 0.65));
+    const innerR = Math.max(0.55, outerR - (0.14 + 0.92 * Math.pow(t, 1.35)));
+    const sinA = Math.sin(angle);
+    const cosA = Math.cos(angle);
+    arcPositions.push(sinA * innerR, 0, cosA * innerR);
+    arcPositions.push(sinA * outerR, 0, cosA * outerR);
+    arcUvs.push(t, 0, t, 1);
+    if (i < segs) {
+      const b = i * 2;
+      arcIndices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+  }
+  const arcGeo = new THREE.BufferGeometry();
+  arcGeo.setAttribute('position', new THREE.Float32BufferAttribute(arcPositions, 3));
+  arcGeo.setAttribute('uv', new THREE.Float32BufferAttribute(arcUvs, 2));
+  arcGeo.setIndex(arcIndices);
+
+  const arcMat = new THREE.MeshBasicMaterial({
+    map: slashTex,
+    color: 0xffcfa0,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const slashPivot = new THREE.Group();
+  slashPivot.position.y = 0.92;
+  const slashArc = new THREE.Mesh(arcGeo, arcMat);
+  slashPivot.add(slashArc);
+  root.add(slashPivot);
+
   const flashableMaterials = [armorMat, trimSteelMat, skinMat, clothMat];
 
   // Compatibility no-op setters matching goblinModel.js interface
@@ -892,6 +958,10 @@ export function createEliteArmoredGoblinModel(textures = {}) {
     rightElbowPivot,
     leftHandPivot,
     rightHandPivot,
+    // Sword trail effect
+    slashPivot,
+    slashArc,
+    arcMat,
     // Materials & UI
     pauldrons,
     eyeMat,

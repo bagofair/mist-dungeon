@@ -641,8 +641,8 @@ function animatePlayer(t) {
     playerModel.upperBody.position.y = Math.abs(Math.sin(stride - 0.38)) * 0.095;
     playerModel.upperBody.rotation.set(0, 0, 0);
     playerModel.neckPivot?.rotation.set(-0.08, -s * 0.08, 0);
-    playerModel.leftPauldron.position.y = 0.855 + bounce + sway;
-    playerModel.rightPauldron.position.y = 0.855 + bounce - sway;
+    playerModel.leftPauldron.position.y = 0.855 + bounce;
+    playerModel.rightPauldron.position.y = 0.855 + bounce;
     playerModel.leftPauldron.rotation.set(0, 0, 0.34);
     playerModel.rightPauldron.rotation.set(0, 0, -0.34);
     playerModel.leftLegPivot.rotation.x = s * 0.62;
@@ -1506,6 +1506,43 @@ function animateEliteArmoredGoblin(g, t) {
       p.group.rotation.z = p.baseRotZ;
     }
   };
+  if (anim === 'idle') {
+    const breath = Math.sin(t * 3.1);
+    const peer = Math.sin(t * 1.45);
+    const sway = Math.cos(t * 2.1);
+
+    g.body.position.set(0, breath * 0.014, 0);
+    g.body.rotation.set(0.02, 0, 0);
+    g.pelvis.position.y = 0.59 + breath * 0.008;
+    g.pelvis.rotation.set(0.04, sway * 0.03, 0);
+    g.spine.rotation.set(0.06 + breath * 0.028, -sway * 0.035, sway * 0.018);
+    g.head.rotation.set(-0.06 - breath * 0.018, peer * 0.12, -sway * 0.03);
+
+    g.leftLegPivot.rotation.x = -0.06;
+    g.rightLegPivot.rotation.x = -0.05;
+    g.leftKneePivot.rotation.x = 0.14 - breath * 0.02;
+    g.rightKneePivot.rotation.x = 0.12 - breath * 0.02;
+
+    const armSway = breath * 0.03;
+    g.weaponPivot.rotation.order = 'XYZ';
+    g.weaponPivot.rotation.set(-0.62 + armSway, -0.36, 0);
+    g.rightElbowPivot.rotation.x = -0.88 - armSway * 0.5;
+    g.rightHandPivot.rotation.set(0, 0, 0);
+    g.leftArmPivot.rotation.order = 'XYZ';
+    g.leftArmPivot.rotation.set(-0.56 + armSway, 0.56, 0.08);
+    g.leftElbowPivot.rotation.x = -0.92 - armSway * 0.5;
+    g.leftHandPivot?.rotation.set(0, 0, 0);
+    g.eyeMat.color.setHex(0xffb336);
+    if (g.arcMat) g.arcMat.opacity = 0;
+
+    if (g.pauldrons) {
+      for (const p of g.pauldrons) {
+        p.group.position.y = p.baseY + Math.max(0, breath) * 0.008;
+        p.group.rotation.z = p.baseRotZ;
+      }
+    }
+    return;
+  }
   if (anim === 'walk') {
     const stride = t * 7.2;
     const s = Math.sin(stride);
@@ -1528,11 +1565,18 @@ function animateEliteArmoredGoblin(g, t) {
     g.leftKneePivot.rotation.x = 0.14 + leftSwing * 0.68;
     g.rightKneePivot.rotation.x = 0.14 + rightSwing * 0.68;
 
-    g.leftArmPivot.rotation.set(-s * 0.36, 0, 0);
-    g.leftElbowPivot.rotation.x = -0.62 - Math.max(0, s) * 0.25;
-    g.weaponPivot.rotation.set(-0.18 + s * 0.2, -0.28, 0);
-    g.rightElbowPivot.rotation.x = -0.78 - Math.max(0, -s) * 0.2;
+    const carryBob = stepImpact * 0.06;
+    const carryYaw = -s * 0.05;
+    g.weaponPivot.rotation.order = 'XYZ';
+    g.weaponPivot.rotation.set(-0.62 + carryBob, -0.36 + carryYaw, 0);
+    g.rightElbowPivot.rotation.x = -0.88 - carryBob * 0.5;
+    g.rightHandPivot.rotation.set(0, 0, 0);
+    g.leftArmPivot.rotation.order = 'XYZ';
+    g.leftArmPivot.rotation.set(-0.56 + carryBob, 0.56 + carryYaw, 0.08);
+    g.leftElbowPivot.rotation.x = -0.92 - carryBob * 0.5;
+    g.leftHandPivot?.rotation.set(0, 0, 0);
     g.eyeMat.color.setHex(0xffb336);
+    if (g.arcMat) g.arcMat.opacity = 0;
 
     if (g.pauldrons) {
       for (const p of g.pauldrons) {
@@ -1567,6 +1611,7 @@ function animateEliteArmoredGoblin(g, t) {
       g.leftArmPivot.rotation.set(-0.55 * ease, 0.25 * side * ease, -0.38 * ease);
       g.leftElbowPivot.rotation.x = -1.05;
       g.eyeMat.color.setHex(progress > 0.7 ? 0xffdf7a : 0xff5a24);
+      if (g.arcMat) g.arcMat.opacity = 0;
       if (g.pauldrons) {
         for (const p of g.pauldrons) {
           p.group.position.y = p.baseY + 0.015 * ease;
@@ -1593,6 +1638,16 @@ function animateEliteArmoredGoblin(g, t) {
       g.leftArmPivot.rotation.set(-0.55 + 0.42 * sweepEase, 0.25 * side, -0.38);
       g.leftElbowPivot.rotation.x = -1.05 + 0.32 * sweepEase;
       g.eyeMat.color.setHex(0xff3b24);
+      if (g.arcMat && g.slashPivot) {
+        const arcAlpha =
+          progress < 0.14
+            ? 0
+            : progress < 0.34
+              ? ((progress - 0.14) / 0.2) * 0.85
+              : Math.max(0, (1 - (progress - 0.34) / 0.66) * 0.85);
+        g.arcMat.opacity = arcAlpha;
+        g.slashPivot.scale.set(side, 1, 0.94 + Math.max(0, sweepEase) * 0.12);
+      }
       if (g.pauldrons) {
         for (const p of g.pauldrons) {
           p.group.position.y = p.baseY + 0.025 * whipArc;
@@ -1618,6 +1673,7 @@ function animateEliteArmoredGoblin(g, t) {
       g.leftArmPivot.rotation.set(-0.13 * damp, 0.25 * side * damp, -0.38 * damp);
       g.leftElbowPivot.rotation.x = -0.73;
       g.eyeMat.color.setHex(0xffb336);
+      if (g.arcMat) g.arcMat.opacity = 0;
       resetPauldrons();
     }
     return;
@@ -1646,6 +1702,7 @@ function animateEliteArmoredGoblin(g, t) {
       g.leftArmPivot.rotation.set(-0.55 * ease, 0.25 * side * ease, -0.38 * ease);
       g.leftElbowPivot.rotation.x = -1.05 * ease;
       g.eyeMat.color.setHex(0xffdf7a);
+      if (g.arcMat) g.arcMat.opacity = 0;
       if (g.pauldrons) {
         for (const p of g.pauldrons) {
           p.group.position.y = p.baseY + 0.015 * ease;
@@ -1672,6 +1729,16 @@ function animateEliteArmoredGoblin(g, t) {
       g.leftArmPivot.rotation.set(-0.55 + 0.42 * sweepEase, 0.25 * side, -0.38);
       g.leftElbowPivot.rotation.x = -1.05 + 0.32 * sweepEase;
       g.eyeMat.color.setHex(0xff2a1a);
+      if (g.arcMat && g.slashPivot) {
+        const arcAlpha =
+          progress < 0.14
+            ? 0
+            : progress < 0.34
+              ? ((progress - 0.14) / 0.2) * 0.85
+              : Math.max(0, (1 - (progress - 0.34) / 0.66) * 0.85);
+        g.arcMat.opacity = arcAlpha;
+        g.slashPivot.scale.set(side, 1, 0.94 + Math.max(0, sweepEase) * 0.12);
+      }
       if (g.pauldrons) {
         for (const p of g.pauldrons) {
           p.group.position.y = p.baseY + 0.025 * leanPulse;
@@ -1697,10 +1764,12 @@ function animateEliteArmoredGoblin(g, t) {
       g.leftArmPivot.rotation.set(-0.13 * damp, 0.25 * side * damp, -0.38 * damp);
       g.leftElbowPivot.rotation.x = -0.73;
       g.eyeMat.color.setHex(0xffb336);
+      if (g.arcMat) g.arcMat.opacity = 0;
       resetPauldrons();
     }
     return;
   }
+  if (g.arcMat) g.arcMat.opacity = 0;
   g.weaponPivot.rotation.order = 'XYZ';
   resetPauldrons();
   animateMeleeGoblin(g, 'armored', t);

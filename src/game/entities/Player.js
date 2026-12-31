@@ -617,12 +617,11 @@ export class Player extends Entity {
       }
 
       this.model.cloakPivot.rotation.x = 0.34 + moveMag * 0.34 + Math.sin(stride * 2) * 0.08;
-      // Delayed pauldron jump/bounce on a separate phase from the upper body
+      // Delayed pauldron jump/bounce on a separate phase from the upper body (both together)
       const pPhase = stride - 1.1;
       const bounce = Math.abs(Math.sin(pPhase)) * 0.060 * moveMag;
-      const sway = Math.sin(pPhase) * 0.022 * moveMag;
-      this.model.leftPauldron.position.y = 0.855 + bounce + sway;
-      this.model.rightPauldron.position.y = 0.855 + bounce - sway;
+      this.model.leftPauldron.position.y = 0.855 + bounce;
+      this.model.rightPauldron.position.y = 0.855 + bounce;
     } else {
       // Idle stance: subtle breathing (chest/spine rise, pitch & gentle tilt, soft knees)
       const breath = Math.sin(this.animTime * 2.4);

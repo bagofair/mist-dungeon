@@ -1166,7 +1166,11 @@ export class Game {
       }
       resolvePlayerSwordSwing(player, this.enemies, {
         onEnemyDeflect: (enemy) => {
-          this.audio.playShieldBlock();
+          if (enemy.variant === 'eliteArmored') {
+            this.audio.playSwordClash();
+          } else {
+            this.audio.playShieldBlock();
+          }
           this.hitstopTimer = 0.036;
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.2);
 
@@ -1297,6 +1301,14 @@ export class Game {
 
     goblin.onEliteGrowl = () => {
       this.audio.playEliteGrowl();
+    };
+
+    goblin.onEliteSwing = (g) => {
+      this.audio.playSwordSwing(g.strikeSide);
+    };
+
+    goblin.onDashGhost = (g) => {
+      this.effects.spawnDashGhost(g.x, g.z, g.facing, 0x807c76);
     };
   }
 

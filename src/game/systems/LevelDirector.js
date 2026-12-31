@@ -194,14 +194,17 @@ export class LevelDirector {
   }
 
   _pickGoblinVariant(level, eliteCount = 0) {
+    const isLateShift = level >= GOBLIN.lateVariantShiftLevel;
+    const maxElites = isLateShift
+      ? GOBLIN.eliteArmoredMaxPerLevel
+      : GOBLIN.eliteArmoredEarlyMaxPerLevel;
     if (
       level >= GOBLIN.eliteArmoredStartLevel &&
-      eliteCount < GOBLIN.eliteArmoredMaxPerLevel &&
+      eliteCount < maxElites &&
       Math.random() < GOBLIN.eliteArmoredSpawnChance
     ) {
       return 'eliteArmored';
     }
-    const isLateShift = level >= GOBLIN.lateVariantShiftLevel;
     const archerChance = isLateShift ? GOBLIN.lateArcherSpawnChance : GOBLIN.archerSpawnChance;
     const armoredChance = isLateShift ? GOBLIN.lateArmoredSpawnChance : GOBLIN.armoredSpawnChance;
     const redChance = isLateShift ? GOBLIN.lateRedSpawnChance : GOBLIN.redSpawnChance;

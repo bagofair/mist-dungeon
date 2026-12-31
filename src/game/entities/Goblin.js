@@ -97,6 +97,9 @@ export class Goblin extends Entity {
     this.onAttackHitFrame = null;
     this.onShootArrow = null;
     this.onEliteGrowl = null;
+    this.onEliteSwing = null;
+    this.onDashGhost = null;
+    this.dashGhostTimer = 0;
   }
 
   get _pelvisBaseY() {
@@ -219,6 +222,7 @@ export class Goblin extends Entity {
   triggerClashRecoil(playerX, playerZ) {
     this.strikeClashed = true;
     this.strikeHitChecked = true;
+    if (this.model.arcMat) this.model.arcMat.opacity = 0;
     this.clashCount += 1;
     this.applyKnockback(this.x - playerX, this.z - playerZ, CLASH.recoilGoblin);
 
@@ -240,6 +244,7 @@ export class Goblin extends Entity {
   applyStun(duration = GOBLIN.clashStunDuration) {
     if (!this.alive) return false;
     this.strikeHitChecked = true;
+    if (this.model.arcMat) this.model.arcMat.opacity = 0;
     this.state = GoblinState.STUNNED;
     this.stateTimer = Math.max(this.stateTimer, duration);
     this.attackDelayTimer = randomAttackDelay() + 0.25;
@@ -254,6 +259,7 @@ export class Goblin extends Entity {
     this.aggroed = true;
     this.strikeHitChecked = true;
     this.strikeClashed = true;
+    if (this.model.arcMat) this.model.arcMat.opacity = 0;
     this.state = GoblinState.STAGGER;
     this.stateTimer = CLASH.recoilDuration;
     this.attackDelayTimer = randomAttackDelay();
@@ -334,6 +340,14 @@ export class Goblin extends Entity {
       this.hunting = false;
       this.archerRepositioningToTop = false;
       this.model.setArrowNocked(false, 0);
+    }
+
+    if (
+      this.model.arcMat &&
+      this.state !== GoblinState.STRIKE &&
+      this.state !== GoblinState.LEAP_STRIKE
+    ) {
+      this.model.arcMat.opacity = 0;
     }
 
     switch (this.state) {
@@ -690,11 +704,12 @@ export class Goblin extends Entity {
         if (this.stateTimer <= 0) {
           this.state = GoblinState.LEAP_STRIKE;
           this.stateTimer = 0.32;
-          if (
-            this.variant === 'eliteArmored' &&
-            Math.random() < GOBLIN.eliteArmoredGrowlChance
-          ) {
-            this.onEliteGrowl?.(this);
+          this.dashGhostTimer = 0;
+          if (this.variant === 'eliteArmored') {
+            this.onEliteSwing?.(this);
+            if (Math.random() < GOBLIN.eliteArmoredGrowlChance) {
+              this.onEliteGrowl?.(this);
+            }
           }
         }
         break;
@@ -715,6 +730,13 @@ export class Goblin extends Entity {
             this.vx = fX * dashSpeed;
             this.vz = fZ * dashSpeed;
           }
+          // Spawn dark steel dash trail ghosts along the rush
+          this.dashGhostTimer -= dt;
+          if (this.dashGhostTimer <= 0 && progress < 0.85) {
+            this.dashGhostTimer = 0.045;
+            this.onDashGhost?.(this);
+          }
+
           const sweepEase = 1 - Math.pow(1 - progress, 2.2);
           const leanPulse = Math.sin(progress * Math.PI);
           // Stay grounded on feet — NO jump height!
@@ -747,6 +769,18 @@ export class Goblin extends Entity {
           this.model.leftArmPivot.rotation.set(-0.55 + 0.42 * sweepEase, 0.25 * side, -0.38);
           this.model.leftElbowPivot.rotation.x = -1.05 + 0.32 * sweepEase;
 
+          // Tapered crescent sword trail arc
+          if (this.model.arcMat && this.model.slashPivot) {
+            const arcAlpha =
+              progress < 0.14
+                ? 0
+                : progress < 0.34
+                  ? ((progress - 0.14) / 0.2) * 0.85
+                  : Math.max(0, (1 - (progress - 0.34) / 0.66) * 0.85);
+            this.model.arcMat.opacity = arcAlpha;
+            this.model.slashPivot.scale.set(side, 1, 0.94 + Math.max(0, sweepEase) * 0.12);
+          }
+
           if (!this.strikeHitChecked && !this.strikeClashed && progress >= 0.45) {
             this.onAttackHitFrame?.(this);
             this.strikeHitChecked = true;
@@ -754,6 +788,7 @@ export class Goblin extends Entity {
 
           if (this.stateTimer <= 0) {
             this.model.body.position.y = 0;
+            if (this.model.arcMat) this.model.arcMat.opacity = 0;
             this.state = GoblinState.RECOVER;
             this.stateTimer = GOBLIN.recoverDuration;
             this.attackDelayTimer = randomAttackDelay();
@@ -858,6 +893,7 @@ export class Goblin extends Entity {
             this.model.body.rotation.z = 0;
             this.state = GoblinState.STRIKE;
             this.stateTimer = GOBLIN.strikeDuration;
+            this.onEliteSwing?.(this);
             if (Math.random() < GOBLIN.eliteArmoredGrowlChance) {
               this.onEliteGrowl?.(this);
             }
@@ -944,11 +980,23 @@ export class Goblin extends Entity {
               p.group.rotation.z = p.baseRotZ - p.side * 0.06 * whipArc;
             }
           }
+          // Tapered crescent sword trail arc
+          if (this.model.arcMat && this.model.slashPivot) {
+            const arcAlpha =
+              progress < 0.14
+                ? 0
+                : progress < 0.34
+                  ? ((progress - 0.14) / 0.2) * 0.85
+                  : Math.max(0, (1 - (progress - 0.34) / 0.66) * 0.85);
+            this.model.arcMat.opacity = arcAlpha;
+            this.model.slashPivot.scale.set(side, 1, 0.94 + Math.max(0, sweepEase) * 0.12);
+          }
           if (!this.strikeHitChecked && !this.strikeClashed && progress >= 0.45) {
             this.onAttackHitFrame?.(this);
             this.strikeHitChecked = true;
           }
           if (this.stateTimer <= 0) {
+            if (this.model.arcMat) this.model.arcMat.opacity = 0;
             this.state = GoblinState.RECOVER;
             this.stateTimer = GOBLIN.recoverDuration;
             this.attackDelayTimer = randomAttackDelay();
@@ -1264,12 +1312,48 @@ export class Goblin extends Entity {
     const peer = Math.sin(this.animTime * 1.45);
     const sway = Math.cos(this.animTime * 2.1);
 
+    if (this.variant === 'eliteArmored') {
+      // Heavy grounded stance holding upright greatsword with both hands
+      this.model.body.position.y = breath * 0.014;
+      this.model.body.rotation.x = 0.02;
+      this.model.body.rotation.z = 0;
+
+      this.model.pelvis.position.y = this._pelvisBaseY + breath * 0.008;
+      this.model.pelvis.rotation.set(0.04, sway * 0.03, 0);
+
+      this.model.spine.rotation.set(0.06 + breath * 0.028, -sway * 0.035, sway * 0.018);
+      this.model.head.rotation.set(-0.06 - breath * 0.018, peer * 0.12, -sway * 0.03);
+
+      this.model.leftLegPivot.rotation.x = -0.06;
+      this.model.rightLegPivot.rotation.x = -0.05;
+      this.model.leftKneePivot.rotation.x = 0.14 - breath * 0.02;
+      this.model.rightKneePivot.rotation.x = 0.12 - breath * 0.02;
+
+      // Both hands gripping the upright greatsword hilt in front of chest
+      const armSway = breath * 0.03;
+      this.model.weaponPivot.rotation.order = 'XYZ';
+      this.model.weaponPivot.rotation.set(-0.62 + armSway, -0.36, 0);
+      this.model.rightElbowPivot.rotation.x = -0.88 - armSway * 0.5;
+      this.model.rightHandPivot.rotation.set(0, 0, 0);
+      this.model.leftArmPivot.rotation.order = 'XYZ';
+      this.model.leftArmPivot.rotation.set(-0.56 + armSway, 0.56, 0.08);
+      this.model.leftElbowPivot.rotation.x = -0.92 - armSway * 0.5;
+      this.model.leftHandPivot.rotation.set(0, 0, 0);
+      if (this.model.pauldrons) {
+        for (const p of this.model.pauldrons) {
+          p.group.position.y = p.baseY + Math.max(0, breath) * 0.008;
+          p.group.rotation.z = p.baseRotZ;
+        }
+      }
+      return;
+    }
+
     // Subtle crouched sneaky breathing
     this.model.body.position.y = breath * 0.022;
     this.model.body.rotation.x = 0.02;
     this.model.body.rotation.z = 0;
 
-    this.model.pelvis.position.y = 0.35 + breath * 0.01;
+    this.model.pelvis.position.y = this._pelvisBaseY - 0.01 + breath * 0.01;
     this.model.pelvis.rotation.set(0.06, sway * 0.04, 0);
 
     // Spine hunches slightly and breathes
@@ -1321,12 +1405,18 @@ export class Goblin extends Entity {
       this.model.leftKneePivot.rotation.x = (0.14 + leftSwing * 0.68) * speedRatio;
       this.model.rightKneePivot.rotation.x = (0.14 + rightSwing * 0.68) * speedRatio;
 
-      // Heavy armored arm swing with greatsword angled low & ready
-      this.model.leftArmPivot.rotation.x = -s * 0.36 * speedRatio;
-      this.model.leftElbowPivot.rotation.x = -0.62 - Math.max(0, s) * 0.25 * speedRatio;
-      this.model.weaponPivot.rotation.x = -0.18 + s * 0.2 * speedRatio;
-      this.model.weaponPivot.rotation.y = -0.28;
-      this.model.rightElbowPivot.rotation.x = -0.78 - Math.max(0, -s) * 0.2 * speedRatio;
+      // Both hands locked together carrying the upright greatsword during heavy march
+      const carryBob = stepImpact * 0.06 * speedRatio;
+      const carryYaw = -s * 0.05 * speedRatio;
+      this.model.weaponPivot.rotation.order = 'XYZ';
+      this.model.weaponPivot.rotation.set(-0.62 + carryBob, -0.36 + carryYaw, 0);
+      this.model.rightElbowPivot.rotation.x = -0.88 - carryBob * 0.5;
+      this.model.rightHandPivot.rotation.set(0, 0, 0);
+      this.model.leftArmPivot.rotation.order = 'XYZ';
+      this.model.leftArmPivot.rotation.set(-0.56 + carryBob, 0.56 + carryYaw, 0.08);
+      this.model.leftElbowPivot.rotation.x = -0.92 - carryBob * 0.5;
+      this.model.leftHandPivot.rotation.set(0, 0, 0);
+      if (this.model.arcMat) this.model.arcMat.opacity = 0;
 
       // Both pauldrons jump together with the body, slightly higher for heavy armor weight
       if (this.model.pauldrons) {
