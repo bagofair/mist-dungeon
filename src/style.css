@@ -1430,6 +1430,7 @@ body {
   background-position: top center;
   background-size: cover;
   background-repeat: no-repeat;
+  overflow: hidden;
   transition: opacity 1.4s ease-in-out, visibility 1.4s ease-in-out;
 }
 
@@ -1448,15 +1449,121 @@ body {
   );
 }
 
+/* Lightweight animated mist drifting behind the title UI */
+.title-fog {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 1) 62%,
+    rgba(0, 0, 0, 0.72) 86%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 1) 62%,
+    rgba(0, 0, 0, 0.72) 86%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+.title-fog-layer {
+  position: absolute;
+  left: -55%;
+  width: 210%;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.title-fog-layer--back {
+  bottom: -4%;
+  height: 96%;
+  background:
+    radial-gradient(ellipse 36% 42% at 18% 58%, rgba(116, 138, 154, 0.32) 0%, transparent 72%),
+    radial-gradient(ellipse 42% 48% at 52% 40%, rgba(92, 112, 126, 0.28) 0%, transparent 70%),
+    radial-gradient(ellipse 36% 42% at 84% 52%, rgba(122, 142, 158, 0.3) 0%, transparent 72%),
+    radial-gradient(ellipse 30% 34% at 44% 34%, rgba(182, 138, 86, 0.1) 0%, transparent 68%);
+  animation: titleFogDriftRight 14s ease-in-out infinite alternate;
+}
+
+.title-fog-layer--mid {
+  bottom: -6%;
+  height: 86%;
+  background:
+    radial-gradient(ellipse 34% 46% at 24% 48%, rgba(146, 166, 180, 0.3) 0%, transparent 70%),
+    radial-gradient(ellipse 38% 44% at 66% 56%, rgba(108, 128, 142, 0.28) 0%, transparent 72%),
+    radial-gradient(ellipse 32% 40% at 86% 36%, rgba(136, 154, 168, 0.26) 0%, transparent 70%),
+    radial-gradient(ellipse 28% 34% at 50% 44%, rgba(196, 148, 88, 0.11) 0%, transparent 66%);
+  animation: titleFogDriftLeft 10s ease-in-out infinite alternate;
+}
+
+.title-fog-layer--front {
+  bottom: -10%;
+  height: 66%;
+  background:
+    radial-gradient(ellipse 32% 52% at 15% 62%, rgba(168, 186, 198, 0.28) 0%, transparent 72%),
+    radial-gradient(ellipse 36% 48% at 50% 54%, rgba(130, 150, 164, 0.26) 0%, transparent 70%),
+    radial-gradient(ellipse 34% 54% at 82% 64%, rgba(162, 180, 192, 0.28) 0%, transparent 72%);
+  animation: titleFogDriftFront 7.5s ease-in-out infinite alternate;
+}
+
+@keyframes titleFogDriftRight {
+  0% {
+    transform: translate3d(-16%, 0%, 0) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(16%, -4%, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes titleFogDriftLeft {
+  0% {
+    transform: translate3d(18%, 2%, 0) scale(1.05);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(-18%, -5%, 0) scale(1);
+    opacity: 0.98;
+  }
+}
+
+@keyframes titleFogDriftFront {
+  0% {
+    transform: translate3d(-20%, 2%, 0) scale(1);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(20%, -4%, 0) scale(1.1);
+    opacity: 0.94;
+  }
+}
+
 .title-screen.dismissed {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
 
+.title-screen.dismissed .title-fog-layer {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-fog-layer {
+    animation: none;
+  }
+}
+
 .title-header {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1484,7 +1591,7 @@ body {
 
 .title-actions {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1835,7 +1942,7 @@ body {
 /* Title Screen Immersive Mode Toggle */
 .immersive-toggle {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   margin-top: -12px;
   display: inline-flex;
   align-items: center;
