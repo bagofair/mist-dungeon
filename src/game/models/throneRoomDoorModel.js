@@ -304,8 +304,8 @@ export function createThroneRoomDoorModel(textures = {}, options = {}) {
   const doorWoodMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: woodTex,
-      color: 0x4a3425,
-      roughness: 0.88,
+      color: 0x5d412d,
+      roughness: 0.86,
       metalness: 0.08,
       flatShading: true,
     })
@@ -313,8 +313,8 @@ export function createThroneRoomDoorModel(textures = {}, options = {}) {
   const doorPlankDarkMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: woodTex,
-      color: 0x352419,
-      roughness: 0.92,
+      color: 0x422d1f,
+      roughness: 0.9,
       metalness: 0.06,
       flatShading: true,
     })
@@ -548,15 +548,6 @@ export function createThroneRoomDoorModel(textures = {}, options = {}) {
     }
   }
 
-  // Recessed gothic blind arches in flanking bays
-  const nicheGeo = trackGeo(new THREE.BoxGeometry(1.55, 3.25, 0.18));
-  for (const side of [-1, 1]) {
-    const nx = side * 4.48;
-    const niche = new THREE.Mesh(nicheGeo, recessMat);
-    niche.position.set(nx, 2.55, wallDepth * 0.5 - 0.04);
-    root.add(niche);
-  }
-
   // --- Double Heavy Throne Room Doors (Hinged at outer edges, swinging inward toward NORTH -Z) ---
   const doorDepth = 0.24;
   const leftDoorPivot = new THREE.Group();
@@ -583,10 +574,10 @@ export function createThroneRoomDoorModel(textures = {}, options = {}) {
   rightDoorPivot.add(rightLeaf);
 
   // Decorative vertical plank ribs, iron straps, studs, gold inlay & ring knockers on both faces
-  const ribGeo = trackGeo(new THREE.BoxGeometry(0.11, 2.95, doorDepth + 0.04));
+  const ribGeo = trackGeo(new THREE.BoxGeometry(0.11, 3.05, doorDepth + 0.04));
   const strapGeo = trackGeo(new THREE.BoxGeometry(doorHalfW - 0.14, 0.16, doorDepth + 0.06));
   const studGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.08, doorDepth + 0.08));
-  const goldStripGeo = trackGeo(new THREE.BoxGeometry(0.08, 2.6, doorDepth + 0.07));
+  const goldStripGeo = trackGeo(new THREE.BoxGeometry(0.08, 4.3, doorDepth + 0.07));
   const ringGeo = trackGeo(new THREE.TorusGeometry(0.17, 0.032, 6, 12));
   const plateGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, doorDepth + 0.08, 6));
   plateGeo.rotateX(Math.PI * 0.5);
@@ -600,8 +591,8 @@ export function createThroneRoomDoorModel(textures = {}, options = {}) {
       rib.position.set(rx, 1.56, 0);
       pivot.add(rib);
     }
-    // Horizontal forged iron straps + rivets
-    for (const sy of [0.55, 1.55, 2.65]) {
+    // Horizontal forged iron straps + rivets (including arch springline strap)
+    for (const sy of [0.55, 1.55, 2.65, 3.08]) {
       const strap = new THREE.Mesh(strapGeo, ironMat);
       strap.position.set(dir * (doorHalfW * 0.5), sy, 0);
       pivot.add(strap);
@@ -612,9 +603,9 @@ export function createThroneRoomDoorModel(textures = {}, options = {}) {
         pivot.add(stud);
       }
     }
-    // Subtle gold inner seam trim
+    // Subtle gold inner seam trim extending up to the arch crown
     const seamTrim = new THREE.Mesh(goldStripGeo, royalGoldMat);
-    seamTrim.position.set(dir * (doorHalfW - 0.1), 1.48, 0);
+    seamTrim.position.set(dir * (doorHalfW - 0.1), 2.18, 0);
     pivot.add(seamTrim);
 
     // Royal iron/gold ring knockers on both sides

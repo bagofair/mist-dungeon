@@ -9,6 +9,7 @@ import { createCastleGateModel } from '../models/castleGateModel.js';
 import { createBridgeModel } from '../models/bridgeModel.js';
 import { createCityForkModel } from '../models/cityForkModel.js';
 import { createCastleForkModel } from '../models/castleForkModel.js';
+import { createThroneRoomDoorModel } from '../models/throneRoomDoorModel.js';
 import { pickRandomUnseenFallenSoldier } from '../data/fallenSoldiers.js';
 import { Goblin } from '../entities/Goblin.js';
 import { Troll } from '../entities/Troll.js';
@@ -33,6 +34,7 @@ export class LevelDirector {
     this.forkDividers = [];
     this.cityWalls = [];
     this.castleGates = [];
+    this.throneRoomDoors = [];
     this.bridges = [];
     this.activeFork = null;
     this.activeBonfire = null;
@@ -486,6 +488,16 @@ export class LevelDirector {
       bonfire.townStartZ = hasBridgeForGate ? northmostBridgeEdge : bonfireZ;
     }
 
+    if (options.hasThroneRoomDoor) {
+      const throneDoorZ = bonfireZ - 7.5;
+      this.world.clearArea(0, throneDoorZ, 5.5);
+      const model = createThroneRoomDoorModel(this.textures, { showGround: false });
+      model.root.position.set(0, 0, throneDoorZ);
+      this.scene.add(model.root);
+      this.throneRoomDoors.push({ z: throneDoorZ, model });
+      bonfire.throneDoorZ = throneDoorZ;
+    }
+
     return bonfire;
   }
 
@@ -858,6 +870,7 @@ export class LevelDirector {
       this.forkDividers.length === 0 &&
       this.cityWalls.length === 0 &&
       this.castleGates.length === 0 &&
+      this.throneRoomDoors.length === 0 &&
       this.bridges.length === 0 &&
       !this.orianna
     ) {
@@ -875,6 +888,10 @@ export class LevelDirector {
     for (const cg of this.castleGates) {
       for (const o of cg.obstacles) castleGateObs.push(o);
     }
+    const throneDoorObs = [];
+    for (const td of this.throneRoomDoors) {
+      for (const o of td.model.getObstacles(td.z)) throneDoorObs.push(o);
+    }
     const bridgeObs = [];
     for (const br of this.bridges) {
       for (const o of br.obstacles) bridgeObs.push(o);
@@ -887,6 +904,7 @@ export class LevelDirector {
       ...dividerObs,
       ...cityWallObs,
       ...castleGateObs,
+      ...throneDoorObs,
       ...bridgeObs,
       ...this.bonfires,
       ...this.campBonfires,
@@ -903,6 +921,9 @@ export class LevelDirector {
     for (const d of this.forkDividers) d.model?.update?.(elapsed);
     for (const cw of this.cityWalls) cw.model.update(elapsed);
     for (const cg of this.castleGates) cg.model.update(elapsed);
+    for (const td of this.throneRoomDoors) {
+      td.model.update(elapsed, dt ?? 0.016, player?.z ?? null, td.z);
+    }
     for (const br of this.bridges) br.model.update(elapsed);
     if (this.orianna) {
       this.orianna.update(dt ?? 0.016, player);
@@ -970,6 +991,13 @@ export class LevelDirector {
         this.castleGates.splice(i, 1);
       }
     }
+    for (let i = this.throneRoomDoors.length - 1; i >= 0; i--) {
+      if (this.throneRoomDoors[i].z > progressZ + maxDist) {
+        this.scene.remove(this.throneRoomDoors[i].model.root);
+        this.throneRoomDoors[i].model.dispose();
+        this.throneRoomDoors.splice(i, 1);
+      }
+    }
     for (let i = this.bridges.length - 1; i >= 0; i--) {
       const boundZ = this.bridges[i].z - this.bridges[i].model.length * 0.5;
       if (boundZ > progressZ + maxDist) {
@@ -1003,6 +1031,12 @@ export class LevelDirector {
     }
     this.castleGates = [];
     this.castleGatePortal = null;
+
+    for (const td of this.throneRoomDoors) {
+      this.scene.remove(td.model.root);
+      td.model.dispose();
+    }
+    this.throneRoomDoors = [];
 
     if (this.orianna) {
       if (this.orianna.model?.root) {

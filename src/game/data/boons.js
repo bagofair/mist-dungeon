@@ -58,8 +58,8 @@ const DIARY_ENTRIES_BY_FIRE = {
   ],
   10: [
     'The last blue flame before the throne room doors.',
-    "Orianna thanked us on behalf of her kingdom. We're protecting our own too.",
-    'Time to finish this.',
+    "Filik asked what happens to the goblins once the curse breaks. Orianna doesn't know, only that it will stop growing. I hope they find some closure.",
+    "After resting, Orianna thanked us on behalf of her kingdom. We're protecting our own too. Time to end this.",
   ],
 };
 

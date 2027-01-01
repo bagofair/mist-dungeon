@@ -229,6 +229,21 @@ export const DIALOGUES = {
     "Let's finish this. Move out.",
   ],
 
+  // Act II — Scene 13: Plays once when approaching the tenth bonfire (Throne Room Doors) before resting
+  tenthBonfire: [
+    'Looks like this is the final shrine. Whatever waits at the heart of all this is right behind those doors.',
+    { text: 'Hey, Orianna... once we break it, what happens to the rest of the goblins?', speaker: 'filik' },
+    { text: 'Truthfully, I cannot say. All I know is the curse will never spread any further.', speaker: 'orianna' },
+    "Then let's hope it finally gives them some peace. Rest up, both of you.",
+  ],
+
+  // Act II — Scene 13: Plays once after resting at the tenth bonfire
+  tenthBonfireAfterRest: [
+    { text: 'Wait a moment. Before we cross in... you have my deepest thanks, both of you. For my kingdom, and for those who could not be saved.', speaker: 'orianna' },
+    'Save your thanks, Orianna. Our people are counting on us too.',
+    { text: "Couldn't have said it better. Ready when you are, Captain.", speaker: 'filik' },
+  ],
+
   // Plays once when encountering a forked road for the first time
   firstFork: [
     'huh... a forked road?',

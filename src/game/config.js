@@ -744,7 +744,7 @@ export const CASTLE = {
   townStartLevel: 71,
   gateApproachLevel: 79,
   interiorStartLevel: 80,
-  betaEndFireNumber: 9,
+  betaEndFireNumber: 10,
   gateAhead: 14.5, // Z offset ahead of player when spawning level 79 gate-only approach
   gateTriggerOffset: 1.8, // Distance south of gate center where player triggers fade into level 80
   bonfireAhead: 7.5, // Fire position ahead of player inside the castle on level 80
