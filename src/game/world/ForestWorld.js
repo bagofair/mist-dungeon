@@ -19,17 +19,76 @@ function mulberry32(seed) {
 }
 
 function createMistTexture() {
+  const size = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(182, 200, 212, 0.55)');
-  grad.addColorStop(0.5, 'rgba(145, 165, 178, 0.22)');
-  grad.addColorStop(1, 'rgba(110, 128, 140, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  // Deterministic tileable value noise helper (period wraps cleanly at gridSize)
+  const hash2 = (ix, iy, period, seed) => {
+    const x = ((ix % period) + period) % period;
+    const y = ((iy % period) + period) % period;
+    let n = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
+    n = (n ^ (n >>> 13)) * 1274126177;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+
+  const smoothstep = (t) => t * t * (3 - 2 * t);
+
+  const sampleTileNoise = (u, v, period, seed) => {
+    const x = u * period;
+    const y = v * period;
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const fx = smoothstep(x - x0);
+    const fy = smoothstep(y - y0);
+    const a = hash2(x0, y0, period, seed);
+    const b = hash2(x0 + 1, y0, period, seed);
+    const c = hash2(x0, y0 + 1, period, seed);
+    const d = hash2(x0 + 1, y0 + 1, period, seed);
+    const top = a + (b - a) * fx;
+    const bot = c + (d - c) * fx;
+    return top + (bot - top) * fy;
+  };
+
+  const sampleFbm = (u, v, seed) => {
+    let sum = 0;
+    let amp = 0.52;
+    let norm = 0;
+    let period = 4;
+    for (let o = 0; o < 4; o++) {
+      sum += sampleTileNoise(u, v, period, seed + o * 31) * amp;
+      norm += amp;
+      amp *= 0.5;
+      period *= 2;
+    }
+    return sum / norm;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const n1 = sampleFbm(u, v, 17);
+      const n2 = sampleFbm(u + 0.37, v + 0.61, 97);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(n1 * 255);
+      data[idx + 1] = Math.round(n2 * 255);
+      data[idx + 2] = Math.round((n1 * 0.5 + n2 * 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
   tex.needsUpdate = true;
   return tex;
 }
@@ -646,40 +705,132 @@ export class ForestWorld {
 
   _initMist() {
     const mistTex = createMistTexture();
-    const mistGeo = new THREE.PlaneGeometry(13.5, 7.2);
-    this.mistMat = new THREE.MeshBasicMaterial({
-      map: mistTex,
-      transparent: true,
-      opacity: 0.27,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    this.lowMistMat = new THREE.MeshBasicMaterial({
-      map: mistTex,
-      transparent: true,
-      opacity: 0.21,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
+    const mistGeo = new THREE.PlaneGeometry(42, 46);
+    mistGeo.rotateX(-Math.PI * 0.5);
 
+    this.mistUniforms = {
+      uNoiseTex: { value: mistTex },
+      uTime: { value: 0 },
+      uMistColor: { value: new THREE.Color(0x9fb2bf) },
+      uLanternColor: { value: new THREE.Color(0xffc978) },
+      uPlayerPos: { value: new THREE.Vector3(0, 0, 0) },
+      uFocusPos: { value: new THREE.Vector3(0, 0, 0) },
+      uLanternRadius: { value: 6.5 },
+      uLanternStrength: { value: 0.7 },
+      uRainBoost: { value: 0.0 },
+    };
+
+    const vertexShader = /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const fragmentShader = /* glsl */ `
+      uniform sampler2D uNoiseTex;
+      uniform float uTime;
+      uniform vec3 uMistColor;
+      uniform vec3 uLanternColor;
+      uniform vec3 uPlayerPos;
+      uniform vec3 uFocusPos;
+      uniform float uLanternRadius;
+      uniform float uLanternStrength;
+      uniform float uRainBoost;
+      uniform float uOpacity;
+      uniform float uScale;
+      uniform vec2 uDriftA;
+      uniform vec2 uDriftB;
+      uniform float uLayerHeight;
+
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+
+      void main() {
+        // World-space counter-drifting fBm layers for seamless slow volumetric swirl
+        vec2 uvA = vWorldPos.xz * uScale + uDriftA * uTime;
+        vec2 uvB = vWorldPos.xz * (uScale * 1.48) + uDriftB * uTime + vec2(0.31, 0.73);
+        float nA = texture2D(uNoiseTex, uvA).r;
+        float nB = texture2D(uNoiseTex, uvB).g;
+        // Domain-warped gentle billow without extra texture fetches
+        float cloud = smoothstep(0.24, 0.84, mix(nA, nB, 0.48) + (nA - 0.5) * 0.22);
+
+        // Soft edge fade around the traveling mist plane so no hard borders appear
+        vec2 edge = abs(vUv * 2.0 - 1.0);
+        float edgeFade = (1.0 - smoothstep(0.62, 1.0, edge.x)) * (1.0 - smoothstep(0.65, 1.0, edge.y));
+
+        // Thicken slightly along the sides and farther north (-Z) into the distance
+        float sideDist = abs(vWorldPos.x);
+        float sideBoost = mix(0.68, 1.28, smoothstep(1.8, 7.5, sideDist));
+        float depthBoost = mix(0.82, 1.26, smoothstep(8.0, -14.0, vWorldPos.z - uFocusPos.z));
+
+        // Interactive lantern scattering & slight parting near the player
+        float distToPlayer = length(vWorldPos.xz - uPlayerPos.xz);
+        float lanternFactor = (1.0 - smoothstep(0.4, max(1.0, uLanternRadius * 1.15), distToPlayer)) * uLanternStrength;
+        float parting = mix(1.0, 0.62, lanternFactor * (1.0 - clamp(uLayerHeight * 0.45, 0.0, 0.6)));
+
+        float alpha = cloud * edgeFade * sideBoost * depthBoost * parting * (uOpacity + uRainBoost * 0.045);
+        if (alpha < 0.004) discard;
+
+        // Subtle warm glow scattered inside the mist near the lantern, cool slate further out
+        vec3 col = mix(uMistColor, uLanternColor, lanternFactor * 0.34 * (0.6 + 0.4 * nB));
+        // Slight brightness lift on denser billowing crests for volumetric depth
+        col *= 0.82 + 0.30 * cloud;
+
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.52));
+      }
+    `;
+
+    const layerDefs = [
+      { y: 0.16, opacity: 0.2, scale: 0.055, driftA: [0.011, 0.006], driftB: [-0.008, 0.009] },
+      { y: 0.42, opacity: 0.17, scale: 0.044, driftA: [-0.009, 0.005], driftB: [0.007, -0.006] },
+      { y: 0.85, opacity: 0.13, scale: 0.036, driftA: [0.007, -0.004], driftB: [-0.006, -0.007] },
+      { y: 1.55, opacity: 0.09, scale: 0.028, driftA: [-0.005, 0.003], driftB: [0.004, 0.005] },
+    ];
+
+    this.mistMat = null;
+    this.lowMistMat = null;
     this.mistPlanes = [];
-    for (let i = 0; i < 22; i++) {
-      const isLow = i % 2 === 0;
-      const mesh = new THREE.Mesh(mistGeo, isLow ? this.lowMistMat : this.mistMat);
-      mesh.rotation.x = -Math.PI * 0.5;
-      const scale = isLow ? 0.85 + (i % 3) * 0.18 : 1.05 + (i % 4) * 0.14;
-      mesh.scale.set(scale, scale * 0.9, 1);
-      const baseX = ((i % 4) - 1.5) * 3.4 + (Math.random() - 0.5) * 1.4;
-      const offsetZ = -22 + i * 1.85;
-      mesh.position.set(baseX, isLow ? 0.22 + (i % 3) * 0.12 : 0.65 + (i % 4) * 0.18, offsetZ);
-      this.group.add(mesh);
-      this.mistPlanes.push({
-        mesh,
-        baseX,
-        offsetZ,
-        speedX: (i % 2 === 0 ? 1 : -1) * (0.35 + (i % 4) * 0.1),
-        phase: i * 0.9,
+
+    for (let i = 0; i < layerDefs.length; i++) {
+      const def = layerDefs[i];
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uNoiseTex: this.mistUniforms.uNoiseTex,
+          uTime: this.mistUniforms.uTime,
+          uMistColor: this.mistUniforms.uMistColor,
+          uLanternColor: this.mistUniforms.uLanternColor,
+          uPlayerPos: this.mistUniforms.uPlayerPos,
+          uFocusPos: this.mistUniforms.uFocusPos,
+          uLanternRadius: this.mistUniforms.uLanternRadius,
+          uLanternStrength: this.mistUniforms.uLanternStrength,
+          uRainBoost: this.mistUniforms.uRainBoost,
+          uOpacity: { value: def.opacity },
+          uScale: { value: def.scale },
+          uDriftA: { value: new THREE.Vector2(def.driftA[0], def.driftA[1]) },
+          uDriftB: { value: new THREE.Vector2(def.driftB[0], def.driftB[1]) },
+          uLayerHeight: { value: def.y },
+        },
+        vertexShader,
+        fragmentShader,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
       });
+
+      const mesh = new THREE.Mesh(mistGeo, mat);
+      mesh.position.set(0, def.y, 0);
+      mesh.renderOrder = 2 + i;
+      this.group.add(mesh);
+
+      if (i === 0) this.lowMistMat = mat;
+      if (i === 1) this.mistMat = mat;
+
+      this.mistPlanes.push({ mesh, y: def.y, mat });
     }
   }
 
@@ -2894,8 +3045,16 @@ export class ForestWorld {
 
     this.hemi.intensity = 0.78 + 0.18 * vis;
     this.moonLight.intensity = 0.92 + 0.25 * vis;
-    this.mistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, 0.55 + 0.25 * vis);
-    this.lowMistMat.color.copy(this.mistDarkColor).lerp(this.mistBaseColor, 0.55 + 0.25 * vis);
+    if (this.mistUniforms) {
+      this.mistUniforms.uTime.value = time;
+      this.mistUniforms.uMistColor.value
+        .copy(this.mistDarkColor)
+        .lerp(this.mistBaseColor, 0.55 + 0.25 * vis);
+      this.mistUniforms.uFocusPos.value.set(focusX, 0, focusZ);
+      this.mistUniforms.uLanternRadius.value = lanternRadius;
+      this.mistUniforms.uLanternStrength.value = strength;
+      this.mistUniforms.uRainBoost.value = this.rainIntensity;
+    }
 
     if (this._rainLayers) {
       const showRain = this.rainIntensity > 0.01;
@@ -2934,20 +3093,20 @@ export class ForestWorld {
 
     if (playerPos) {
       this.grassUniforms.uPlayerPos.value.set(playerPos.x, 0, playerPos.z);
+      if (this.mistUniforms) {
+        this.mistUniforms.uPlayerPos.value.set(playerPos.x, 0, playerPos.z);
+      }
       this.lanternLight.position.set(playerPos.x, 2.2, playerPos.z);
       this.lanternLight.intensity = frac > 0 ? 11.2 * strength : 0;
       this.lanternLight.distance = frac > 0 ? 3.5 + 10.5 * Math.pow(frac, 0.7) : 0.01;
     }
 
-    // Drift mist layers & wrap around focusZ
-    for (const m of this.mistPlanes) {
-      m.mesh.position.x = m.baseX + Math.sin(time * 0.25 + m.phase) * 2.2 + m.speedX * 0.4;
-      let relZ = m.mesh.position.z - focusZ;
-      if (relZ > 16) {
-        m.mesh.position.z -= 38;
-      } else if (relZ < -22) {
-        m.mesh.position.z += 38;
-      }
+    // Center volumetric mist strata smoothly around camera focus (world-space UVs prevent popping)
+    for (let i = 0; i < this.mistPlanes.length; i++) {
+      const m = this.mistPlanes[i];
+      m.mesh.position.x = focusX;
+      m.mesh.position.z = focusZ - 4.0;
+      m.mesh.position.y = m.y + Math.sin(time * 0.22 + i * 1.57) * 0.05;
     }
 
     // Update chunk props (castle torches/banners, bushes, ravens)
