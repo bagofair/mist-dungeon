@@ -28,6 +28,7 @@ import {
 import { createCastleInteriorModel } from './game/models/castleInteriorModel.js';
 import { createCityForkModel } from './game/models/cityForkModel.js';
 import { createCastleForkModel } from './game/models/castleForkModel.js';
+import { createThroneRoomDoorModel } from './game/models/throneRoomDoorModel.js';
 
 const container = document.getElementById('canvas-wrap');
 
@@ -127,6 +128,7 @@ let castleTownBlockedModel = null;
 let castleInteriorModel = null;
 let cityForkModel = null;
 let castleForkModel = null;
+let throneRoomDoorModel = null;
 
 let activeModelMode = 'all';
 let activeAnim = 'idle';
@@ -160,7 +162,8 @@ function applyModelLayout() {
     !castleTownBlockedModel ||
     !castleInteriorModel ||
     !cityForkModel ||
-    !castleForkModel
+    !castleForkModel ||
+    !throneRoomDoorModel
   )
     return;
 
@@ -191,6 +194,7 @@ function applyModelLayout() {
   castleInteriorModel.root.visible = activeModelMode === 'castleInterior';
   cityForkModel.root.visible = activeModelMode === 'cityFork';
   castleForkModel.root.visible = activeModelMode === 'castleFork';
+  throneRoomDoorModel.root.visible = activeModelMode === 'throneRoomDoor';
 
   // Hide generic pedestal floor & grid when inspecting chunks that provide their own paved/brick ground
   const hasOwnGround =
@@ -199,7 +203,8 @@ function applyModelLayout() {
     activeModelMode === 'castleTownBlocked' ||
     activeModelMode === 'castleInterior' ||
     activeModelMode === 'cityFork' ||
-    activeModelMode === 'castleFork';
+    activeModelMode === 'castleFork' ||
+    activeModelMode === 'throneRoomDoor';
   floorMesh.visible = !hasOwnGround;
   grid.visible = !hasOwnGround;
 
@@ -259,6 +264,7 @@ function applyModelLayout() {
     castleInteriorModel.root.position.set(0, 0, 0);
     cityForkModel.root.position.set(0, 0, 0);
     castleForkModel.root.position.set(0, 0, 0);
+    throneRoomDoorModel.root.position.set(0, 0, 0);
   }
 }
 
@@ -277,6 +283,7 @@ function setCameraPreset(preset) {
   const isCastleChunk = isCastleTown || isCastleInterior;
   const isCityFork = activeModelMode === 'cityFork';
   const isCastleFork = activeModelMode === 'castleFork';
+  const isThroneDoor = activeModelMode === 'throneRoomDoor';
   const isFork = isCityFork || isCastleFork;
   const targetY =
     activeModelMode === 'troll'
@@ -303,9 +310,11 @@ function setCameraPreset(preset) {
                           ? 2.6
                           : isCastleFork
                             ? 2.4
-                            : isCorpse
-                              ? 0.25
-                              : 0.85;
+                            : isThroneDoor
+                              ? 3.0
+                              : isCorpse
+                                ? 0.25
+                                : 0.85;
   controls.target.set(0, targetY, 0);
   const distScale =
     activeModelMode === 'all'
@@ -330,14 +339,16 @@ function setCameraPreset(preset) {
                         ? 3.8
                         : isFork
                           ? 5.4
-                          : activeModelMode === 'bolgan' || isCorpse
-                            ? 0.65
-                            : 0.85;
+                          : isThroneDoor
+                            ? 4.8
+                            : activeModelMode === 'bolgan' || isCorpse
+                              ? 0.65
+                              : 0.85;
 
   if (isFork) {
     scene.fog.near = 36;
     scene.fog.far = 95;
-  } else if (isBridge || isCastleGate || isCastleChunk) {
+  } else if (isBridge || isCastleGate || isCastleChunk || isThroneDoor) {
     scene.fog.near = 28;
     scene.fog.far = 78;
   } else {
@@ -410,6 +421,7 @@ function updateWireframe() {
     castleInteriorModel,
     cityForkModel,
     castleForkModel,
+    throneRoomDoorModel,
   ]) {
     if (!m) continue;
     m.root.traverse((obj) => {
@@ -445,6 +457,9 @@ const ANIM_DEFS = {
   chestClosed: 'Closed',
   chestOpen: 'Open',
   fireIgnited: 'Ignited',
+  doorClosed: 'Closed',
+  doorOpen: 'Open (North)',
+  doorAuto: 'Auto Cycle',
   stagger: 'Stagger',
   stunned: 'Stunned',
   death: 'Death',
@@ -526,6 +541,7 @@ const MODEL_ANIMATIONS = {
   castleInterior: ['idle'],
   cityFork: ['idle'],
   castleFork: ['idle'],
+  throneRoomDoor: ['doorAuto', 'doorClosed', 'doorOpen'],
 };
 
 const TROLL_DEFAULT_RIGHT_ELBOW = { x: -0.36, y: 0, z: 0.52 };
@@ -1924,6 +1940,20 @@ function animateModels(t) {
   if (castleForkModel) {
     castleForkModel.update(t);
   }
+
+  if (throneRoomDoorModel) {
+    const mode = activeModelMode === 'throneRoomDoor' ? activeAnim : 'doorClosed';
+    if (mode === 'doorOpen') {
+      throneRoomDoorModel.setDoorOpen(true, false);
+    } else if (mode === 'doorAuto') {
+      // Smooth auto cycle showing the doors swinging open inward toward north (-Z)
+      const cycle = Math.sin(t * 0.75 - Math.PI * 0.5) * 0.5 + 0.5;
+      throneRoomDoorModel.setDoorProgress(cycle);
+    } else {
+      throneRoomDoorModel.setDoorOpen(false, false);
+    }
+    throneRoomDoorModel.update(t);
+  }
 }
 
 const animButtonsContainer = document.getElementById('anim-buttons');
@@ -2051,6 +2081,7 @@ async function init() {
   castleInteriorModel = createCastleInteriorModel(textures);
   cityForkModel = createCityForkModel(textures, { showGround: true, length: 18 });
   castleForkModel = createCastleForkModel(textures, { showGround: true, length: 18 });
+  throneRoomDoorModel = createThroneRoomDoorModel(textures, { showGround: true });
 
   scene.add(
     playerModel.root,
@@ -2077,7 +2108,8 @@ async function init() {
     castleTownBlockedModel.root,
     castleInteriorModel.root,
     cityForkModel.root,
-    castleForkModel.root
+    castleForkModel.root,
+    throneRoomDoorModel.root
   );
   resetModelPoses();
   applyModelLayout();

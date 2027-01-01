@@ -77,6 +77,8 @@ export class Game {
     this.seenSeventhBonfireAfterRest = false;
     this.seenEighthBonfire = false;
     this.seenEighthBonfireAfterRest = false;
+    this.seenNinthBonfire = false;
+    this.seenNinthBonfireAfterRest = false;
     this.seenFirstReviveWithFilik = false;
     this._pendingAfterRestDialogue = null;
     this._pendingFilikJoin = false;
@@ -328,6 +330,8 @@ export class Game {
     this.seenSeventhBonfireAfterRest = prefs.seenSeventhBonfireAfterRest;
     this.seenEighthBonfire = Boolean(prefs.seenEighthBonfire);
     this.seenEighthBonfireAfterRest = Boolean(prefs.seenEighthBonfireAfterRest);
+    this.seenNinthBonfire = Boolean(prefs.seenNinthBonfire);
+    this.seenNinthBonfireAfterRest = Boolean(prefs.seenNinthBonfireAfterRest);
     this.seenFirstReviveWithFilik = prefs.seenFirstReviveWithFilik;
     this.seenFirstRevive = prefs.seenFirstRevive;
     this.seenFirstFork = prefs.seenFirstFork;
@@ -613,6 +617,8 @@ export class Game {
       seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
       seenEighthBonfire: this.seenEighthBonfire,
       seenEighthBonfireAfterRest: this.seenEighthBonfireAfterRest,
+      seenNinthBonfire: this.seenNinthBonfire,
+      seenNinthBonfireAfterRest: this.seenNinthBonfireAfterRest,
       seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
       seenFirstRevive: this.seenFirstRevive,
       seenFirstFork: this.seenFirstFork,
@@ -646,6 +652,8 @@ export class Game {
       seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
       seenEighthBonfire: this.seenEighthBonfire,
       seenEighthBonfireAfterRest: this.seenEighthBonfireAfterRest,
+      seenNinthBonfire: this.seenNinthBonfire,
+      seenNinthBonfireAfterRest: this.seenNinthBonfireAfterRest,
       seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
       filikJoined: this.filikJoined,
       oriannaJoined: this.oriannaJoined,
@@ -749,6 +757,9 @@ export class Game {
     this.seenEighthBonfire = this.seenEighthBonfire || Boolean(saved.seenEighthBonfire);
     this.seenEighthBonfireAfterRest =
       this.seenEighthBonfireAfterRest || Boolean(saved.seenEighthBonfireAfterRest);
+    this.seenNinthBonfire = this.seenNinthBonfire || Boolean(saved.seenNinthBonfire);
+    this.seenNinthBonfireAfterRest =
+      this.seenNinthBonfireAfterRest || Boolean(saved.seenNinthBonfireAfterRest);
     this.seenFirstReviveWithFilik =
       this.seenFirstReviveWithFilik || Boolean(saved.seenFirstReviveWithFilik);
     this.filikJoined = Boolean(saved.filikJoined) || this.fireCount >= 5;
@@ -997,7 +1008,15 @@ export class Game {
       if (!this.oriannaJoined) {
         this._pendingOriannaJoin = true;
       }
-    } else if (fireNumber === CASTLE.betaEndFireNumber || this.fireCount >= CASTLE.betaEndFireNumber) {
+    } else if (fireNumber === 9) {
+      if (!this.seenNinthBonfireAfterRest) {
+        this.seenNinthBonfireAfterRest = true;
+        this._savePrefs();
+        this._pendingAfterRestDialogue = 'ninthBonfireAfterRest';
+      }
+    }
+
+    if (fireNumber === CASTLE.betaEndFireNumber || this.fireCount >= CASTLE.betaEndFireNumber) {
       this._pendingBetaEnd = true;
     }
 
@@ -1092,6 +1111,8 @@ export class Game {
         seenSeventhBonfireAfterRest: this.seenSeventhBonfireAfterRest,
         seenEighthBonfire: this.seenEighthBonfire,
         seenEighthBonfireAfterRest: this.seenEighthBonfireAfterRest,
+        seenNinthBonfire: this.seenNinthBonfire,
+        seenNinthBonfireAfterRest: this.seenNinthBonfireAfterRest,
         seenFirstReviveWithFilik: this.seenFirstReviveWithFilik,
         filikJoined: this.filikJoined,
         oriannaJoined: this.oriannaJoined,
@@ -1868,6 +1889,10 @@ export class Game {
           this.seenEighthBonfire = true;
           this._savePrefs();
           this.dialogue.play('eighthBonfire', () => this.menu.openBonfireMenu(this.controls));
+        } else if (fireNumber === 9 && !this.seenNinthBonfire) {
+          this.seenNinthBonfire = true;
+          this._savePrefs();
+          this.dialogue.play('ninthBonfire', () => this.menu.openBonfireMenu(this.controls));
         } else {
           this.menu.openBonfireMenu(this.controls);
         }
@@ -2537,6 +2562,8 @@ export class Game {
       this.seenSeventhBonfireAfterRest = false;
       this.seenEighthBonfire = false;
       this.seenEighthBonfireAfterRest = false;
+      this.seenNinthBonfire = false;
+      this.seenNinthBonfireAfterRest = false;
       this.seenFirstReviveWithFilik = false;
       this.seenFirstRevive = false;
       this.seenFirstFork = false;

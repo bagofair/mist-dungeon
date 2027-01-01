@@ -54,8 +54,7 @@ const DIARY_ENTRIES_BY_FIRE = {
     "Since we're inside, Orianna dropped the outer pedestals and joined us as support. Her magic can't harm the goblins, only heal and shield us.",
   ],
   9: [
-    'Broken armor, cracked shields, and empty halls everywhere we walk.',
-    "We still don't know what will happen to the remaining goblins once the curse breaks, only that it won't hurt another soul.",
+    "Orianna promised to guide us to the kingdom's remaining treasure once Malchor's curse is broken.",
   ],
   10: [
     'The last blue flame before the throne room doors.',

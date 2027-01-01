@@ -209,6 +209,26 @@ export const DIALOGUES = {
     { text: 'After you...', speaker: 'orianna' },
   ],
 
+  // Act II — Scene 12: Plays once when approaching the ninth bonfire before resting
+  ninthBonfire: [
+    { text: "You know what's funny?", speaker: 'filik' },
+    { text: 'I only joined this expedition because the pay was doubled.', speaker: 'filik' },
+    { text: "Never thought I'd end up inside a ruined castle trying to stop some ancient curse.", speaker: 'filik' },
+    { text: 'You should demand more than double from your King once this is over.', speaker: 'orianna' },
+    { text: 'I wish you could write us a letter of recommendation.', speaker: 'filik' },
+    { text: 'Nobody back home is going to believe half of what happened in here.', speaker: 'filik' },
+    { text: 'I cannot give you a letter.', speaker: 'orianna' },
+    { text: "But once the curse is broken, I can guide you to what remains of this kingdom's treasure.", speaker: 'orianna' },
+    "Good enough reason to keep breathing. Let's get some rest.",
+  ],
+
+  // Act II — Scene 12: Plays once after resting at the ninth bonfire
+  ninthBonfireAfterRest: [
+    { text: "Alright, I'm up. Ready whenever you are.", speaker: 'filik' },
+    { text: 'We are nearly there. Stay close when we cross the next threshold.', speaker: 'orianna' },
+    "Let's finish this. Move out.",
+  ],
+
   // Plays once when encountering a forked road for the first time
   firstFork: [
     'huh... a forked road?',
